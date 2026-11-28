@@ -8,11 +8,11 @@ import android.widget.*;
 final class MotionSheetDialog extends AlertDialog {
  final MotionOverlay overlay;final View panel;private final boolean menu;private boolean closing,cancellable=true;private Object back;
  Runnable cancelRequest;
- MotionSheetDialog(Activity activity,View panel,boolean menu,int top){
+ MotionSheetDialog(Activity activity,View panel,boolean menu,View anchor){
   super(activity,R.style.MotionSurfaceDialog);this.panel=panel;this.menu=menu;
-  overlay=new MotionOverlay(activity){@Override protected void onMeasure(int width,int height){FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();int available=MeasureSpec.getSize(height)-getPaddingBottom();if(menu)placeMenu(available,top,dp(48));else{size.height=-2;size.topMargin=Math.max(dp(24),safeTop());}super.onMeasure(width,height);}};
+  overlay=new MotionOverlay(activity){@Override protected void onMeasure(int width,int height){FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();int available=MeasureSpec.getSize(height)-getPaddingBottom();if(menu){size.width=dp(SecondaryUi.MENU_WIDTH);placeMenu(MeasureSpec.getSize(width),available,anchor==null?null:anchorBounds(anchor));}else{size.height=-2;size.topMargin=Math.max(dp(24),safeTop());}super.onMeasure(width,height);}};
   View shade=new View(activity);shade.setBackgroundColor(menu?android.graphics.Color.TRANSPARENT:0x26000000);shade.setOnClickListener(v->cancel());overlay.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-  FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(menu?Math.min(dp(SecondaryUi.MENU_WIDTH),activity.getResources().getDisplayMetrics().widthPixels-dp(24)):-1,-2,menu?Gravity.TOP|Gravity.END:Gravity.BOTTOM);if(menu){size.rightMargin=dp(16);size.topMargin=Math.max(dp(12),Math.min(top,activity.getResources().getDisplayMetrics().heightPixels-dp(80)));}overlay.addView(panel,size);panel.setClickable(true);overlay.bindMotion(panel,shade,menu,this::cancel);setView(overlay,0,0,0,0);getWindow().setWindowAnimations(0);
+  FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(menu?dp(SecondaryUi.MENU_WIDTH):-1,-2,menu?Gravity.TOP|Gravity.END:Gravity.BOTTOM);overlay.addView(panel,size);panel.setClickable(true);overlay.bindMotion(panel,shade,menu,this::cancel);setView(overlay,0,0,0,0);getWindow().setWindowAnimations(0);
  }
  private int dp(int value){return Math.round(value*getContext().getResources().getDisplayMetrics().density);}
  @Override public void show(){

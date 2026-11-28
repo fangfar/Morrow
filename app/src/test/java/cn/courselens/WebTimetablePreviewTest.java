@@ -30,7 +30,10 @@ public class WebTimetablePreviewTest {
    LinearLayout friday=(LinearLayout)rows.get(1);TextView toggle=(TextView)friday.getChildAt(friday.getChildCount()-2),details=(TextView)friday.getChildAt(friday.getChildCount()-1);
    assertEquals(View.GONE,details.getVisibility());toggle.performClick();assertEquals(View.VISIBLE,details.getVisibility());assertEquals(sample().get(0).details,details.getText().toString());toggle.performClick();assertEquals(View.GONE,details.getVisibility());
    EditText times=root.findViewWithTag("preview-times");assertEquals(View.GONE,((View)times.getParent()).getVisibility());root.findViewWithTag("preview-times-toggle").performClick();assertEquals(View.VISIBLE,((View)times.getParent()).getVisibility());
+   assertSame(dialog,preview(controller.get(),ClassTimes.DEFAULT.encode()));
    assertTrue(dialog.getButton(AlertDialog.BUTTON_POSITIVE).isShown());dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();assertFalse(controller.get().isFinishing());
+   Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertFalse(dialog.isShowing());
+   assertNotSame(dialog,preview(controller.get(),ClassTimes.DEFAULT.encode()));
   }
  }
  @Test public void invalidTimesExpandEditorAndValidImportPreservesOriginalOrderAndFields()throws Exception {
