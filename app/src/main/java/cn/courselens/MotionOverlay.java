@@ -16,7 +16,7 @@ class MotionOverlay extends FrameLayout {
  MotionOverlay(Context context){super(context);setClickable(true);}
  void bindMotion(View panel,View shade,boolean menu,Runnable dismiss){
   this.panel=panel;this.shade=shade;this.menu=menu;this.dismiss=dismiss;panelPaddingBottom=panel.getPaddingBottom();
-  ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=insets.getInsets(WindowInsetsCompat.Type.systemBars());safeTop=bars.top;setPadding(bars.left,0,bars.right,ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(overlapsAnchor||ime.bottom>0?0:bars.bottom));return insets;});
+  ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=insets.getInsets(WindowInsetsCompat.Type.systemBars());safeTop=bars.top;setPadding(bars.left,0,bars.right,menu?Math.max(ime.bottom,bars.bottom):ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(menu||ime.bottom>0?0:bars.bottom));return insets;});
   ViewCompat.setWindowInsetsAnimationCallback(this,new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
    @Override public void onPrepare(WindowInsetsAnimationCompat a){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())==0)return;imeAnimating=true;imeTop=panel.getTop();}
    @Override public WindowInsetsAnimationCompat.BoundsCompat onStart(WindowInsetsAnimationCompat a,WindowInsetsAnimationCompat.BoundsCompat bounds){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())!=0){imeOffset=imeTop-panel.getTop();imeTranslation=imeOffset;renderMotion(motion.value);}return bounds;}
@@ -25,10 +25,23 @@ class MotionOverlay extends FrameLayout {
   });renderMotion(0);
  }
  int safeTop(){return safeTop;}
- void placeMenu(int height,int preferredTop,int anchorHeight){
-  if(panel==null)return;FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();int gap=Math.round(12*getResources().getDisplayMetrics().density),topLimit=safeTop+gap;
-  panel.measure(MeasureSpec.makeMeasureSpec(size.width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));int natural=panel.getMeasuredHeight(),below=Math.max(0,height-preferredTop-gap),above=Math.max(0,preferredTop-anchorHeight-topLimit);
-  bottomOrigin=natural>below&&above>below;size.topMargin=Math.min(Math.max(topLimit,bottomOrigin?preferredTop-anchorHeight-natural:preferredTop),Math.max(topLimit,height-gap*4));size.height=Math.min(natural,Math.max(1,height-size.topMargin-gap));panel.setPivotY(bottomOrigin?size.height:0);
+ Rect anchorBounds(View anchor){
+  int[] at=new int[2],origin=new int[2];anchor.getLocationOnScreen(at);getLocationOnScreen(origin);
+  int x=at[0]-origin[0],y=at[1]-origin[1];return new Rect(x,y,x+anchor.getWidth(),y+anchor.getHeight());
+ }
+ void placeMenu(int width,int height,Rect anchor){
+  FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();
+  int gap=Math.round(12*getResources().getDisplayMetrics().density),topLimit=safeTop+gap,bottomLimit=Math.max(topLimit+1,height-gap);
+  int available=width-getPaddingLeft()-getPaddingRight();size.width=Math.min(size.width,Math.max(1,available-gap*2));
+  if(anchor==null)anchor=new Rect(width-gap,topLimit,width-gap,topLimit);
+  int belowTop=Math.max(topLimit,anchor.bottom),aboveBottom=Math.min(bottomLimit,anchor.top);
+  int below=Math.max(0,bottomLimit-belowTop),above=Math.max(0,aboveBottom-topLimit);
+  panel.measure(MeasureSpec.makeMeasureSpec(size.width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+  int natural=panel.getMeasuredHeight();bottomOrigin=natural>below&&above>below;
+  size.height=Math.max(1,Math.min(natural,bottomOrigin?above:below));
+  size.topMargin=bottomOrigin?aboveBottom-size.height:Math.min(belowTop,bottomLimit-size.height);
+  panel.setPivotY(bottomOrigin?size.height:0);size.gravity=Gravity.TOP|Gravity.LEFT;
+  size.leftMargin=Math.max(gap,Math.min(anchor.right-getPaddingLeft()-size.width,available-size.width-gap));size.rightMargin=0;
  }
  void placeMenuOverAnchor(int width,int height,Rect anchor){
   FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();int gap=Math.round(12*getResources().getDisplayMetrics().density),topLimit=safeTop+gap;
@@ -58,6 +71,7 @@ class MotionOverlay extends FrameLayout {
   return view.canScrollVertically(-1);
  }
  private boolean canDrag;
+ @Override public boolean dispatchTouchEvent(MotionEvent event){return closing||super.dispatchTouchEvent(event);}
  @Override public boolean onInterceptTouchEvent(MotionEvent event){
   if(menu||closing)return super.onInterceptTouchEvent(event);
   if(event.getActionMasked()==MotionEvent.ACTION_DOWN){recycleVelocity();velocity=VelocityTracker.obtain();velocity.addMovement(event);downX=event.getX();downY=event.getY();downProgress=motion.value;dragging=false;Rect rect=new Rect();panel.getHitRect(rect);canDrag=rect.contains((int)downX,(int)downY)&&!scrollingAt(panel,downX-panel.getX(),downY-panel.getY());}

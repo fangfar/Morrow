@@ -12,7 +12,7 @@ import org.json.JSONTokener;
 /** User-driven login; pages never receive a native JavaScript bridge. */
 public final class WebTimetableActivity extends Activity {
  private final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();private boolean extracting;private int pageGeneration;
- private Button previous;private WebView web;private EditText address;private TextView status;private SecondaryUi ui;
+ private Button previous;private WebView web;private EditText address;private TextView status;private SecondaryUi ui;private AlertDialog previewDialog;
  static boolean allowed(String value){try{URI uri=new URI(value);return ("https".equalsIgnoreCase(uri.getScheme())||"http".equalsIgnoreCase(uri.getScheme()))&&uri.getHost()!=null&&uri.getRawUserInfo()==null&&(uri.getPort()==-1||uri.getPort()>0&&uri.getPort()<=65535);}catch(Exception e){return false;}}
  @Override protected void attachBaseContext(android.content.Context base){super.attachBaseContext(Appearance.wrap(base));}
  @Override public void onCreate(Bundle state){
@@ -31,7 +31,7 @@ public final class WebTimetableActivity extends Activity {
  static String origin(String url){URI uri=URI.create(url);return uri.getScheme()+"://"+uri.getRawAuthority()+"/";}
  private void extract(){
   if(!allowed(web.getUrl())){status.setText("请先打开教务课表网页。");return;}
-  if(extracting)return;extracting=true;int token=pageGeneration;status.setText("正在识别教务系统并读取课表…");
+  if(extracting||previewDialog!=null&&previewDialog.isShowing())return;extracting=true;int token=pageGeneration;status.setText("正在识别教务系统并读取课表…");
   try(java.io.Reader reader=new java.io.InputStreamReader(getAssets().open("web-timetable-extract.js"),java.nio.charset.StandardCharsets.UTF_8)){StringBuilder script=new StringBuilder();char[] buffer=new char[2048];int count;while((count=reader.read(buffer))!=-1)script.append(buffer,0,count);web.evaluateJavascript(script.toString().replace("__MORROW_REQUEST_ID__",""+token),ignored->pollExtraction(token,0));}catch(Exception e){extracting=false;status.setText("无法读取课表，请重新打开网页导入。");}
  }
  private void pollExtraction(int token,int attempt){
@@ -56,6 +56,7 @@ public final class WebTimetableActivity extends Activity {
  }
 
  private void preview(String courses,List<Course> parsed,String initialTimes){
+  if(previewDialog!=null&&previewDialog.isShowing())return;
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(ui.dp(20),ui.dp(12),ui.dp(20),0);
   Set<String> names=new HashSet<>();for(Course course:parsed)names.add(course.name);
   TextView summary=ui.text(names.size()+" 门课程 · "+parsed.size()+" 条安排",16,ui.INK);summary.setTypeface(null,android.graphics.Typeface.BOLD);body.addView(summary);
@@ -82,12 +83,12 @@ public final class WebTimetableActivity extends Activity {
    android.view.View divider=new android.view.View(this);divider.setBackgroundColor(ui.DIVIDER);body.addView(divider,new LinearLayout.LayoutParams(-1,ui.dp(1)));
   }
   ScrollView scroll=new ScrollView(this);scroll.setTag("preview-scroll");scroll.addView(body);
-  AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("预览课表").setView(scroll).setNegativeButton("继续浏览",null).setPositiveButton("确认导入",null).create();dialog.show();ui.styleDialog(dialog,false);
+  AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("预览课表").setView(scroll).setNegativeButton("继续浏览",null).setPositiveButton("确认导入",null).create();previewDialog=dialog;dialog.setOnDismissListener(d->{if(previewDialog==dialog)previewDialog=null;});dialog.show();ui.styleDialog(dialog,false);
   dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-ui.dp(24),ui.dp(600)),(int)(getResources().getDisplayMetrics().heightPixels*.85f));
   dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   dialog.getButton(-1).setOnClickListener(v->{try{ClassTimes classTimes=ClassTimes.parse(times.getText().toString());classTimes.validate(parsed);setResult(RESULT_OK,new Intent().putExtra("courses",courses).putExtra("times",classTimes.encode()).putExtra("url",origin(web.getUrl())).putExtra("syncUrl",web.getUrl()).putExtra("timetable",getIntent().getStringExtra("timetable")).putExtra("baseline",getIntent().getStringExtra("baseline")));dialog.dismiss();finish();}catch(Exception e){timeFields.setVisibility(android.view.View.VISIBLE);timeToggle.setText("作息时间 · 收起");error.setText(e.getMessage());error.setVisibility(android.view.View.VISIBLE);scroll.post(()->scroll.smoothScrollTo(0,0));times.requestFocus();}});
  }
  @Override public void onBackPressed(){if(web!=null&&web.canGoBack())web.goBack();else super.onBackPressed();}
  @Override protected void onPause(){CookieManager.getInstance().flush();super.onPause();}
- @Override protected void onDestroy(){worker.shutdownNow();if(web!=null){web.stopLoading();((android.view.ViewGroup)web.getParent()).removeView(web);web.destroy();}super.onDestroy();}
+ @Override protected void onDestroy(){if(previewDialog!=null)previewDialog.dismiss();worker.shutdownNow();if(web!=null){web.stopLoading();((android.view.ViewGroup)web.getParent()).removeView(web);web.destroy();}super.onDestroy();}
 }

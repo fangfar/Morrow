@@ -68,7 +68,10 @@ public class LocalBackupTest {
  @Test public void settingsUseSystemFilesAndCancellationDoesNotStageRestore()throws Exception{
   try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity activity=controller.get();org.robolectric.util.ReflectionHelpers.callInstanceMethod(activity,"menu");org.robolectric.util.ReflectionHelpers.callInstanceMethod(activity,"dataManagement");android.view.View root=org.robolectric.util.ReflectionHelpers.getField(activity,"root");root.findViewWithTag("backup-export").performClick();assertEquals(android.content.Intent.ACTION_CREATE_DOCUMENT,Shadows.shadowOf(activity).getNextStartedActivityForResult().intent.getAction());
+   root.findViewWithTag("backup-import").performClick();assertNull(Shadows.shadowOf(activity).getNextStartedActivityForResult());
+   activity.onActivityResult(930,android.app.Activity.RESULT_CANCELED,null);
    root.findViewWithTag("backup-import").performClick();assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT,Shadows.shadowOf(activity).getNextStartedActivityForResult().intent.getAction());
+   activity.onActivityResult(931,android.app.Activity.RESULT_CANCELED,null);
    BackupUi ui=org.robolectric.util.ReflectionHelpers.getField(activity,"backupUi");org.robolectric.util.ReflectionHelpers.callInstanceMethod(ui,"confirm",org.robolectric.util.ReflectionHelpers.ClassParameter.from(JSONObject.class,snapshot()));android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();assertTrue(dialog.isShowing());dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();assertFalse(file("restore-pending").exists());assertFalse(file("restore-journal").exists());
   }
  }

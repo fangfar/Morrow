@@ -13,13 +13,13 @@ import org.json.JSONObject;
 
 /** SAF grants access only to the file explicitly chosen by the user. */
 final class BackupUi {
- private final MainActivity activity;private final SecondaryUi ui;private final ExecutorService worker=Executors.newSingleThreadExecutor();private boolean closed,busy;private AlertDialog dialog;
+ private final MainActivity activity;private final SecondaryUi ui;private final ExecutorService worker=Executors.newSingleThreadExecutor();private boolean closed,busy,choosing;private AlertDialog dialog;
  BackupUi(MainActivity activity){this.activity=activity;ui=new SecondaryUi(activity);}
  private void message(String text){if(!closed)Toast.makeText(activity,text,Toast.LENGTH_LONG).show();}
  void exportFile(){choose(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Morrow-"+java.time.LocalDate.now()+".morrow"),930);}
  void importFile(){choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),931);}
- private void choose(Intent intent,int request){if(busy)return;try{activity.startActivityForResult(intent,request);}catch(ActivityNotFoundException|SecurityException e){message("无法打开系统文件选择器");}}
- void result(int request,int result,Intent data){if(result!=Activity.RESULT_OK||data==null||data.getData()==null||busy)return;password(data.getData(),request==930);}
+ private void choose(Intent intent,int request){if(closed||busy||choosing||dialog!=null&&dialog.isShowing())return;try{activity.startActivityForResult(intent,request);choosing=true;}catch(ActivityNotFoundException|SecurityException e){message("无法打开系统文件选择器");}}
+ void result(int request,int result,Intent data){choosing=false;if(closed||busy||dialog!=null&&dialog.isShowing()||result!=Activity.RESULT_OK||data==null||data.getData()==null)return;password(data.getData(),request==930);}
  private EditText passwordField(LinearLayout body,String hint){EditText field=new EditText(activity);field.setHint(hint);field.setSingleLine(true);field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);field.setSaveEnabled(false);field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);body.addView(field,new LinearLayout.LayoutParams(-1,ui.dp(56)));return field;}
  private void password(Uri uri,boolean exporting){
   LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(ui.dp(24),ui.dp(8),ui.dp(24),0);

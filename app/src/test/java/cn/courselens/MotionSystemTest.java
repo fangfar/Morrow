@@ -94,7 +94,7 @@ public class MotionSystemTest {
 
  @Test public void menuNearBottomOpensAboveItsAnchorWithoutClipping(){
   try(ActivityController<Activity> controller=Robolectric.buildActivity(Activity.class).setup()){
-   Activity activity=controller.get();MotionOverlay overlay=new MotionOverlay(activity);View shade=new View(activity);TextView panel=new TextView(activity);panel.setMinHeight(180);overlay.addView(shade);FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(184,-2,Gravity.TOP|Gravity.END);overlay.addView(panel,size);overlay.bindMotion(panel,shade,true,()->{});overlay.placeMenu(844,800,48);overlay.measure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(844,View.MeasureSpec.EXACTLY));overlay.layout(0,0,390,844);assertTrue(panel.getBottom()<=752);assertTrue(panel.getTop()>=12);assertEquals(panel.getHeight(),panel.getPivotY(),0);
+   Activity activity=controller.get();MotionOverlay overlay=new MotionOverlay(activity);View shade=new View(activity);TextView panel=new TextView(activity);panel.setMinHeight(180);overlay.addView(shade);FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(184,-2,Gravity.TOP|Gravity.END);overlay.addView(panel,size);overlay.bindMotion(panel,shade,true,()->{});overlay.placeMenu(390,844,new android.graphics.Rect(250,752,298,800));overlay.measure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(844,View.MeasureSpec.EXACTLY));overlay.layout(0,0,390,844);assertEquals(752,panel.getBottom());assertEquals(298,panel.getRight());assertTrue(panel.getTop()>=12);assertEquals(panel.getHeight(),panel.getPivotY(),0);
   }
  }
 

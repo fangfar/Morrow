@@ -15,6 +15,20 @@ import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class) @Config(sdk=34) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PopupGeometryTest {
+ @Test public void backClosesTheNewPopupWhileTheOldOneIsExiting(){
+  try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();View content=activity.findViewById(android.R.id.content);
+   MainActivity.NavigationOverlay old=activity.new NavigationOverlay(true,"更多操作");
+   View action=activity.menuItem(old,"课程详情","details",()->activity.new NavigationOverlay(false,"课程详情"));
+   layout(content);old.motion.set(1);action.performClick();
+   MainActivity.NavigationOverlay next=getField(activity,"navigationOverlay");
+   action.performClick();assertSame(next,getField(activity,"navigationOverlay"));
+   layout(content);next.motion.set(1);
+   activity.onBackPressed();
+   assertFalse(next.open);
+   assertNull(getField(activity,"navigationOverlay"));
+  }
+ }
  @Test public void lightSheetsJoinTheGestureArea(){check("w380dp-h800dp-notnight");}
  @Test public void darkSheetsJoinTheGestureArea(){check("w380dp-h800dp-night");}
  @Test public void allFormSelectorsUseTheOuterSheetHostAndApplyInsetsOnce(){
