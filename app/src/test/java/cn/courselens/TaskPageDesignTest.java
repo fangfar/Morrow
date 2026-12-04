@@ -61,6 +61,95 @@ public class TaskPageDesignTest {
    }finally{page.close();}
   }
  }
+ @Test public void failedManualTaskWriteRetriesTheSameLocalChangeWithoutAnAccount()throws Exception{
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();
+   ChaoxingClient.Work task=new ChaoxingClient.Work("合成分类","合成待办","未完成","");
+   task.courseKey="local";task.workKey="local:test";
+   ChaoxingClient.Result data=new ChaoxingClient.Result();data.items.add(task);
+   ChaoxingCache cache=new ChaoxingCache(activity,"");cache.save(data);
+   TaskPage page=new TaskPage(activity,null);
+   try{
+    drainTaskJobs(page);
+    android.util.AtomicFile atomic=getField(cache,"file");
+    java.nio.file.Path blocked=java.nio.file.Path.of(atomic.getBaseFile().getPath()+".new");
+    java.nio.file.Files.createDirectory(blocked);
+    java.nio.file.Path marker=java.nio.file.Files.createFile(blocked.resolve("keep"));
+    callInstanceMethod(page,"delete",ClassParameter.from(ChaoxingClient.Work.class,task));
+    drainTaskJobs(page);
+    View retry=page.findViewWithTag("task-banner-retry");
+    assertEquals(View.VISIBLE,retry.getVisibility());
+    assertEquals("学习通 · 未配置",((TextView)page.findViewWithTag("task-connected-platforms")).getText());
+    assertEquals(1,cache.load().items.size());
+    java.nio.file.Files.delete(marker);java.nio.file.Files.delete(blocked);
+    assertTrue(retry.performClick());drainTaskJobs(page);
+    assertEquals(View.GONE,retry.getVisibility());
+    assertTrue(cache.load().items.isEmpty());assertEquals(task.workKey,cache.load().deleted.get(0).workKey);
+    assertNull(getField(page,"configuration"));
+   }finally{page.close();}
+  }
+ }
+ @Test public void unreadableLocalTasksCanBeReloadedWithoutAnAccount()throws Exception{
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();
+   ChaoxingCache cache=new ChaoxingCache(activity,"");
+   android.util.AtomicFile atomic=getField(cache,"file");
+   java.nio.file.Files.write(atomic.getBaseFile().toPath(),"invalid json".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+   TaskPage page=new TaskPage(activity,null);
+   try{
+    drainTaskJobs(page);
+    View retry=page.findViewWithTag("task-banner-retry");
+    assertEquals(View.VISIBLE,retry.getVisibility());
+    assertFalse((boolean)getField(page,"localReady"));
+    cache.save(new ChaoxingClient.Result());
+    assertTrue(retry.performClick());drainTaskJobs(page);
+    assertTrue((boolean)getField(page,"localReady"));
+    assertEquals(View.GONE,retry.getVisibility());
+   }finally{page.close();}
+  }
+ }
+ @Test @Config(shadows={SyncAccount.class,FailedLogin.class})
+ public void networkFailureRetriesThePlatformRequest()throws Exception{
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   TaskPage page=new TaskPage(controller.get(),null);
+   try{
+    drainTaskJobs(page);
+    page.findViewWithTag("task-connected-platforms").performClick();drainTaskJobs(page);
+    View retry=page.findViewWithTag("task-banner-retry");
+    assertEquals(View.VISIBLE,retry.getVisibility());
+    assertEquals("学习通 · 同步失败",((TextView)page.findViewWithTag("task-connected-platforms")).getText());
+    ChaoxingClient first=getField(page,"client");
+    FailedLogin firstLogin=org.robolectric.shadow.api.Shadow.extract(first);
+    assertEquals(1,firstLogin.attempts);
+    assertTrue(retry.performClick());drainTaskJobs(page);
+    ChaoxingClient second=getField(page,"client");
+    assertNotSame(first,second);
+    FailedLogin secondLogin=org.robolectric.shadow.api.Shadow.extract(second);
+    assertEquals(1,secondLogin.attempts);
+    assertEquals(View.VISIBLE,retry.getVisibility());
+   }finally{page.close();}
+  }
+ }
+ @org.robolectric.annotation.Implements(ChaoxingAccount.class)
+ public static class SyncAccount{
+  @org.robolectric.annotation.Implementation protected boolean configured(){return true;}
+  @org.robolectric.annotation.Implementation protected ChaoxingAccount.Saved load(){return new ChaoxingAccount.Saved("qa-task-retry","synthetic-password");}
+ }
+ @org.robolectric.annotation.Implements(ChaoxingClient.class)
+ public static class FailedLogin{
+  int attempts;
+  @org.robolectric.annotation.Implementation protected void login(String account,String password)throws java.io.IOException{
+   attempts++;throw new java.io.IOException("Synthetic network failure");
+  }
+ }
+ private void drainTaskJobs(TaskPage page)throws Exception{
+  ExecutorService worker=getField(page,"worker"),network=getField(page,"network");
+  for(int i=0;i<3;i++){
+   worker.submit(()->{}).get();shadowOf(android.os.Looper.getMainLooper()).idle();
+   network.submit(()->{}).get();shadowOf(android.os.Looper.getMainLooper()).idle();
+  }
+ }
+
  @Test public void taskRowAnnouncesExpandedActions(){
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    TaskPage page=new TaskPage(controller.get(),null);

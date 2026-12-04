@@ -50,6 +50,41 @@ public class ParcelPageDesignTest {
    java.lang.reflect.Method pick=ParcelPage.class.getDeclaredMethod("pickReminder",ParcelRecord.class);pick.setAccessible(true);pick.invoke(page,record);AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();View decor=dialog.getWindow().getDecorView();android.widget.DatePicker date=decor.findViewWithTag("parcel-reminder-date");android.widget.TimePicker time=decor.findViewWithTag("parcel-reminder-time");assertNotNull(date);assertNotNull(time);layoutDialog(dialog,activity);snapshot(decor,"reminder-picker");date.updateDate(2000,0,1);dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();assertTrue(dialog.isShowing());assertEquals("请选择未来的提醒时间",((android.widget.TextView)decor.findViewWithTag("parcel-reminder-error")).getText().toString());dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));assertFalse(dialog.isShowing());
   }
  }
+ @Test @Config(shadows=ParcelReads.class)
+ public void failedReadsRemainRetryableAndPreserveTheExistingList()throws Exception{
+  ParcelReads.records=null;
+  try(ActivityController<ParcelActivity> controller=Robolectric.buildActivity(ParcelActivity.class).setup()){
+   ParcelActivity activity=controller.get();ParcelPage page=org.robolectric.util.ReflectionHelpers.getField(activity,"page");
+   drain();
+   View error=page.findViewWithTag("parcel-load-error"),retry=page.findViewWithTag("parcel-load-retry");
+   assertSame(page.findViewWithTag("parcel-list"),error.getParent());
+   assertNull(findText(page,"暂无快递记录"));
+   shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(7));
+   assertSame(retry,page.findViewWithTag("parcel-load-retry"));
+   ParcelRecord record=new ParcelRecord();record.id=101;record.code="6-2-2088";record.confirmed=true;
+   ParcelReads.records=Collections.singletonList(record);
+   assertTrue(retry.performClick());drain();
+   assertNull(page.findViewWithTag("parcel-load-error"));
+   View row=page.findViewWithTag("parcel-record-101");assertNotNull(row);
+   ParcelReads.records=null;
+   page.pause();page.resume();drain();
+   assertSame(row,page.findViewWithTag("parcel-record-101"));
+   assertNotSame(page.findViewWithTag("parcel-list"),error.getParent());
+   assertSame(retry,page.findViewWithTag("parcel-load-retry"));
+   ParcelReads.records=Collections.emptyList();
+   assertTrue(retry.performClick());drain();
+   assertNull(page.findViewWithTag("parcel-load-error"));
+   assertNotNull(findText(page,"暂无快递记录"));
+  }finally{ParcelReads.records=null;}
+ }
+ @Implements(ParcelDatabase_Parcels_Impl.class)
+ public static class ParcelReads{
+  static volatile List<ParcelRecord> records;
+  @Implementation protected List<ParcelRecord> all(){
+   if(records==null)throw new android.database.sqlite.SQLiteException("Synthetic read failure");
+   return records;
+  }
+ }
  @Test public void singleListAndEditor()throws Exception{checkPage("w380dp-h800dp-notnight",1f,"pickup");}
  @Test public void narrowMediumText()throws Exception{checkPage("w320dp-h640dp-notnight",1.25f,"narrow-medium");}
  @Test public void narrowDarkLargeText()throws Exception{checkPage("w320dp-h640dp-night",2f,"dark-large");}

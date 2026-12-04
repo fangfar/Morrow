@@ -29,6 +29,25 @@ public class SideNavigationTest {
    assertFalse(drawer.isOpen());assertEquals(0f,((View)page.getParent()).getTranslationX(),0f);assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES,page.getImportantForAccessibility());assertEquals(-1,selected[0]);assertEquals(0,settings[0]);
   }
  }
+ @Test public void openingMovesInputFocusToThePanelAndClosingRestoresIt(){
+  try(ActivityController<Activity> controller=Robolectric.buildActivity(Activity.class).setup()){
+   Activity activity=controller.get();FrameLayout page=new FrameLayout(activity);
+   View previous=new View(activity);previous.setFocusableInTouchMode(true);page.addView(previous);
+   SideNavigation drawer=drawer(activity,page,new int[]{-1},new int[]{0});
+   assertTrue(previous.requestFocus());
+   assertSame(previous,page.findFocus());
+   drawer.open(0);
+   drawer.measure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(844,View.MeasureSpec.EXACTLY));
+   drawer.layout(0,0,390,844);
+   drawer.getViewTreeObserver().dispatchOnPreDraw();
+   View panel=drawer.findViewWithTag("side-navigation-panel");
+   assertTrue(panel.hasFocus());
+   drawer.close(false);
+   shadowOf(Looper.getMainLooper()).idle();
+   assertSame(previous,page.findFocus());
+  }
+ }
+
  @Test public void destinationsAndSettingsRouteImmediatelyWhileDrawerRetracts(){
   try(ActivityController<Activity> controller=Robolectric.buildActivity(Activity.class).setup()){
    Activity activity=controller.get();FrameLayout page=new FrameLayout(activity);int[] selected={-1},settings={0};SideNavigation drawer=drawer(activity,page,selected,settings);
