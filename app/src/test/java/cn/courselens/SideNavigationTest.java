@@ -35,6 +35,7 @@ public class SideNavigationTest {
    View previous=new View(activity);previous.setFocusableInTouchMode(true);page.addView(previous);
    SideNavigation drawer=drawer(activity,page,new int[]{-1},new int[]{0});
    assertTrue(previous.requestFocus());
+   assertSame(previous,page.findFocus());
    drawer.open(0);
    drawer.measure(View.MeasureSpec.makeMeasureSpec(390,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(844,View.MeasureSpec.EXACTLY));
    drawer.layout(0,0,390,844);
@@ -42,7 +43,8 @@ public class SideNavigationTest {
    View panel=drawer.findViewWithTag("side-navigation-panel");
    assertTrue(panel.hasFocus());
    drawer.close(false);
-   assertSame(previous,activity.getCurrentFocus());
+   shadowOf(Looper.getMainLooper()).idle();
+   assertSame(previous,page.findFocus());
   }
  }
 
