@@ -94,7 +94,7 @@ public class TaskPageDesignTest {
    MainActivity activity=controller.get();
    ChaoxingCache cache=new ChaoxingCache(activity,"");
    android.util.AtomicFile atomic=getField(cache,"file");
-   java.nio.file.Files.writeString(atomic.getBaseFile().toPath(),"invalid json");
+   java.nio.file.Files.write(atomic.getBaseFile().toPath(),"invalid json".getBytes(java.nio.charset.StandardCharsets.UTF_8));
    TaskPage page=new TaskPage(activity,null);
    try{
     drainTaskJobs(page);
