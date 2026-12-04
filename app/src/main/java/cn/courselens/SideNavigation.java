@@ -21,6 +21,7 @@ final class SideNavigation extends FrameLayout {
  private final int surface,ink;
  private Object back;
  private View previousFocus;
+ private androidx.core.view.OneShotPreDrawListener panelFocus;
  private int contentAccessibility,drawerWidth;
  private float progress;
  private boolean open,routing,backRegistered;
@@ -60,7 +61,11 @@ final class SideNavigation extends FrameLayout {
  void open(int selected){
   if(open||routing)return;select(selected);open=true;if(!isOpen()){previousFocus=activity.getCurrentFocus();contentAccessibility=content.getImportantForAccessibility();}content.clearFocus();((android.view.inputmethod.InputMethodManager)activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(getWindowToken(),0);content.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);panel.setVisibility(VISIBLE);panel.requestApplyInsets();shade.setVisibility(VISIBLE);
   if(Build.VERSION.SDK_INT>=33&&!backRegistered){back=MotionBack.register(activity.getWindow(),1000000,()->{backStart=progress;motion.stop();},p->{if(!routing){motion.set(backStart*(1-p));}},()->{if(!routing){open=true;animateTo(1,true);}},()->close(true));backRegistered=true;}
-  panel.requestFocus();animateTo(1f,true);
+  // On the first opening, the panel is measured only after leaving GONE.
+  if(panelFocus==null)panelFocus=androidx.core.view.OneShotPreDrawListener.add(this,()->{
+   panelFocus=null;if(open&&!routing)panel.requestFocus();
+  });
+  animateTo(1f,true);
  }
  boolean close(boolean animate){
   // While a destination route owns the close, back/shade taps must not finish the host page.
@@ -93,6 +98,7 @@ final class SideNavigation extends FrameLayout {
  private void recycleVelocity(){if(velocity!=null){velocity.recycle();velocity=null;}}
 
  private void closed(){
+  if(panelFocus!=null){panelFocus.removeListener();panelFocus=null;}
   routing=false;panel.setVisibility(GONE);shade.setVisibility(GONE);content.setImportantForAccessibility(contentAccessibility);
   if(Build.VERSION.SDK_INT>=33&&backRegistered){MotionBack.unregister(activity.getWindow(),back);back=null;backRegistered=false;}
   if(previousFocus!=null&&previousFocus.isAttachedToWindow())previousFocus.requestFocus();previousFocus=null;

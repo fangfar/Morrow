@@ -110,7 +110,6 @@ public class TaskPageDesignTest {
  }
  @Test @Config(shadows={SyncAccount.class,FailedLogin.class})
  public void networkFailureRetriesThePlatformRequest()throws Exception{
-  FailedLogin.attempts.set(0);
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    TaskPage page=new TaskPage(controller.get(),null);
    try{
@@ -119,9 +118,15 @@ public class TaskPageDesignTest {
     View retry=page.findViewWithTag("task-banner-retry");
     assertEquals(View.VISIBLE,retry.getVisibility());
     assertEquals("学习通 · 同步失败",((TextView)page.findViewWithTag("task-connected-platforms")).getText());
-    assertEquals(1,FailedLogin.attempts.get());
+    ChaoxingClient first=getField(page,"client");
+    FailedLogin firstLogin=org.robolectric.shadow.api.Shadow.extract(first);
+    assertEquals(1,firstLogin.attempts);
     assertTrue(retry.performClick());drainTaskJobs(page);
-    assertEquals(2,FailedLogin.attempts.get());
+    ChaoxingClient second=getField(page,"client");
+    assertNotSame(first,second);
+    FailedLogin secondLogin=org.robolectric.shadow.api.Shadow.extract(second);
+    assertEquals(1,secondLogin.attempts);
+    assertEquals(View.VISIBLE,retry.getVisibility());
    }finally{page.close();}
   }
  }
@@ -132,9 +137,9 @@ public class TaskPageDesignTest {
  }
  @org.robolectric.annotation.Implements(ChaoxingClient.class)
  public static class FailedLogin{
-  static final java.util.concurrent.atomic.AtomicInteger attempts=new java.util.concurrent.atomic.AtomicInteger();
+  int attempts;
   @org.robolectric.annotation.Implementation protected void login(String account,String password)throws java.io.IOException{
-   attempts.incrementAndGet();throw new java.io.IOException("Synthetic network failure");
+   attempts++;throw new java.io.IOException("Synthetic network failure");
   }
  }
  private void drainTaskJobs(TaskPage page)throws Exception{
