@@ -20,10 +20,12 @@ final class ParcelPage extends LinearLayout {
  private final Handler timer=new Handler(Looper.getMainLooper());
  private int restoredScroll;
  private long expandedParcel;
- private final TextView feedback;
+ private final TextView feedback,loadErrorMessage;
+ private final LinearLayout loadError,pinned;
+ private final Button loadRetry;
  private final Runnable clearFeedback=this::feedbackViewHide;
  private int ink,muted,card,surface;
- private boolean saving,active,closed,clearing;
+ private boolean saving,active,closed,clearing,loaded;
 
  private MotionSheetDialog currentSheet;private AlertDialog discardDialog,reminderDialog;private Integer sheetNavigationColor;
  private ParcelRecord draft;
@@ -38,10 +40,13 @@ final class ParcelPage extends LinearLayout {
   super(activity);this.activity=activity;ui=new SecondaryUi(activity);ink=activity.getColor(R.color.parcel_ink);muted=activity.getColor(R.color.parcel_muted);card=activity.getColor(R.color.parcel_card);surface=activity.getColor(R.color.parcel_surface);
   restoredScroll=state==null?0:state.getInt("scrollY",0);expandedParcel=state==null?0:state.getLong("expandedParcel",0);
   setTag("parcel-center");setOrientation(VERTICAL);setBackgroundColor(surface);setPadding(0,0,0,0);
-  LinearLayout pinned=new LinearLayout(activity);pinned.setOrientation(VERTICAL);
+  pinned=new LinearLayout(activity);pinned.setOrientation(VERTICAL);
   LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(ui.dp(16),ui.dp(4),ui.dp(16),0);pinned.addView(header);
   Button menu=ui.menuAction(header,openMenu);menu.getCompoundDrawables()[0].setTint(ink);header.addView(new View(activity),new LinearLayout.LayoutParams(ui.dp(56),1));TextView title=text("快递",24,ink);title.setTag("primary-page-title");title.setGravity(Gravity.CENTER);title.setTypeface(Typeface.DEFAULT_BOLD);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));icon(header,R.drawable.ic_add,"添加快递",()->edit(new ParcelRecord()));header.getChildAt(header.getChildCount()-1).setTag("quick-menu-button");icon(header,R.drawable.ic_more,"快递设置",this::settings);header.getChildAt(header.getChildCount()-1).setTag("parcel-settings");ui.headerStyle(header);ui.fitHeader(header,title);
   feedback=text("",13,muted);feedback.setVisibility(GONE);feedback.setPadding(ui.dp(20),ui.dp(4),ui.dp(20),ui.dp(8));feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);pinned.addView(feedback);
+  loadError=column();loadError.setTag("parcel-load-error");loadError.setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(12));
+  loadErrorMessage=text("",14,ink);loadErrorMessage.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);loadError.addView(loadErrorMessage);
+  loadRetry=button(loadError,"重新读取",this::load);loadRetry.setTag("parcel-load-retry");
   pinned.setBackground(new android.graphics.drawable.ColorDrawable(surface));
   scroll=new ScrollView(activity);scroll.setFillViewport(true);scroll.setTag("parcel-scroll");list=column();list.setTag("parcel-list");list.setPadding(ui.dp(16),0,ui.dp(16),ui.dp(24));scroll.addView(list);
   addView(new ScrollHeader(activity,pinned,scroll,surface,scroll),new LinearLayout.LayoutParams(-1,0,1));
@@ -116,7 +121,20 @@ final class ParcelPage extends LinearLayout {
  private void message(String value){if(closed)return;if(!isShown()||currentSheet!=null&&currentSheet.isShowing()){Toast.makeText(activity,value,Toast.LENGTH_LONG).show();return;}feedback.removeCallbacks(clearFeedback);feedback.setText(value);feedback.setVisibility(VISIBLE);feedback.postDelayed(clearFeedback,6000);}
  private void load(){
   if(closed)return;
-  ParcelRepository.IO.execute(()->{try{List<ParcelRecord> records=ParcelDatabase.get(activity).parcels().all();activity.runOnUiThread(()->{if(!closed)render(records);});}catch(RuntimeException e){activity.runOnUiThread(()->{if(!closed)message("本机快递数据读取失败，请重试；未清空原数据");});}});
+  loadRetry.setEnabled(false);
+  ParcelRepository.IO.execute(()->{
+   try{
+    List<ParcelRecord> records=ParcelDatabase.get(activity).parcels().all();
+    activity.runOnUiThread(()->{if(!closed)render(records);});
+   }catch(RuntimeException e){
+    activity.runOnUiThread(()->{if(!closed)showLoadError();});
+   }
+  });
+ }
+ private void showLoadError(){
+  loadErrorMessage.setText(loaded?"快递列表暂时无法更新，当前显示上次读取的记录。":"暂时无法读取本机快递记录。");
+  loadRetry.setEnabled(true);
+  if(loadError.getParent()==null)(loaded?pinned:list).addView(loadError,new LinearLayout.LayoutParams(-1,-2));
  }
  private Button pill(LinearLayout host,String label,boolean primary,Runnable action){
   Button b=button(host,label,action);b.setTextSize(14);b.setTypeface(null,Typeface.BOLD);b.setPadding(ui.dp(8),ui.dp(10),ui.dp(8),ui.dp(10));b.setBackgroundTintList(null);b.setBackground(ui.bg(primary?ui.PRIMARY:activity.getColor(R.color.parcel_soft),24));b.setTextColor(primary?ui.ON_PRIMARY:ink);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(ui.dp(4),ui.dp(8),ui.dp(4),0);b.setLayoutParams(lp);return b;
@@ -138,6 +156,8 @@ final class ParcelPage extends LinearLayout {
  private float measure(String value,int size,boolean bold){android.graphics.Paint probe=new android.graphics.Paint();probe.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);probe.setTextSize(size*activity.getResources().getDisplayMetrics().scaledDensity);return probe.measureText(value);}
  private LinearLayout card(LinearLayout host){LinearLayout row=column();row.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));row.setBackground(ui.bg(card,SecondaryUi.CARD_RADIUS));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ui.dp(12);host.addView(row,lp);return row;}
  private void render(List<ParcelRecord> records){
+  loaded=true;
+  if(loadError.getParent() instanceof ViewGroup)((ViewGroup)loadError.getParent()).removeView(loadError);
   int y=restoredScroll>0?restoredScroll:scroll.getScrollY();restoredScroll=0;list.removeAllViews();
   LinearLayout identity=card(list);identity.setTag("parcel-identity");TextView label=text("身份码",14,ink);label.setTypeface(null,Typeface.BOLD);identity.addView(label);LinearLayout strip=actionRow(identity);for(int i=0;i<3;i++){final int platform=i;String name=new String[]{"淘宝","菜鸟","拼多多"}[i];Button entry=pill(strip,name,false,()->ParcelIdentity.open(activity,platform));entry.setContentDescription("打开"+name+"官方身份码");entry.setTag("parcel-identity-"+i);}
   LinearLayout add=actionRow(list);((LinearLayout.LayoutParams)add.getLayoutParams()).bottomMargin=ui.dp(12);pill(add,"手动添加",true,()->edit(new ParcelRecord())).setTag("parcel-manual-add");pill(add,"读取信息",false,this::importSheet).setTag("parcel-read-info");
