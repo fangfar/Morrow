@@ -16,6 +16,7 @@ final class ParcelPage extends LinearLayout {
  private final SecondaryUi ui;
  private final LinearLayout list;
  private final ScrollView scroll;
+ private final ScrollHeader content;
  private final LinearLayout snack;
  private final Handler timer=new Handler(Looper.getMainLooper());
  private int restoredScroll;
@@ -37,22 +38,28 @@ final class ParcelPage extends LinearLayout {
  };
 
  ParcelPage(Activity activity,Bundle state,Runnable openMenu){
-  super(activity);this.activity=activity;ui=new SecondaryUi(activity);ink=activity.getColor(R.color.parcel_ink);muted=activity.getColor(R.color.parcel_muted);card=activity.getColor(R.color.parcel_card);surface=activity.getColor(R.color.parcel_surface);
+  super(activity);this.activity=activity;ui=new SecondaryUi(activity);ink=ui.glass?ui.INK:activity.getColor(R.color.parcel_ink);muted=ui.glass?ui.MUTED:activity.getColor(R.color.parcel_muted);card=ui.glass?ui.CARD:activity.getColor(R.color.parcel_card);surface=ui.glass?ui.SURFACE:activity.getColor(R.color.parcel_surface);
   restoredScroll=state==null?0:state.getInt("scrollY",0);expandedParcel=state==null?0:state.getLong("expandedParcel",0);
-  setTag("parcel-center");setOrientation(VERTICAL);setBackgroundColor(surface);setPadding(0,0,0,0);
+  setTag("parcel-center");setOrientation(VERTICAL);if(!ui.glass)setBackgroundColor(surface);setPadding(0,0,0,0);
   pinned=new LinearLayout(activity);pinned.setOrientation(VERTICAL);
   LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(ui.dp(16),ui.dp(4),ui.dp(16),0);pinned.addView(header);
-  Button menu=ui.menuAction(header,openMenu);menu.getCompoundDrawables()[0].setTint(ink);header.addView(new View(activity),new LinearLayout.LayoutParams(ui.dp(56),1));TextView title=text("快递",24,ink);title.setTag("primary-page-title");title.setGravity(Gravity.CENTER);title.setTypeface(Typeface.DEFAULT_BOLD);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));icon(header,R.drawable.ic_add,"添加快递",()->edit(new ParcelRecord()));header.getChildAt(header.getChildCount()-1).setTag("quick-menu-button");icon(header,R.drawable.ic_more,"快递设置",this::settings);header.getChildAt(header.getChildCount()-1).setTag("parcel-settings");ui.headerStyle(header);ui.fitHeader(header,title);
+  Button menu=ui.menuAction(header,openMenu);if(!ui.glass)menu.getCompoundDrawables()[0].setTint(ink);header.addView(new View(activity),new LinearLayout.LayoutParams(ui.dp(56),1));TextView title=text("快递",ui.glass?30:24,ink);title.setTag("primary-page-title");title.setGravity(Gravity.CENTER);title.setTypeface(Typeface.DEFAULT_BOLD);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));icon(header,R.drawable.ic_add,"添加快递",()->edit(new ParcelRecord()));header.getChildAt(header.getChildCount()-1).setTag("quick-menu-button");icon(header,R.drawable.ic_more,"快递设置",this::settings);header.getChildAt(header.getChildCount()-1).setTag("parcel-settings");ui.headerStyle(header);ui.fitHeader(header,title);
   feedback=text("",13,muted);feedback.setVisibility(GONE);feedback.setPadding(ui.dp(20),ui.dp(4),ui.dp(20),ui.dp(8));feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);pinned.addView(feedback);
   loadError=column();loadError.setTag("parcel-load-error");loadError.setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(12));
   loadErrorMessage=text("",14,ink);loadErrorMessage.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);loadError.addView(loadErrorMessage);
   loadRetry=button(loadError,"重新读取",this::load);loadRetry.setTag("parcel-load-retry");
-  pinned.setBackground(new android.graphics.drawable.ColorDrawable(surface));
+  if(!ui.glass)pinned.setBackground(new android.graphics.drawable.ColorDrawable(surface));
   scroll=new ScrollView(activity);scroll.setFillViewport(true);scroll.setTag("parcel-scroll");list=column();list.setTag("parcel-list");list.setPadding(ui.dp(16),0,ui.dp(16),ui.dp(24));scroll.addView(list);
-  addView(new ScrollHeader(activity,pinned,scroll,surface,scroll),new LinearLayout.LayoutParams(-1,0,1));
+  content=new ScrollHeader(activity,pinned,scroll,surface,scroll);
+  addView(content,new LinearLayout.LayoutParams(-1,0,1));
   snack=new LinearLayout(activity);snack.setGravity(Gravity.CENTER_VERTICAL);snack.setPadding(ui.dp(16),0,ui.dp(8),0);snack.setBackground(ui.bg(ink,16));snack.setVisibility(GONE);addView(snack,new LinearLayout.LayoutParams(-1,-2));
   ParcelRepository.IO.execute(()->{if(!closed){SharedPreferences settings=ParcelNotificationListener.settings(activity);if(settings.contains("proxy")||settings.contains("backgroundTracking")||settings.contains("trackingRetryAt"))ParcelWorker.schedule(activity);ParcelDatabase.get(activity).getInvalidationTracker().addObserver(observer);}});
   if(state!=null&&state.containsKey("draftCode")){ParcelRecord restored=new ParcelRecord();restored.id=state.getLong("draftId");restored.code=state.getString("draftCode","");restored.station=state.getString("draftStation","");restored.trackingNumber=state.getString("draftTracking","");restored.carrier=state.getString("draftCarrier","");restored.state=state.getInt("draftState");restoreDraft(restored);}
+ }
+ void setDockOverlap(int overlap){
+  content.setDockOverlap(snack.getVisibility()==VISIBLE?0:overlap);
+  LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)snack.getLayoutParams();
+  if(size.bottomMargin!=overlap){size.bottomMargin=overlap;snack.requestLayout();}
  }
  void resume(){if(active)return;active=true;load();if(currentSheet!=null&&currentSheet.isShowing()){TextView permission=currentSheet.getWindow().getDecorView().findViewWithTag("parcel-notification-access");if(permission!=null)permission.setText("通知访问权限 · "+(notificationAccess()?"已授权":"未授权"));}}
  void pause(){active=false;}
@@ -115,8 +122,8 @@ final class ParcelPage extends LinearLayout {
  }
  private LinearLayout column(){LinearLayout view=new LinearLayout(activity);view.setOrientation(LinearLayout.VERTICAL);return view;}
  private TextView text(String value,int size,int color){return ui.text(value,size,color);}
- private void icon(LinearLayout host,int drawable,String name,Runnable action){Button b=ui.iconAction(host,drawable,name,action);b.getCompoundDrawables()[0].setTint(ink);}
- private Button button(LinearLayout host,String name,Runnable action){Button b=ui.action(host,name,action);b.setBackgroundTintList(null);b.setTextColor(ink);b.setBackground(ui.bg(activity.getColor(R.color.parcel_soft),16));b.setGravity(Gravity.CENTER);LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)b.getLayoutParams();lp.width="secondary-actions".equals(host.getTag())?0:host.getOrientation()==VERTICAL?-1:-2;lp.bottomMargin=ui.dp(4);return b;}
+ private void icon(LinearLayout host,int drawable,String name,Runnable action){Button b=ui.iconAction(host,drawable,name,action);if(!ui.glass)b.getCompoundDrawables()[0].setTint(ink);}
+ private Button button(LinearLayout host,String name,Runnable action){Button b=ui.action(host,name,action);b.setBackgroundTintList(null);b.setTextColor(ink);if(ui.glass)ui.glassControl(b,false);else b.setBackground(ui.bg(activity.getColor(R.color.parcel_soft),16));b.setGravity(Gravity.CENTER);LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)b.getLayoutParams();lp.width="secondary-actions".equals(host.getTag())?0:!ui.glass&&host.getOrientation()==VERTICAL?-1:-2;lp.bottomMargin=ui.dp(4);return b;}
  private void feedbackViewHide(){if(!closed)feedback.setVisibility(GONE);}
  private void message(String value){if(closed)return;if(!isShown()||currentSheet!=null&&currentSheet.isShowing()){Toast.makeText(activity,value,Toast.LENGTH_LONG).show();return;}feedback.removeCallbacks(clearFeedback);feedback.setText(value);feedback.setVisibility(VISIBLE);feedback.postDelayed(clearFeedback,6000);}
  private void load(){
@@ -137,7 +144,7 @@ final class ParcelPage extends LinearLayout {
   if(loadError.getParent()==null)(loaded?pinned:list).addView(loadError,new LinearLayout.LayoutParams(-1,-2));
  }
  private Button pill(LinearLayout host,String label,boolean primary,Runnable action){
-  Button b=button(host,label,action);b.setTextSize(14);b.setTypeface(null,Typeface.BOLD);b.setPadding(ui.dp(8),ui.dp(10),ui.dp(8),ui.dp(10));b.setBackgroundTintList(null);b.setBackground(ui.bg(primary?ui.PRIMARY:activity.getColor(R.color.parcel_soft),24));b.setTextColor(primary?ui.ON_PRIMARY:ink);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(ui.dp(4),ui.dp(8),ui.dp(4),0);b.setLayoutParams(lp);return b;
+  Button b=button(host,label,action);b.setTextSize(14);b.setTypeface(null,Typeface.BOLD);b.setPadding(ui.dp(8),ui.dp(10),ui.dp(8),ui.dp(10));b.setBackgroundTintList(null);if(ui.glass)ui.glassControl(b,primary);else b.setBackground(ui.bg(primary?ui.PRIMARY:activity.getColor(R.color.parcel_soft),24));b.setTextColor(primary?ui.ON_PRIMARY:ink);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(ui.dp(4),ui.dp(8),ui.dp(4),0);b.setLayoutParams(lp);return b;
  }
  private LinearLayout actionRow(LinearLayout host){
   LinearLayout row=new LinearLayout(activity){
@@ -154,7 +161,7 @@ final class ParcelPage extends LinearLayout {
   return widest+ui.dp(24)<=(available-ui.dp(8*pills.length))/(float)pills.length;
  }
  private float measure(String value,int size,boolean bold){android.graphics.Paint probe=new android.graphics.Paint();probe.setTypeface(bold?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);probe.setTextSize(size*activity.getResources().getDisplayMetrics().scaledDensity);return probe.measureText(value);}
- private LinearLayout card(LinearLayout host){LinearLayout row=column();row.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));row.setBackground(ui.bg(card,SecondaryUi.CARD_RADIUS));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ui.dp(12);host.addView(row,lp);return row;}
+ private LinearLayout card(LinearLayout host){LinearLayout row=column();row.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));row.setBackground(ui.glass?ui.cardSurface():ui.bg(card,SecondaryUi.CARD_RADIUS));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ui.dp(12);host.addView(row,lp);return row;}
  private void render(List<ParcelRecord> records){
   loaded=true;
   if(loadError.getParent() instanceof ViewGroup)((ViewGroup)loadError.getParent()).removeView(loadError);

@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
  private HomePage homePage;
  private TaskPage taskPage;private Bundle taskState;private ParcelPage parcelPage;private Bundle parcelState;private boolean tasksVisible,parcelsVisible,switchingPrimaryTab,pageBackwards;
  private FrameLayout windowContent;private AppNavigation bottomNavigation;private SideNavigation sideNavigation;
+ private int dockOverlap;
  private DeepSeekClient.Call aiCall;private Dialog aiStrengthDialog;private AiChats aiStore,aiTemporaryStore;private final ArrayList<AiAttachment> aiPendingAttachments=new ArrayList<>();private LinearLayout aiPendingView;private String aiPendingChat,aiPendingPhoneQuestion,aiPendingPhoneSource;private int aiPhoneWaits;private long aiPendingPhoneAt;private View aiAttachmentPage,aiPendingPhonePage;private java.io.File aiCaptureFile;private NavigationOverlay aiAttachmentMenu;private boolean aiKeyboardVisible;private boolean aiSending;private boolean aiVisible;private LinearLayout aiPage;private final org.json.JSONArray aiChat=new org.json.JSONArray();private String aiChatTimetable;private LinearLayout settingsPage;private int settingsScrollY;private boolean settingsFromParcel,settingsFromParcelActivity,settingsFromAi;
  private ScrollView timetableScroll;private int timetableScrollY;
  private float backPageX;
@@ -44,13 +45,27 @@ public class MainActivity extends Activity {
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private void applyPalette(){secondaryUi=new SecondaryUi(this);INK=secondaryUi.INK;MUTED=secondaryUi.MUTED;BLUE=secondaryUi.BLUE;PRIMARY=secondaryUi.PRIMARY;SURFACE=secondaryUi.SURFACE;AQUA=secondaryUi.AQUA;SOFT=secondaryUi.SOFT;NAVY=secondaryUi.NAVY;CARD=secondaryUi.CARD;DIVIDER=secondaryUi.DIVIDER;DANGER=secondaryUi.DANGER;DISABLED=secondaryUi.DISABLED;ON_PRIMARY=secondaryUi.ON_PRIMARY;HANDLE=secondaryUi.HANDLE;COURSE_BORDER=secondaryUi.COURSE_BORDER;NAV_MUTED=secondaryUi.NAV_MUTED;WARNING=secondaryUi.WARNING;dark=secondaryUi.dark;}
  @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.wrap(base));}
- @Override public void onCreate(Bundle state){super.onCreate(state);if(state!=null){aiRestoredDraft=state.getString("aiDraft");aiRestoredDraftChat=state.getString("aiDraftChat");aiRestoredStart=state.getInt("aiDraftStart");aiRestoredEnd=state.getInt("aiDraftEnd");}applyPalette();if(MorrowApplication.restoreMessage!=null){toast(MorrowApplication.restoreMessage);MorrowApplication.restoreMessage=null;}schoolAccount=new SchoolAccount(this);Appearance.edgeToEdge(this);setTimes(ClassTimes.parse(getPreferences(0).getString("classTimes","")));schoolId=getPreferences(0).getString("school","squ");loginSchool=schoolId;school=schoolClient(schoolId);data=getPreferences(0).getString("courses","");notes=getPreferences(0).getString("notes","");if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)school.onDiagnostic=summary->{try(java.io.FileOutputStream out=openFileOutput("sync-diagnostic.txt",0)){out.write(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception ignored){}};else deleteFile("sync-diagnostic.txt");term=getPreferences(0).getString("term",term);week=state==null?currentWeek():state.getInt("timetableWeek",currentWeek());displayChoices=new HashSet<>(getPreferences(0).getStringSet("displayChoices",Collections.emptySet()));adjustments=getPreferences(0).getString("courseAdjustments","");home();widgetShortcut();
+ @Override public void onCreate(Bundle state){super.onCreate(state);restorePageStyleSession();if(state!=null){timetableScrollY=state.getInt("timetableScrollY");aiRestoredDraft=state.getString("aiDraft");aiRestoredDraftChat=state.getString("aiDraftChat");aiRestoredStart=state.getInt("aiDraftStart");aiRestoredEnd=state.getInt("aiDraftEnd");}applyPalette();if(MorrowApplication.restoreMessage!=null){toast(MorrowApplication.restoreMessage);MorrowApplication.restoreMessage=null;}schoolAccount=new SchoolAccount(this);Appearance.edgeToEdge(this);setTimes(ClassTimes.parse(getPreferences(0).getString("classTimes","")));schoolId=getPreferences(0).getString("school","squ");loginSchool=schoolId;school=schoolClient(schoolId);data=getPreferences(0).getString("courses","");notes=getPreferences(0).getString("notes","");if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)school.onDiagnostic=summary->{try(java.io.FileOutputStream out=openFileOutput("sync-diagnostic.txt",0)){out.write(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception ignored){}};else deleteFile("sync-diagnostic.txt");term=getPreferences(0).getString("term",term);week=state==null?currentWeek():state.getInt("timetableWeek",currentWeek());displayChoices=new HashSet<>(getPreferences(0).getStringSet("displayChoices",Collections.emptySet()));adjustments=getPreferences(0).getString("courseAdjustments","");home();widgetShortcut();
   if(state!=null){taskState=state.getBundle("taskPage");parcelState=state.getBundle("parcelPage");boolean skip=CourseWidget.OPEN.equals(getIntent().getAction())||ADD_WIDGET.equals(getIntent().getAction());if(state.getBoolean("parcelsVisible")&&!skip)parcels();else if(state.getBoolean("tasksVisible")&&!skip)tasks();}
   if(state!=null&&state.getBoolean("appSettingsVisible")){settingsFromParcel=state.getBoolean("settingsFromParcel");settingsFromParcelActivity=state.getBoolean("settingsFromParcelActivity");settingsFromAi=state.getBoolean("settingsFromAi");menu();if(state.getBoolean("appearanceVisible"))appearanceSettings();else if(state.getBoolean("dataManagementVisible"))dataManagement();else if(state.getBoolean("timetableManagementVisible"))timetableManagement();}else if(state!=null&&state.getBoolean("timetableSettingsVisible"))timetableSettings();if(state!=null&&state.getBoolean("aiVisible")&&!state.getBoolean("appSettingsVisible"))aiAssistant();openPrimaryTab(getIntent());openWidget(getIntent());
   View decor=getWindow().getDecorView();decor.getViewTreeObserver().addOnScrollChangedListener(remoteScroll);
   decor.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener(){boolean drawn;public void onDraw(){if(drawn)return;drawn=true;decor.post(()->{if(decor.getViewTreeObserver().isAlive())decor.getViewTreeObserver().removeOnDrawListener(this);remoteHandler.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){remote=RemoteConfigClient.get(MainActivity.this);remote.listen(remoteListener);if(state==null||!remote.loaded)remote.opened();refreshRemoteStatus();}},1500);Looper.myQueue().addIdleHandler(()->{prepareTasks();prepareParcels();return false;});});}});
  }
- @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("timetableWeek",week);boolean appearance="外观".equals(root.getTag())||(navigationOverlay!=null&&"外观".equals(navigationOverlay.underneath.getTag()));state.putBoolean("appearanceVisible",appearance);if(aiPage!=null){EditText draft=aiPage.findViewWithTag("ai-message");if(draft!=null)try{state.putString("aiDraft",draft.getText().toString());state.putString("aiDraftChat",aiStore().chat().getString("id"));state.putInt("aiDraftStart",draft.getSelectionStart());state.putInt("aiDraftEnd",draft.getSelectionEnd());}catch(Exception ignored){}}state.putBoolean("aiVisible",aiVisible);state.putBoolean("tasksVisible",tasksVisible);state.putBoolean("parcelsVisible",parcelsVisible);state.putBoolean("dataManagementVisible","数据管理".equals(root.getTag()));state.putBoolean("timetableManagementVisible","课表管理".equals(root.getTag()));state.putBoolean("appSettingsVisible",appearance||(root==settingsPage&&settingsPage!=null)||"数据管理".equals(root.getTag())||"课表管理".equals(root.getTag()));state.putBoolean("timetableSettingsVisible",navigationOverlay!=null&&"课表设置".equals(navigationOverlay.panel.getTag()));state.putBoolean("settingsFromAi",settingsFromAi);state.putBoolean("settingsFromParcel",settingsFromParcel);state.putBoolean("settingsFromParcelActivity",settingsFromParcelActivity);Bundle page=new Bundle();if(taskPage!=null)taskPage.saveState(page);else if(taskState!=null)page.putAll(taskState);state.putBundle("taskPage",page);Bundle parcel=new Bundle();if(parcelPage!=null)parcelPage.saveState(parcel);else if(parcelState!=null)parcel.putAll(parcelState);state.putBundle("parcelPage",parcel);}
+ @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("timetableWeek",week);state.putInt("timetableScrollY",timetableScrollPosition());boolean appearance="外观".equals(root.getTag())||(navigationOverlay!=null&&"外观".equals(navigationOverlay.underneath.getTag()));state.putBoolean("appearanceVisible",appearance);saveAiDraft(state);state.putBoolean("aiVisible",aiVisible);state.putBoolean("tasksVisible",tasksVisible);state.putBoolean("parcelsVisible",parcelsVisible);state.putBoolean("dataManagementVisible","数据管理".equals(root.getTag()));state.putBoolean("timetableManagementVisible","课表管理".equals(root.getTag()));state.putBoolean("appSettingsVisible",appearance||(root==settingsPage&&settingsPage!=null)||"数据管理".equals(root.getTag())||"课表管理".equals(root.getTag()));state.putBoolean("timetableSettingsVisible",navigationOverlay!=null&&"课表设置".equals(navigationOverlay.panel.getTag()));state.putBoolean("settingsFromAi",settingsFromAi);state.putBoolean("settingsFromParcel",settingsFromParcel);state.putBoolean("settingsFromParcelActivity",settingsFromParcelActivity);Bundle page=new Bundle();if(taskPage!=null)taskPage.saveState(page);else if(taskState!=null)page.putAll(taskState);state.putBundle("taskPage",page);Bundle parcel=new Bundle();if(parcelPage!=null)parcelPage.saveState(parcel);else if(parcelState!=null)parcel.putAll(parcelState);state.putBundle("parcelPage",parcel);}
+ private void saveAiDraft(Bundle state){
+  String draft=aiRestoredDraft,chatId=aiRestoredDraftChat;
+  int start=aiRestoredStart,end=aiRestoredEnd;
+  if(aiPage!=null){
+   EditText input=aiPage.findViewWithTag("ai-message");
+   if(input==null)return;
+   try{chatId=aiStore().chat().getString("id");}catch(Exception ignored){return;}
+   draft=input.getText().toString();start=input.getSelectionStart();end=input.getSelectionEnd();
+  }
+  if(draft!=null){
+   state.putString("aiDraft",draft);state.putString("aiDraftChat",chatId);
+   state.putInt("aiDraftStart",start);state.putInt("aiDraftEnd",end);
+  }
+ }
  @Override public SharedPreferences getPreferences(int mode){return Timetables.preferences(this);}
  private void setTimes(ClassTimes value){classTimes=value;START_TIMES=value.starts;END_TIMES=value.ends;}
  private SchoolClient schoolClient(String id){return id.equals("xzit")?new XzitClient():new SchoolClient();}
@@ -60,8 +75,19 @@ public class MainActivity extends Activity {
  private GradientDrawable bg(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
  private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);return t;}
  private void applyStageInsets(View view,WindowInsets insets){
-  androidx.core.view.WindowInsetsCompat bars=androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view);boolean chat=aiPage!=null&&root==aiPage;for(NavigationOverlay overlay=navigationOverlay;!chat&&overlay!=null;overlay=overlay.previous)chat=overlay.underneath==aiPage;boolean keyboard=bars.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());int bottom=chat?(Build.VERSION.SDK_INT>=30&&keyboard?bars.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom:0):(bottomNavigation!=null&&bottomNavigation.getVisibility()==View.VISIBLE?0:bars.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom);view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),bottom);if(chat&&bottomNavigation!=null)bottomNavigation.setVisibility(keyboard?View.GONE:View.VISIBLE);if(chat){if(aiKeyboardVisible&&!keyboard&&aiAttachmentMenu!=null)aiAttachmentMenu.close(true);aiKeyboardVisible=keyboard;aiComposerExpanded(keyboard);}
+  androidx.core.view.WindowInsetsCompat bars=androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view);
+  boolean chat=aiPage!=null&&root==aiPage;
+  for(NavigationOverlay overlay=navigationOverlay;!chat&&overlay!=null;overlay=overlay.previous)chat=overlay.underneath==aiPage;
+  boolean keyboard=bars.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
+  int navigationInset=bars.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
+  int bottom=chat?(Build.VERSION.SDK_INT>=30&&keyboard?bars.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom:0)
+   :(bottomNavigation!=null&&bottomNavigation.getVisibility()==View.VISIBLE?0:navigationInset);
+  if(secondaryUi.glass)bottom=Math.max(bottom,navigationInset);
+  view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),bottom);
+  if(chat&&bottomNavigation!=null)bottomNavigation.setVisibility(keyboard?View.GONE:View.VISIBLE);
+  if(chat){if(aiKeyboardVisible&&!keyboard&&aiAttachmentMenu!=null)aiAttachmentMenu.close(true);aiKeyboardVisible=keyboard;aiComposerExpanded(keyboard);}
  }
+ private int timetableScrollPosition(){return timetableScroll!=null&&timetableScroll.isLaidOut()?timetableScroll.getScrollY():timetableScrollY;}
  private void base(boolean secondary){base(secondary,null);}
  private void base(boolean secondary,LinearLayout retained){
   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -70,27 +96,62 @@ public class MainActivity extends Activity {
   if(unsavedDialog!=null){unsavedDialog.dismiss();unsavedDialog=null;}
   while(navigationOverlay!=null)navigationOverlay.close(true);
   if(root==settingsPage&&settingsPage!=null)settingsScrollY=((ScrollView)settingsPage.getChildAt(1)).getScrollY();
-  if(timetableScroll!=null){timetableScrollY=timetableScroll.getScrollY();timetableScroll=null;}
+  if(timetableScroll!=null){timetableScrollY=timetableScrollPosition();timetableScroll=null;}
   if(choiceSheet!=null){choiceSheet.close(false);if(choiceSheet.getParent() instanceof ViewGroup)((ViewGroup)choiceSheet.getParent()).removeView(choiceSheet);choiceSheet=null;}
   LinearLayout previous=root;boolean backwards=returningPage||(!secondary&&pageBackwards);
   if(aiAttachmentMenu!=null)aiAttachmentMenu.close(true);pageBack=null;updateSystemBack();showingDetail=false;screen++;pager=null;
   if(previous==parcelPage&&retained!=parcelPage)parcelPage.pause();
-  if(stage==null){stage=new FrameLayout(this){@Override public boolean dispatchTouchEvent(MotionEvent event){return pageMotion.isRunning()||super.dispatchTouchEvent(event);}};stage.setBackgroundColor(SURFACE);stage.setOnApplyWindowInsetsListener((view,insets)->{applyStageInsets(view,insets);return insets;});LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.addView(stage,new LinearLayout.LayoutParams(-1,0,1));bottomNavigation=createBottomNavigation();bottomNavigation.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(0,0,0,androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view).getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom);return insets;});shell.addView(bottomNavigation,new LinearLayout.LayoutParams(-1,-2));windowContent=new FrameLayout(this);windowContent.addView(shell,new FrameLayout.LayoutParams(-1,-1));sideNavigation=new SideNavigation(this,windowContent,SURFACE,CARD,INK,this::selectPrimaryPage,()->{settingsFromParcel=parcelsVisible;settingsFromAi=aiVisible;settingsFromParcelActivity=false;menu();});setContentView(sideNavigation);}
+  if(stage==null){
+   stage=new FrameLayout(this){@Override public boolean dispatchTouchEvent(MotionEvent event){return pageMotion.isRunning()||super.dispatchTouchEvent(event);}};
+   pageBackground(stage);
+   stage.setOnApplyWindowInsetsListener((view,insets)->{applyStageInsets(view,insets);return insets;});
+   bottomNavigation=createBottomNavigation();
+   bottomNavigation.setOnApplyWindowInsetsListener((view,insets)->{
+    int type=androidx.core.view.WindowInsetsCompat.Type.navigationBars();
+    if(secondaryUi.glass)type|=androidx.core.view.WindowInsetsCompat.Type.displayCutout();
+    androidx.core.graphics.Insets nav=androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view).getInsets(type);
+    view.setPadding(secondaryUi.glass?nav.left:0,0,secondaryUi.glass?nav.right:0,nav.bottom);return insets;
+   });
+   View shell;
+   if(secondaryUi.glass)shell=new GlassBackdrop(this,stage,bottomNavigation,SURFACE,this::applyDockOverlap);
+   else{
+    LinearLayout column=new LinearLayout(this);column.setOrientation(LinearLayout.VERTICAL);
+    column.addView(stage,new LinearLayout.LayoutParams(-1,0,1));column.addView(bottomNavigation,new LinearLayout.LayoutParams(-1,-2));shell=column;
+   }
+   windowContent=new FrameLayout(this);windowContent.addView(shell,new FrameLayout.LayoutParams(-1,-1));
+   sideNavigation=new SideNavigation(this,windowContent,SURFACE,CARD,INK,this::selectPrimaryPage,()->{settingsFromParcel=parcelsVisible;settingsFromAi=aiVisible;settingsFromParcelActivity=false;menu();});
+   setContentView(sideNavigation);
+  }
   bottomNavigation.setVisibility(secondary?View.GONE:View.VISIBLE);updateBottomNavigation();
   for(int i=0;i<stage.getChildCount();i++)stage.getChildAt(i).animate().cancel();
   stage.removeAllViews();
   root=retained!=null?retained:new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setClickable(true);
-  root.setBackgroundColor(SURFACE);
+  pageBackground(root);
   boolean animate=!skipPageMotion&&!switchingPrimaryTab&&!sideNavigation.isRouting()&&previous!=null&&previous!=root&&previous.getWidth()>0&&android.animation.ValueAnimator.areAnimatorsEnabled();
   if(animate){
    stage.addView(previous,new FrameLayout.LayoutParams(-1,-1));
   }
   LinearLayout incoming=root;stage.addView(incoming,new FrameLayout.LayoutParams(-1,-1));
+  if(secondaryUi.glass&&!secondary)applyDockOverlap(dockOverlap);
   if(incoming==parcelPage)parcelPage.resume();stage.post(()->stage.requestApplyInsets());
   if(!animate)return;
   pageMotion.start(stage,previous,incoming,backwards,stage.getWidth());
  }
  private void backPage(){Runnable back=pageBack;if(back==null)return;returningPage=true;try{back.run();}finally{returningPage=false;}}
+ private void pageBackground(View page){
+  if(secondaryUi.glass)page.setBackground(LiquidGlassStyle.air(dark));
+  else page.setBackgroundColor(SURFACE);
+ }
+ private void applyDockOverlap(int overlap){
+  dockOverlap=overlap;
+  for(int i=0;i<stage.getChildCount();i++){
+   View page=stage.getChildAt(i);
+   if(page instanceof TaskPage tasks)tasks.setDockOverlap(overlap);
+   else if(page instanceof ParcelPage parcels)parcels.setDockOverlap(overlap);
+   else if(page==aiPage)fitAiChatChrome(page);
+   else if(page instanceof LinearLayout layout&&layout.getChildAt(0) instanceof ScrollHeader header)header.setDockOverlap(overlap);
+  }
+ }
  private void updateSystemBack(){
   if(Build.VERSION.SDK_INT<33)return;
   boolean needed=(aiAttachmentMenu!=null&&aiAttachmentMenu.open)||tasksVisible||parcelsVisible||navigationOverlay!=null||exitingOverlay!=null||pageBack!=null||(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)||busy;
@@ -117,7 +178,7 @@ public class MainActivity extends Activity {
  private void showAiTab(){
   if(aiPage==null||!Timetables.active(this).equals(aiChatTimetable)){aiAssistant();return;}
   aiSetupGuide(aiPage.findViewWithTag("ai-history"));
-  aiVisible=true;tasksVisible=false;parcelsVisible=false;base(false,aiPage);root.setBackgroundColor(SURFACE);pageBack=null;updateSystemBack();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();
+  aiVisible=true;tasksVisible=false;parcelsVisible=false;base(false,aiPage);pageBack=null;updateSystemBack();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();
  }
  private int primaryTab(){return aiVisible?3:parcelsVisible?2:tasksVisible?1:0;}
  void openSideMenu(){if(busy)return;pageMotion.cancel();sideNavigation.setExtra(aiDrawerContent());sideNavigation.open(primaryTab());}
@@ -139,11 +200,11 @@ public class MainActivity extends Activity {
   if(width>0&&height>0){taskPage.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));taskPage.layout(0,0,width,height);}
  }
  boolean taskRefreshActive(){return remoteResumed&&navigationOverlay==null&&(sideNavigation==null||!sideNavigation.isOpen());}
- void tasks(){aiVisible=false;tasksVisible=true;parcelsVisible=false;pageBackwards=returningPage;if(taskPage==null)taskPage=new TaskPage(this,taskState);taskPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,taskPage);root.setBackgroundColor(SURFACE);}
+ void tasks(){aiVisible=false;tasksVisible=true;parcelsVisible=false;pageBackwards=returningPage;if(taskPage==null)taskPage=new TaskPage(this,taskState);taskPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,taskPage);}
  private void parcels(){
   aiVisible=false;tasksVisible=false;parcelsVisible=true;
   if(parcelPage==null)parcelPage=new ParcelPage(this,parcelState,this::openSideMenu);
-  parcelPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,parcelPage);root.setBackgroundColor(SURFACE);
+  parcelPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,parcelPage);
  }
  private void prepareParcels(){
   if(isDestroyed()||isFinishing()||parcelPage!=null)return;
@@ -164,7 +225,7 @@ public class MainActivity extends Activity {
   if(homePage==null||root!=homePage.view)home();
   pager.setCurrentItem(next-1,false);
  }
- LinearLayout secondary(String title,String description,Runnable back){base(true);root.setTag(title);pageBack=back;updateSystemBack();root.setBackgroundColor(SURFACE);Appearance.systemBars(this);LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(12),dp(4),dp(12),dp(4));TextView close=icon(R.drawable.ic_back,"返回",()->{if(busy){toast("正在同步，请稍候");return;}backPage();});bar.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView heading=text(title,18,INK);heading.setTypeface(null,Typeface.BOLD);if(Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);heading.setGravity(Gravity.CENTER);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));View spacer=new View(this);spacer.setTag("header-spacer");spacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);bar.addView(spacer,new LinearLayout.LayoutParams(dp(48),dp(48)));secondaryUi.headerStyle(bar);root.addView(bar);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body);if(!description.isEmpty()){TextView intro=text(description,14,MUTED);intro.setLineSpacing(dp(4),1);intro.setPadding(dp(4),0,dp(4),dp(20));body.addView(intro);}return body;}
+ LinearLayout secondary(String title,String description,Runnable back){base(true);root.setTag(title);pageBack=back;updateSystemBack();Appearance.systemBars(this);LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(12),dp(4),dp(12),dp(4));TextView close=icon(R.drawable.ic_back,"返回",()->{if(busy){toast("正在同步，请稍候");return;}backPage();});bar.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView heading=text(title,secondaryUi.glass?22:18,INK);heading.setTypeface(null,Typeface.BOLD);if(Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);heading.setGravity(Gravity.CENTER);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));View spacer=new View(this);spacer.setTag("header-spacer");spacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);bar.addView(spacer,new LinearLayout.LayoutParams(dp(48),dp(48)));secondaryUi.headerStyle(bar);root.addView(bar);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(16),dp(8),dp(16),dp(20));scroll.addView(body);if(!description.isEmpty()){TextView intro=text(description,14,MUTED);intro.setLineSpacing(dp(4),1);intro.setPadding(dp(4),0,dp(4),dp(20));body.addView(intro);}return body;}
  private LinearLayout bottomSheet(String title,String description,Runnable back){
   if(returningPage&&navigationOverlay==null)back.run();
   NavigationOverlay overlay=new NavigationOverlay(false,title);LinearLayout body=overlay.body;
@@ -237,12 +298,12 @@ public class MainActivity extends Activity {
   private void finishExit(){windowContent.removeView(this);if(aiAttachmentMenu==this)aiAttachmentMenu=null;if(exitingOverlay==this)exitingOverlay=null;View focus=returnFocus!=null?returnFocus:anchor!=null?anchor:underneath;if(root==underneath&&navigationOverlay==previous&&focus.isAttachedToWindow())focus.requestFocus();updateOverlayAppearance();updateSystemBack();}
  }
  LinearLayout panel(LinearLayout body){
-  LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(16),dp(16),dp(16),dp(16));card.setBackground(bg(CARD,20));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);body.addView(card,lp);return card;
+  LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(16),dp(16),dp(16),dp(16));card.setBackground(secondaryUi.cardSurface(20));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);body.addView(card,lp);return card;
  }
  private Button action(LinearLayout body,String label,Runnable run){return secondaryUi.action(body,label,run);}
  LinearLayout configurationActions(LinearLayout body){LinearLayout actions=secondaryUi.actionRow(body);body.removeView(actions);LinearLayout.LayoutParams footer=new LinearLayout.LayoutParams(-1,-2);footer.setMargins(dp(16),dp(8),dp(16),dp(12));root.addView(actions,footer);return actions;}
  LinearLayout option(LinearLayout body,int drawable,String title,String description,Runnable run){
-  LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(56));row.setPadding(dp(16),dp(12),dp(16),dp(12));boolean grouped="settings-group".equals(body.getTag());if(grouped&&body.getChildCount()>0){View line=new View(this);line.setBackgroundColor(DIVIDER);LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(-1,dp(1));divider.leftMargin=dp(16);divider.rightMargin=dp(16);body.addView(line,divider);}row.setBackground(bg(CARD,grouped?0:22));LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);rowParams.bottomMargin=grouped?0:dp(10);body.addView(row,rowParams);
+  LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(56));row.setPadding(dp(16),dp(12),dp(16),dp(12));boolean grouped="settings-group".equals(body.getTag());if(grouped&&body.getChildCount()>0){View line=new View(this);line.setBackgroundColor(DIVIDER);LinearLayout.LayoutParams divider=new LinearLayout.LayoutParams(-1,dp(1));divider.leftMargin=dp(16);divider.rightMargin=dp(16);body.addView(line,divider);}if(!secondaryUi.glass||!grouped)row.setBackground(secondaryUi.glass?secondaryUi.cardSurface(22):bg(CARD,grouped?0:22));LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);rowParams.bottomMargin=grouped?0:dp(10);body.addView(row,rowParams);
   ImageView symbol=new ImageView(this);symbol.setImageResource(drawable);symbol.setImageTintList(android.content.res.ColorStateList.valueOf(INK));symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);LinearLayout.LayoutParams glyph=new LinearLayout.LayoutParams(dp(22),dp(22));glyph.rightMargin=dp(14);row.addView(symbol,glyph);
   LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);TextView heading=text(title,16,INK);copy.addView(heading);if(!description.isEmpty()){TextView note=text(description,13,MUTED);note.setPadding(0,dp(3),0,0);copy.addView(note);}row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",20,MUTED);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);arrow.setPadding(dp(12),0,0,0);row.addView(arrow);
   row.setFocusable(true);row.setContentDescription(description.isEmpty()?title:title+"，"+description);row.setOnClickListener(v->run.run());focusOutline(row);return row;
@@ -264,14 +325,15 @@ public class MainActivity extends Activity {
    pager.setCurrentItem(week-1,false);updateHeader();timetableScroll.scrollTo(0,timetableScrollY);return;
   }
   base(false);LinearLayout header=new LinearLayout(this);header.setTag("home-header");header.setOrientation(LinearLayout.VERTICAL);LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(dp(16),dp(8),dp(16),dp(6));header.addView(toolbar);secondaryUi.menuAction(toolbar,this::openSideMenu);toolbar.addView(new View(this),new LinearLayout.LayoutParams(0,1));
-  LinearLayout dates=new LinearLayout(this);dates.setOrientation(LinearLayout.VERTICAL);dates.setGravity(Gravity.CENTER);Calendar today=date();TextView title=text((today.get(Calendar.MONTH)+1)+"月"+today.get(Calendar.DAY_OF_MONTH)+"日",24,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setTag("primary-page-title");dates.addView(title);TextView sub=text(weekCaption(),14,MUTED);sub.setGravity(Gravity.CENTER);sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);weekLabel=sub;LinearLayout.LayoutParams subp=new LinearLayout.LayoutParams(-1,-2);subp.topMargin=dp(4);dates.addView(sub,subp);dates.setTag("home-date");dates.setMinimumHeight(dp(48));dates.setFocusable(true);dates.setContentDescription(title.getText()+"，"+sub.getText()+"，点击回到本周");dates.setTooltipText("回到本周");dates.setOnClickListener(v->changeWeek(currentWeek()));focusOutline(dates);toolbar.addView(dates,new LinearLayout.LayoutParams(0,-2,1));
+  LinearLayout dates=new LinearLayout(this);dates.setOrientation(LinearLayout.VERTICAL);dates.setGravity(Gravity.CENTER);Calendar today=date();String monthDay=(today.get(Calendar.MONTH)+1)+(secondaryUi.glass?" 月 ":"月")+today.get(Calendar.DAY_OF_MONTH)+(secondaryUi.glass?" 日":"日");TextView title=text(monthDay,secondaryUi.glass?30:24,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setTag("primary-page-title");dates.addView(title);TextView sub=text(weekCaption(),14,MUTED);sub.setGravity(Gravity.CENTER);sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);weekLabel=sub;LinearLayout.LayoutParams subp=new LinearLayout.LayoutParams(-1,-2);subp.topMargin=dp(4);dates.addView(sub,subp);dates.setTag("home-date");dates.setMinimumHeight(dp(48));dates.setFocusable(true);dates.setContentDescription(title.getText()+"，"+sub.getText()+"，点击回到本周");dates.setTooltipText("回到本周");dates.setOnClickListener(v->changeWeek(currentWeek()));focusOutline(dates);toolbar.addView(dates,new LinearLayout.LayoutParams(0,-2,1));
   TextView moduleSettings=icon(R.drawable.ic_more,"课表设置",this::timetableSettings);moduleSettings.setTag("timetable-settings");LinearLayout.LayoutParams settingsSize=new LinearLayout.LayoutParams(dp(48),dp(48));settingsSize.leftMargin=dp(8);toolbar.addView(moduleSettings,settingsSize);secondaryUi.headerStyle(toolbar);
   daysBar=new FrameLayout(this);daysBar.setTag("week-days-viewport");header.addView(daysBar,new LinearLayout.LayoutParams(-1,dp(55)));
   TimetableScrollView scroll=new TimetableScrollView(this);timetableScroll=scroll;scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);
    pager=scroll.new WeekPager(this);pager.setOffscreenPageLimit(1);pager.setAdapter(new PagerAdapter(){public int getCount(){return 30;}public boolean isViewFromObject(View v,Object o){return v==o;}public Object instantiateItem(ViewGroup container,int position){WeekGrid grid=new WeekGrid();grid.shownWeek=position+1;grid.setTag("week-grid-"+grid.shownWeek);grid.days=weekDays(grid.shownWeek);daysBar.addView(grid.days,new FrameLayout.LayoutParams(-1,dp(55)));daysBar.post(daysBar::requestLayout);grid.addOnLayoutChangeListener((v,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->syncWeekDays());container.addView(grid);syncWeekDays();return grid;}public void destroyItem(ViewGroup container,int position,Object object){daysBar.removeView(((WeekGrid)object).days);container.removeView((View)object);}});pager.setCurrentItem(week-1,false);pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener(){public void onPageScrolled(int position,float offset,int pixels){syncWeekDays();}public void onPageSelected(int position){week=position+1;saveWeek();updateHeader();}public void onPageScrollStateChanged(int state){pagerState=state;scheduleRemoteNotice();}});content.addView(pager,new LinearLayout.LayoutParams(-1,timetableGridHeight(week)));
   if(!notes.isEmpty()){TextView note=text(notes,12,MUTED);note.setPadding(dp(16),dp(16),dp(16),dp(24));content.addView(note);}
   final int restoreY=timetableScrollY;scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){public void onLayoutChange(View v,int l,int t,int r,int b,int oldL,int oldT,int oldR,int oldB){scroll.removeOnLayoutChangeListener(this);scroll.scrollTo(0,restoreY);}});
-  root.addView(new ScrollHeader(this,header,scroll,SURFACE,scroll),new LinearLayout.LayoutParams(-1,0,1));
+  ScrollHeader chrome=new ScrollHeader(this,header,scroll,SURFACE,scroll);
+  root.addView(chrome,new LinearLayout.LayoutParams(-1,0,1));if(secondaryUi.glass)chrome.setDockOverlap(dockOverlap);
   homePage=new HomePage();
  }
  private boolean resetWeekOnResume;
@@ -292,7 +354,7 @@ public class MainActivity extends Activity {
   for(int i=0;i<8;i++){TextView cell=text("",i==0?14:12,i==0?INK:MUTED);cell.setGravity(Gravity.CENTER);if(i==0)cell.setTypeface(null,Typeface.BOLD);else cell.setLineSpacing(dp(5),1);days.addView(cell,i==0?new LinearLayout.LayoutParams(dp(34),dp(42)):new LinearLayout.LayoutParams(0,dp(42),1));}
   updateDays(days,shownWeek);return days;
  }
- private void updateDays(LinearLayout days,int shownWeek){Calendar start=monday(),today=date();start.add(Calendar.DATE,(shownWeek-1)*7);((TextView)days.getChildAt(0)).setText((start.get(Calendar.MONTH)+1)+"\n月");String[] labels={"一","二","三","四","五","六","日"};for(int i=0;i<7;i++){TextView d=(TextView)days.getChildAt(i+1);d.setText(labels[i]+"\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));boolean isToday=start.get(Calendar.YEAR)==today.get(Calendar.YEAR)&&start.get(Calendar.DAY_OF_YEAR)==today.get(Calendar.DAY_OF_YEAR);d.setTextColor(isToday?BLUE:MUTED);d.setTypeface(null,isToday?Typeface.BOLD:Typeface.NORMAL);String day=String.format(Locale.ROOT,"%04d-%02d-%02d",start.get(Calendar.YEAR),start.get(Calendar.MONTH)+1,start.get(Calendar.DAY_OF_MONTH));StringBuilder exams=new StringBuilder();try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int n=0;n<records.length();n++){org.json.JSONObject exam=records.getJSONObject(n);if(day.equals(exam.getString("date"))){if(exams.length()>0)exams.append("\n");exams.append(DeepSeekPlan.examText(exam));}}}catch(Exception ignored){}if(exams.length()>0){android.text.SpannableString caption=new android.text.SpannableString(labels[i]+"考\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));caption.setSpan(new android.text.style.RelativeSizeSpan(.55f),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.SuperscriptSpan(),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);d.setText(caption);d.setContentDescription(day+"有考试，点击查看");d.setOnClickListener(v->examDayDetails(day));}else{d.setOnClickListener(null);d.setContentDescription(null);}start.add(Calendar.DATE,1);}}
+ private void updateDays(LinearLayout days,int shownWeek){Calendar start=monday(),today=date();start.add(Calendar.DATE,(shownWeek-1)*7);((TextView)days.getChildAt(0)).setText((start.get(Calendar.MONTH)+1)+"\n月");String[] labels={"一","二","三","四","五","六","日"};for(int i=0;i<7;i++){TextView d=(TextView)days.getChildAt(i+1);d.setText(labels[i]+"\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));boolean isToday=start.get(Calendar.YEAR)==today.get(Calendar.YEAR)&&start.get(Calendar.DAY_OF_YEAR)==today.get(Calendar.DAY_OF_YEAR);d.setTextColor(isToday?(secondaryUi.glass?INK:BLUE):MUTED);d.setTypeface(null,isToday?Typeface.BOLD:Typeface.NORMAL);String day=String.format(Locale.ROOT,"%04d-%02d-%02d",start.get(Calendar.YEAR),start.get(Calendar.MONTH)+1,start.get(Calendar.DAY_OF_MONTH));StringBuilder exams=new StringBuilder();try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int n=0;n<records.length();n++){org.json.JSONObject exam=records.getJSONObject(n);if(day.equals(exam.getString("date"))){if(exams.length()>0)exams.append("\n");exams.append(DeepSeekPlan.examText(exam));}}}catch(Exception ignored){}if(exams.length()>0){android.text.SpannableString caption=new android.text.SpannableString(labels[i]+"考\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));caption.setSpan(new android.text.style.RelativeSizeSpan(.55f),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.SuperscriptSpan(),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);d.setText(caption);d.setContentDescription(day+"有考试，点击查看");d.setOnClickListener(v->examDayDetails(day));}else{d.setOnClickListener(null);d.setContentDescription(null);}start.add(Calendar.DATE,1);}}
  private void syncWeekDays(){if(pager==null)return;for(int i=0;i<pager.getChildCount();i++)if(pager.getChildAt(i) instanceof WeekGrid){WeekGrid grid=(WeekGrid)pager.getChildAt(i);grid.days.setTranslationX(grid.getLeft()-pager.getScrollX());}}
  private List<org.json.JSONObject> weekExams(int shownWeek){
   List<org.json.JSONObject> result=new ArrayList<>();java.time.LocalDate start=java.time.LocalDate.parse(term).plusWeeks(shownWeek-1);try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int i=0;i<records.length();i++){org.json.JSONObject exam=records.getJSONObject(i);long day=java.time.temporal.ChronoUnit.DAYS.between(start,java.time.LocalDate.parse(exam.getString("date")));if(day>=0&&day<7)result.add(exam);}}catch(Exception ignored){}return result;
@@ -389,13 +451,13 @@ public class MainActivity extends Activity {
  private void detailRow(LinearLayout card,String label,String value){if(card.getChildCount()>0){View divider=new View(this);divider.setBackgroundColor(DIVIDER);card.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(0,dp(9),0,dp(9));row.addView(text(label,12,MUTED));TextView content=text(value.isEmpty()?"学校暂未提供":value,16,INK);content.setTextIsSelectable(true);content.setLineSpacing(dp(2),1);content.setPadding(0,dp(3),0,0);row.addView(content);card.addView(row);}
  private LinearLayout settingsGroup(LinearLayout body,String title){
   if(!title.isEmpty()){TextView label=text(title,13,MUTED);if(Build.VERSION.SDK_INT>=28)label.setAccessibilityHeading(true);label.setPadding(dp(4),dp(4),0,dp(6));body.addView(label);}
-  LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);group.setTag("settings-group");group.setBackground(bg(CARD,18));group.setClipToOutline(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);body.addView(group,lp);return group;
+  LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);group.setTag("settings-group");group.setBackground(secondaryUi.cardSurface(18));group.setClipToOutline(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);body.addView(group,lp);return group;
  }
  private void closeSettings(){boolean parcel=settingsFromParcel,host=settingsFromParcelActivity,chat=settingsFromAi;settingsFromParcel=false;settingsFromParcelActivity=false;settingsFromAi=false;if(chat){pageBackwards=true;showAiTab();}else if(parcel){pageBackwards=true;parcels();}else if(tasksVisible)tasks();else home();if(host)startActivity(new Intent(this,ParcelActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));}
  private void menu(){
   if(returningPage&&settingsPage!=null){
    settingsPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(true,settingsPage);
-   root.setBackgroundColor(SURFACE);Appearance.systemBars(this);
+   Appearance.systemBars(this);
    pageBack=this::closeSettings;updateSystemBack();remoteStatus=root.findViewWithTag("update-status");refreshRemoteStatus();
    ((ScrollView)root.getChildAt(1)).scrollTo(0,settingsScrollY);return;
   }
@@ -562,15 +624,31 @@ public class MainActivity extends Activity {
   TextView hint=text(issue==null?"添加供应商、模型和 API 密钥后即可使用。对话会发送到所选供应商，并可能产生 API 费用。":issue,14,MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(16),0,dp(16));guide.addView(hint);
   action(guide,"前往配置",this::aiSettings).setTag("ai-setup-open");history.addView(guide,0,new LinearLayout.LayoutParams(-1,-2));
  }
- private void aiWelcome(LinearLayout history){LinearLayout welcome=new LinearLayout(this);welcome.setTag("ai-welcome");welcome.setOrientation(LinearLayout.VERTICAL);welcome.setGravity(Gravity.CENTER);welcome.setPadding(dp(16),dp(96),dp(16),dp(32));TextView title=text("有什么可以帮你？",24,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);welcome.addView(title);TextView hint=text(aiTemporaryStore==null?"可以直接聊天，也可以让我管理你的安排。":"临时聊天不保留历史，关闭后清除。",14,MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(16),0,dp(24));welcome.addView(hint);TextView privacy=text("API · 数据与费用说明",12,MUTED);privacy.setGravity(Gravity.CENTER);privacy.setMinHeight(dp(48));privacy.setOnClickListener(v->{AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("数据与费用").setMessage(AI_DATA_INFO).setPositiveButton("知道了",null).create();dialog.show();styleDialog(dialog,false);});welcome.addView(privacy);history.addView(welcome,new LinearLayout.LayoutParams(-1,-2));}
+ private void aiWelcome(LinearLayout history){LinearLayout welcome=new LinearLayout(this);welcome.setTag("ai-welcome");welcome.setOrientation(LinearLayout.VERTICAL);welcome.setGravity(Gravity.CENTER);welcome.setPadding(dp(16),dp(96),dp(16),dp(32));TextView title=text("有什么可以帮你？",secondaryUi.glass?32:24,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);welcome.addView(title);TextView hint=text(aiTemporaryStore==null?"可以直接聊天，也可以让我管理你的安排。":"临时聊天不保留历史，关闭后清除。",14,MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(16),0,dp(24));welcome.addView(hint);TextView privacy=text("API · 数据与费用说明",12,MUTED);privacy.setGravity(Gravity.CENTER);privacy.setMinHeight(dp(48));privacy.setOnClickListener(v->{AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("数据与费用").setMessage(AI_DATA_INFO).setPositiveButton("知道了",null).create();dialog.show();styleDialog(dialog,false);});welcome.addView(privacy);history.addView(welcome,new LinearLayout.LayoutParams(-1,-2));}
  private TextView aiMessage(LinearLayout history,String content,boolean user){TextView line=text("",16,INK);line.setTag(user?"ai-user-message":"ai-assistant-message");line.setText(user?content:AiText.format(content));line.setLineSpacing(dp(6),1);line.setPadding(user?dp(16):0,dp(12),user?dp(16):0,dp(12));line.setTextIsSelectable(true);if(user)line.setBackground(bg(AQUA,24));LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(user?-2:-1,-2);size.gravity=user?Gravity.END:Gravity.START;size.topMargin=dp(user?20:12);if(user)line.setMaxWidth(Math.round(getResources().getDisplayMetrics().widthPixels*.8f));history.addView(line,size);return line;}
  private void aiComposerExpanded(boolean expanded){
   if(aiPage!=null){AiComposer composer=aiPage.findViewWithTag("ai-composer");if(composer!=null)composer.expanded(expanded);}
  }
  private void aiChatChrome(LinearLayout page,ScrollView scroll,LinearLayout composer){
-  View header=page.getChildAt(0);page.removeView(header);page.removeView(scroll);page.removeView(composer);FrameLayout viewport=new FrameLayout(this);viewport.setTag("ai-chat-viewport");page.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));scroll.setTag("ai-conversation-scroll");scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+  View header=page.getChildAt(0);header.setTag("ai-top-bar");page.removeView(header);page.removeView(scroll);page.removeView(composer);FrameLayout viewport=new FrameLayout(this);viewport.setTag("ai-chat-viewport");page.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));scroll.setTag("ai-conversation-scroll");scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
   View top=new View(this),bottom=new View(this);top.setTag("ai-top-fade");bottom.setTag("ai-bottom-fade");for(View fade:new View[]{top,bottom}){fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);fade.setFocusable(false);fade.setClickable(false);}top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(SURFACE&0x00ffffff)|0xf5000000,(SURFACE&0x00ffffff)|0xe6000000,SURFACE&0x00ffffff}));bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{(SURFACE&0x00ffffff)|0xeb000000,(SURFACE&0x00ffffff)|0x80000000,SURFACE&0x00ffffff}));viewport.addView(top,new FrameLayout.LayoutParams(-1,dp(96),Gravity.TOP));viewport.addView(bottom,new FrameLayout.LayoutParams(-1,dp(88),Gravity.BOTTOM));viewport.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));FrameLayout.LayoutParams input=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);input.setMargins(dp(16),0,dp(16),dp(12));viewport.addView(composer,input);
-  View.OnLayoutChangeListener fit=(v,l,t,r,b,ol,ot,or,ob)->{int start=header.getHeight()+dp(8),end=composer.getHeight()+dp(32);if(scroll.getPaddingTop()!=start||scroll.getPaddingBottom()!=end)scroll.setPadding(0,start,0,end);if(top.getLayoutParams().height!=start+dp(32)){top.getLayoutParams().height=start+dp(32);top.requestLayout();}if(bottom.getLayoutParams().height!=end+dp(24)){bottom.getLayoutParams().height=end+dp(24);bottom.requestLayout();}};header.addOnLayoutChangeListener(fit);composer.addOnLayoutChangeListener(fit);aiComposerExpanded(false);
+  View.OnLayoutChangeListener fit=(v,l,t,r,b,ol,ot,or,ob)->fitAiChatChrome(page);
+  header.addOnLayoutChangeListener(fit);composer.addOnLayoutChangeListener(fit);aiComposerExpanded(false);fitAiChatChrome(page);
+ }
+ private void fitAiChatChrome(View page){
+  FrameLayout viewport=page.findViewWithTag("ai-chat-viewport");
+  if(viewport==null)return;
+  ScrollView scroll=viewport.findViewWithTag("ai-conversation-scroll");
+  View composer=viewport.findViewWithTag("ai-composer");
+  View top=viewport.findViewWithTag("ai-top-fade"),bottom=viewport.findViewWithTag("ai-bottom-fade");
+  View header=viewport.findViewWithTag("ai-top-bar");
+  FrameLayout.LayoutParams input=(FrameLayout.LayoutParams)composer.getLayoutParams();
+  int margin=dp(12)+dockOverlap;
+  if(input.bottomMargin!=margin){input.bottomMargin=margin;composer.requestLayout();}
+  int start=header.getHeight()+dp(8),end=composer.getHeight()+dp(32)+dockOverlap;
+  if(scroll.getPaddingTop()!=start||scroll.getPaddingBottom()!=end)scroll.setPadding(0,start,0,end);
+  if(top.getLayoutParams().height!=start+dp(32)){top.getLayoutParams().height=start+dp(32);top.requestLayout();}
+  if(bottom.getLayoutParams().height!=end+dp(24)){bottom.getLayoutParams().height=end+dp(24);bottom.requestLayout();}
  }
 
  private void aiAttachments(View anchor,TextView strength){
@@ -607,14 +685,16 @@ public class MainActivity extends Activity {
   aiCamera=new AiCameraPanel(this,file->{aiCaptureFile=file;aiStageAttachment(androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".ocr.files",file),true);});aiCamera.show();
  }
  private void aiSendState(ImageButton button,boolean sending){
-  button.setImageResource(sending?R.drawable.ic_ai_stop:R.drawable.ic_ai_send);button.setScaleType(ImageView.ScaleType.CENTER);button.setPadding(0,0,0,0);button.setImageTintList(android.content.res.ColorStateList.valueOf(ON_PRIMARY));button.setBackgroundTintList(null);button.setBackground(new android.graphics.drawable.InsetDrawable(bg(PRIMARY,20),dp(4)));button.setContentDescription(sending?"停止生成":"发送消息");
+  button.setImageResource(sending?R.drawable.ic_ai_stop:R.drawable.ic_ai_send);button.setScaleType(ImageView.ScaleType.CENTER);button.setPadding(0,0,0,0);button.setImageTintList(android.content.res.ColorStateList.valueOf(ON_PRIMARY));button.setBackgroundTintList(null);
+  button.setBackground(new android.graphics.drawable.InsetDrawable(secondaryUi.glass?secondaryUi.glassAction(true):bg(PRIMARY,20),dp(4)));
+  button.setContentDescription(sending?"停止生成":"发送消息");
  }
  private void aiAssistant(){
   aiVisible=true;tasksVisible=false;parcelsVisible=false;
   String active=Timetables.active(this);try{loadAiChat();if(aiChatTimetable!=null&&!aiChatTimetable.equals(active))rememberAi("system","当前课表已切换，请以最新快照为准。");}catch(Exception e){toast("聊天记录无法读取，原数据已保留。");}aiChatTimetable=active;try{String chatId=aiStore().chat().getString("id");if(!chatId.equals(aiPendingChat)){aiPendingAttachments.clear();aiPendingChat=chatId;}}catch(Exception ignored){}
-  LinearLayout body=secondary("AI 助手","",null);pageBack=null;updateSystemBack();final LinearLayout chatPage=root;aiPage=chatPage;LinearLayout bar=(LinearLayout)root.getChildAt(0);root.setBackgroundColor(SURFACE);bar.setPadding(dp(16),dp(8),dp(16),dp(6));bar.removeView(bar.findViewWithTag("header-spacer"));bar.addView(new View(this),1,new LinearLayout.LayoutParams(dp(56),1));TextView historyButton=(TextView)bar.getChildAt(0);secondaryUi.styleIcon(historyButton,R.drawable.ic_menu);historyButton.setContentDescription("打开导航和聊天侧栏");historyButton.setTag("ai-history-button");historyButton.setOnClickListener(v->aiHistory());TextView fresh=icon(R.drawable.ic_temporary,"切换临时聊天",this::aiTemporaryChat);fresh.setTag("ai-temporary-chat");fresh.setSelected(aiTemporaryStore!=null);bar.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView more=icon(R.drawable.ic_more,"AI 设置",()->{NavigationOverlay menu=new NavigationOverlay(true,"AI 助手菜单",chatPage.findViewWithTag("ai-menu"));menuItem(menu,"项目","ai-projects",this::aiProjects);menuItem(menu,"项目记忆","ai-memory",this::aiMemory);menuItem(menu,"API 配置","ai-settings",this::aiSettings);menuItem(menu,"考试记录","ai-exams",this::aiExams);});more.setTag("ai-menu");LinearLayout.LayoutParams menuBounds=new LinearLayout.LayoutParams(dp(48),dp(48));menuBounds.leftMargin=dp(8);bar.addView(more,menuBounds);LinearLayout.LayoutParams temporaryBounds=(LinearLayout.LayoutParams)fresh.getLayoutParams();temporaryBounds.leftMargin=dp(8);secondaryUi.headerStyle(bar);
-  bottomNavigation.setVisibility(View.VISIBLE);updateBottomNavigation();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();ScrollView conversationScroll=(ScrollView)root.getChildAt(1);LinearLayout history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);body.addView(history,new LinearLayout.LayoutParams(-1,-2));history.setTag("ai-history");if(aiChat.length()==0)aiWelcome(history);for(int i=0;i<aiChat.length();i++){org.json.JSONObject entry=aiChat.optJSONObject(i);if(entry==null)continue;String role=entry.optString("role"),content=entry.optString("content");org.json.JSONArray files=entry.optJSONArray("attachments");if(files!=null)for(int j=0;j<files.length();j++)content+="\n[附件："+files.optJSONObject(j).optString("name")+"]";aiMessage(history,content,role.equals("user"));}TextView status=text("",13,DANGER);status.setTag("ai-status");status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(status);AiComposer composer=new AiComposer(this);composer.setTag("ai-composer");composer.setOrientation(LinearLayout.VERTICAL);composer.setGravity(Gravity.BOTTOM);composer.setPadding(dp(8),dp(4),dp(4),dp(4));composer.setBackground(bg(CARD,28));LinearLayout.LayoutParams composerSize=new LinearLayout.LayoutParams(-1,-2);composerSize.setMargins(dp(16),dp(8),dp(16),dp(12));root.addView(composer,composerSize);EditText message=field("消息",false);message.setBackground(null);message.setPadding(dp(12),dp(12),dp(8),dp(12));message.setTag("ai-message");message.setContentDescription("输入消息");message.setSingleLine(false);message.setMinLines(2);message.setMaxLines(4);message.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});if(aiRestoredDraft!=null){try{if(aiStore().chat().getString("id").equals(aiRestoredDraftChat)){message.setText(aiRestoredDraft);message.setSelection(Math.max(0,Math.min(message.length(),aiRestoredStart)),Math.max(0,Math.min(message.length(),aiRestoredEnd)));}}catch(Exception ignored){}aiRestoredDraft=null;aiRestoredDraftChat=null;}composer.addView(message,new LinearLayout.LayoutParams(-1,-2));HorizontalScrollView pendingScroll=new HorizontalScrollView(this);pendingScroll.setHorizontalScrollBarEnabled(false);aiPendingView=new LinearLayout(this);pendingScroll.addView(aiPendingView);composer.addView(pendingScroll,0,new LinearLayout.LayoutParams(-1,-2));aiRenderAttachments();
-  TextView title=(TextView)bar.getChildAt(2);title.setTag("primary-page-title");title.setTextSize(24);title.setText(aiTemporaryStore==null?"Morrow AI":"临时聊天");title.setOnClickListener(null);title.setContentDescription(aiTemporaryStore==null?"Morrow AI":"临时聊天，关闭后不保留记录");
+  LinearLayout body=secondary("AI 助手","",null);pageBack=null;updateSystemBack();final LinearLayout chatPage=root;aiPage=chatPage;LinearLayout bar=(LinearLayout)root.getChildAt(0);bar.setPadding(dp(16),dp(8),dp(16),dp(6));bar.removeView(bar.findViewWithTag("header-spacer"));bar.addView(new View(this),1,new LinearLayout.LayoutParams(dp(56),1));TextView historyButton=(TextView)bar.getChildAt(0);secondaryUi.styleIcon(historyButton,R.drawable.ic_menu);historyButton.setContentDescription("打开导航和聊天侧栏");historyButton.setTag("ai-history-button");historyButton.setOnClickListener(v->aiHistory());TextView fresh=icon(R.drawable.ic_temporary,"切换临时聊天",this::aiTemporaryChat);fresh.setTag("ai-temporary-chat");fresh.setSelected(aiTemporaryStore!=null);bar.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView more=icon(R.drawable.ic_more,"AI 设置",()->{NavigationOverlay menu=new NavigationOverlay(true,"AI 助手菜单",chatPage.findViewWithTag("ai-menu"));menuItem(menu,"项目","ai-projects",this::aiProjects);menuItem(menu,"项目记忆","ai-memory",this::aiMemory);menuItem(menu,"API 配置","ai-settings",this::aiSettings);menuItem(menu,"考试记录","ai-exams",this::aiExams);});more.setTag("ai-menu");LinearLayout.LayoutParams menuBounds=new LinearLayout.LayoutParams(dp(48),dp(48));menuBounds.leftMargin=dp(8);bar.addView(more,menuBounds);LinearLayout.LayoutParams temporaryBounds=(LinearLayout.LayoutParams)fresh.getLayoutParams();temporaryBounds.leftMargin=dp(8);secondaryUi.headerStyle(bar);
+  bottomNavigation.setVisibility(View.VISIBLE);updateBottomNavigation();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();ScrollView conversationScroll=(ScrollView)root.getChildAt(1);LinearLayout history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);body.addView(history,new LinearLayout.LayoutParams(-1,-2));history.setTag("ai-history");if(aiChat.length()==0)aiWelcome(history);for(int i=0;i<aiChat.length();i++){org.json.JSONObject entry=aiChat.optJSONObject(i);if(entry==null)continue;String role=entry.optString("role"),content=entry.optString("content");org.json.JSONArray files=entry.optJSONArray("attachments");if(files!=null)for(int j=0;j<files.length();j++)content+="\n[附件："+files.optJSONObject(j).optString("name")+"]";aiMessage(history,content,role.equals("user"));}TextView status=text("",13,DANGER);status.setTag("ai-status");status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(status);AiComposer composer=new AiComposer(this);composer.setTag("ai-composer");composer.setOrientation(LinearLayout.VERTICAL);composer.setGravity(Gravity.BOTTOM);composer.setPadding(dp(8),dp(4),dp(4),dp(4));composer.setBackground(secondaryUi.glass?secondaryUi.glassAction(false):bg(CARD,28));LinearLayout.LayoutParams composerSize=new LinearLayout.LayoutParams(-1,-2);composerSize.setMargins(dp(16),dp(8),dp(16),dp(12));root.addView(composer,composerSize);EditText message=field("消息",false);message.setBackground(null);message.setPadding(dp(12),dp(12),dp(8),dp(12));message.setTag("ai-message");message.setContentDescription("输入消息");message.setSingleLine(false);message.setMinLines(2);message.setMaxLines(4);message.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});if(aiRestoredDraft!=null){try{if(aiStore().chat().getString("id").equals(aiRestoredDraftChat)){message.setText(aiRestoredDraft);message.setSelection(Math.max(0,Math.min(message.length(),aiRestoredStart)),Math.max(0,Math.min(message.length(),aiRestoredEnd)));}}catch(Exception ignored){}aiRestoredDraft=null;aiRestoredDraftChat=null;}composer.addView(message,new LinearLayout.LayoutParams(-1,-2));HorizontalScrollView pendingScroll=new HorizontalScrollView(this);pendingScroll.setHorizontalScrollBarEnabled(false);aiPendingView=new LinearLayout(this);pendingScroll.addView(aiPendingView);composer.addView(pendingScroll,0,new LinearLayout.LayoutParams(-1,-2));aiRenderAttachments();
+  TextView title=(TextView)bar.getChildAt(2);title.setTag("primary-page-title");title.setTextSize(secondaryUi.glass?27:24);title.setText(aiTemporaryStore==null?"Morrow AI":"临时聊天");title.setOnClickListener(null);title.setContentDescription(aiTemporaryStore==null?"Morrow AI":"临时聊天，关闭后不保留记录");
   LinearLayout tools=new LinearLayout(this);tools.setTag("ai-tools");tools.setGravity(Gravity.CENTER_VERTICAL);composer.addView(tools,new LinearLayout.LayoutParams(-1,dp(48)));
   TextView add=icon(R.drawable.ic_add,"添加附件",()->{});add.setTag("ai-attach");add.setBackground(null);add.setOnClickListener(v->aiAttachments(add,(TextView)chatPage.findViewWithTag("ai-strength")));tools.addView(add,new LinearLayout.LayoutParams(dp(48),dp(48)));tools.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
   TextView strength=icon(R.drawable.ic_strength,"选择思考强度",()->{});strength.setTag("ai-strength");strength.setBackground(null);try{aiStrengthState(strength,aiStore().chat().optInt("strength",0));}catch(Exception ignored){aiStrengthState(strength,0);}strength.setOnClickListener(v->aiStrength(strength));tools.addView(strength,new LinearLayout.LayoutParams(dp(48),dp(48)));
@@ -644,11 +724,81 @@ public class MainActivity extends Activity {
  }
  private void appearanceSettings(){
   LinearLayout body=secondary("外观","",()->menu());
-  LinearLayout group=settingsGroup(body,"");int selected=Appearance.mode(this);
+  pageStyleChoices(body);
+  LinearLayout group=settingsGroup(body,"显示模式");int selected=Appearance.mode(this);
   String[] labels={"跟随系统","浅色","深色"};
   int[] icons={R.drawable.ic_phone,R.drawable.ic_sun,R.drawable.ic_dark_mode};
   for(int i=0;i<3;i++){final int value=i;LinearLayout row=option(group,icons[i],labels[i],"",()->chooseAppearance(value));row.setTag("appearance-"+i);row.setSelected(i==selected);TextView mark=(TextView)row.getChildAt(row.getChildCount()-1);mark.setText("");if(i==selected){secondaryUi.styleIcon(mark,R.drawable.ic_check);mark.setBackground(null);}}
   LinearLayout accents=settingsGroup(body,"");LinearLayout accent=option(accents,R.drawable.ic_palette,"强调色",Appearance.ACCENT_NAMES[Appearance.accent(this)],()->accentChoices(root.findViewWithTag("accent-setting")));accent.setTag("accent-setting");TextView label=(TextView)accent.getChildAt(2);GradientDrawable dot=bg(Appearance.ACCENT_SWATCHES[Appearance.accent(this)],6);dot.setBounds(0,0,dp(12),dp(12));label.setCompoundDrawables(dot,null,null,null);label.setCompoundDrawablePadding(dp(8));
+ }
+ private void pageStyleChoices(LinearLayout body){
+  LinearLayout group=settingsGroup(body,"页面风格");
+  group.setOrientation(LinearLayout.HORIZONTAL);
+  group.setBaselineAligned(false);
+  group.setPadding(dp(8),dp(8),dp(8),dp(8));
+  Appearance.PageStyle current=Appearance.pageStyle(this);
+  for(Appearance.PageStyle style:Appearance.PageStyle.values()){
+   boolean selected=style==current;
+   LinearLayout choice=new LinearLayout(this);
+   choice.setOrientation(LinearLayout.VERTICAL);
+   choice.setPadding(dp(8),dp(8),dp(8),dp(8));
+   choice.setTag("page-style-"+style.id);
+   choice.setSelected(selected);
+   choice.setFocusable(true);
+   choice.setContentDescription(style.label);
+   choice.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+    @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
+     super.onInitializeAccessibilityNodeInfo(host,info);
+     info.setClassName(RadioButton.class.getName());
+     info.setCheckable(true);
+     info.setChecked(host.isSelected());
+    }
+   });
+   GradientDrawable frame=bg(SURFACE,16);
+   frame.setStroke(dp(1),selected?INK:DIVIDER);
+   choice.setBackground(frame);
+   choice.setOnClickListener(v->choosePageStyle(style));
+   focusOutline(choice);
+   choice.addView(new PageStylePreview(this,style),new LinearLayout.LayoutParams(-1,dp(92)));
+   LinearLayout caption=new LinearLayout(this);
+   caption.setGravity(Gravity.CENTER_VERTICAL);
+   caption.setMinimumHeight(dp(32));
+   caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+   TextView label=text(style.label,15,INK);
+   label.setTypeface(null,Typeface.BOLD);
+   caption.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+   ImageView mark=new ImageView(this);
+   mark.setImageResource(R.drawable.ic_check);
+   mark.setColorFilter(INK);
+   mark.setVisibility(selected?View.VISIBLE:View.INVISIBLE);
+   caption.addView(mark,new LinearLayout.LayoutParams(dp(18),dp(18)));
+   choice.addView(caption,new LinearLayout.LayoutParams(-1,-2));
+   LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
+   if(group.getChildCount()>0)size.leftMargin=dp(8);
+   group.addView(choice,size);
+  }
+ }
+ private void choosePageStyle(Appearance.PageStyle style){
+  if(switchingPageStyle||Appearance.pageStyle(this)==style)return;
+  if(busy){toast("请等待同步结束后再切换风格");return;}
+  if(aiSending){toast("请等待 AI 回复结束后再切换风格");return;}
+  Appearance.pageStyle(this,style);
+  switchingPageStyle=true;
+  recreate();
+ }
+ private boolean switchingPageStyle;
+ private record PageStyleSession(AiChats temporaryChat,ArrayList<AiAttachment> attachments,String attachmentChat){}
+ @Override public Object onRetainNonConfigurationInstance(){
+  if(!switchingPageStyle||(aiTemporaryStore==null&&aiPendingAttachments.isEmpty()))return super.onRetainNonConfigurationInstance();
+  // Temporary chats and attachments stay in memory during the style change.
+  return new PageStyleSession(aiTemporaryStore,new ArrayList<>(aiPendingAttachments),aiPendingChat);
+ }
+ private void restorePageStyleSession(){
+  if(getLastNonConfigurationInstance() instanceof PageStyleSession restored){
+   aiTemporaryStore=restored.temporaryChat();
+   aiPendingAttachments.addAll(restored.attachments());
+   aiPendingChat=restored.attachmentChat();
+  }
  }
  private void accentChoices(View anchor){
   NavigationOverlay menu=new NavigationOverlay(true,"强调色",anchor);menu.menuWidth=208;

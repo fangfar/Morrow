@@ -8,10 +8,33 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowInsetsController;
 
-/** App-wide light/dark choice; resources and programmatic surfaces share the same mode. */
+/** App-wide display mode, accent and page style preferences. */
 final class Appearance {
  static final String PREFS="appSettings",KEY="themeMode";
  static final int SYSTEM=0,LIGHT=1,DARK=2;
+ private static final String PAGE_STYLE_KEY="pageStyle";
+
+ enum PageStyle {
+  CLASSIC("classic","经典"), LIQUID_GLASS("liquid-glass","液态玻璃");
+
+  final String id,label;
+
+  PageStyle(String id,String label){this.id=id;this.label=label;}
+ }
+
+ static PageStyle pageStyle(Context context){
+  try{
+   String id=context.getSharedPreferences(PREFS,0).getString(PAGE_STYLE_KEY,null);
+   for(PageStyle style:PageStyle.values())if(style.id.equals(id))return style;
+  }catch(ClassCastException ignored){}
+  return PageStyle.CLASSIC;
+ }
+
+ static void pageStyle(Context context,PageStyle style){
+  context.getSharedPreferences(PREFS,0).edit().putString(PAGE_STYLE_KEY,style.id).apply();
+ }
+
+ static boolean glass(Context context){return pageStyle(context)==PageStyle.LIQUID_GLASS;}
 
  static final String[] ACCENT_NAMES={"蓝色","青色","绿色","青柠绿","黄色","橙色","粉色","洋红色","紫色","黑色"};
  static final int[] ACCENT_SWATCHES={0xff3563e9,0xff00a8d6,0xff00a98f,0xff90b900,0xfff5c634,0xfff27757,0xffee70ab,0xffcf50d5,0xff9f57ed,0xff171717};

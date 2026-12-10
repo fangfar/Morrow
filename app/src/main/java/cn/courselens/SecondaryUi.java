@@ -1,6 +1,9 @@
 package cn.courselens;
 
+import android.animation.ObjectAnimator;
+import android.animation.StateListAnimator;
 import android.app.*;
+import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import android.view.*;
@@ -11,31 +14,130 @@ import java.util.*;
 final class SecondaryUi {
  static final int SPACE=8, CONTROL_HEIGHT=56, ICON_SIZE=48, CARD_RADIUS=16, MENU_WIDTH=168, MENU_VERTICAL_PADDING=SPACE;
  final int INK,MUTED,SURFACE,CARD,PRIMARY,AQUA,SOFT,NAVY,BLUE,DIVIDER,DANGER,DISABLED,ON_PRIMARY,HANDLE,COURSE_BORDER,NAV_MUTED,WARNING,CHIP;
- final boolean dark;
+ final boolean dark,glass;
  private final Activity activity;
  SecondaryUi(Activity activity){
-  this.activity=activity;activity.getTheme().applyStyle(Appearance.accentStyle(activity),true);dark=Appearance.dark(activity);
+  this.activity=activity;activity.getTheme().applyStyle(Appearance.accentStyle(activity),true);
+  dark=Appearance.dark(activity);glass=Appearance.glass(activity);
   INK=color(R.color.app_ink);MUTED=color(R.color.app_muted);SURFACE=color(R.color.app_surface);CARD=color(R.color.app_card);PRIMARY=color(R.color.app_primary);AQUA=color(R.color.app_selected);SOFT=color(R.color.app_soft);NAVY=INK;BLUE=color(R.color.app_blue);DIVIDER=color(R.color.app_divider);DANGER=color(R.color.app_danger);DISABLED=color(R.color.app_disabled);ON_PRIMARY=color(R.color.app_on_primary);HANDLE=color(R.color.app_handle);COURSE_BORDER=color(R.color.app_course_border);NAV_MUTED=color(R.color.app_nav_muted);WARNING=color(R.color.app_warning);CHIP=color(R.color.app_chip);
  }
- private int color(int resource){if(resource==R.color.app_primary)return Appearance.themeColor(activity,R.attr.appAccent);if(resource==R.color.app_on_primary)return Appearance.themeColor(activity,R.attr.appOnAccent);if(resource==R.color.app_selected)return Appearance.themeColor(activity,R.attr.appSelection);return activity.getColor(resource);}
+ private int color(int resource){
+  if(glass){
+   if(resource==R.color.app_surface)return LiquidGlassStyle.airBase(dark);
+   if(resource==R.color.app_card||resource==R.color.app_chip)return dark?0xff25272f:0xfffefeff;
+   if(resource==R.color.app_ink||resource==R.color.app_primary||resource==R.color.app_blue)return dark?0xfff1f2f6:0xff111114;
+   if(resource==R.color.app_muted||resource==R.color.app_nav_muted)return dark?0xffbec0c9:0xff63636a;
+   if(resource==R.color.app_on_primary)return dark?0xff111114:Color.WHITE;
+   if(resource==R.color.app_soft)return dark?0xff30323b:0xffeeeef2;
+   if(resource==R.color.app_selected)return dark?0xff3a3d48:0xffe2e4ea;
+   if(resource==R.color.app_divider)return dark?0xff3b3d46:0xffe0e1e6;
+   if(resource==R.color.app_danger)return dark?0xffffa985:0xffb23b17;
+  }
+  if(resource==R.color.app_primary)return Appearance.themeColor(activity,R.attr.appAccent);
+  if(resource==R.color.app_on_primary)return Appearance.themeColor(activity,R.attr.appOnAccent);
+  if(resource==R.color.app_selected)return Appearance.themeColor(activity,R.attr.appSelection);
+  return activity.getColor(resource);
+ }
  int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
  TextView text(String value,int size,int color){TextView view=new TextView(activity);view.setText(value);view.setTextSize(size);view.setTextColor(color);view.setIncludeFontPadding(false);return view;}
  GradientDrawable bg(int color,int radius){GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;}
- GradientDrawable popupSurface(){GradientDrawable shape=bg(CARD,24);shape.setStroke(dp(1),DIVIDER);return shape;}
- android.graphics.drawable.Drawable sheetSurface(){GradientDrawable shape=popupSurface();shape.setCornerRadii(new float[]{dp(24),dp(24),dp(24),dp(24),0,0,0,0});LayerDrawable edge=new LayerDrawable(new android.graphics.drawable.Drawable[]{shape});edge.setLayerInset(0,0,0,0,-dp(1));return edge;}
+ Drawable cardSurface(){return cardSurface(CARD_RADIUS);}
+ Drawable cardSurface(int classicRadius){
+  if(!glass)return bg(CARD,classicRadius);
+  int rimWidth=Math.max(1,dp(1));
+  GradientDrawable rim=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+    dark?new int[]{0xff50535e,0xff33353e}:new int[]{0xffffffff,0xffdfe1e8});
+  rim.setCornerRadius(dp(26));
+  GradientDrawable content=bg(CARD,26);
+  content.setCornerRadius(dp(26)-rimWidth);
+  LayerDrawable card=new LayerDrawable(new Drawable[]{rim,content});
+  card.setLayerInset(1,rimWidth,rimWidth,rimWidth,rimWidth);
+  return card;
+ }
+ Drawable glassAction(boolean primary){
+  StateListDrawable states=new StateListDrawable();
+  if(primary)states.addState(new int[]{-android.R.attr.state_enabled},bg(0xff777980,24));
+  states.addState(new int[]{android.R.attr.state_pressed,android.R.attr.state_enabled},glassSurface(primary,true));
+  states.addState(new int[]{},glassSurface(primary,false));
+  return states;
+ }
+ private GradientDrawable glassSurface(boolean primary,boolean pressed){
+  int color=primary?(dark?0xfff1f2f6:0xff111114):(dark?0xff454952:0xffffffff);
+  int alpha=primary?(pressed?0xff:0xeb):(pressed?0xf2:0xb8);
+  GradientDrawable shape=bg((color&0x00ffffff)|(alpha<<24),24);
+  int rim=primary?(dark?0xfffefeff:0xff555661):(dark?0xff737884:0xfffefeff);
+  shape.setStroke(Math.max(1,dp(1)),rim);
+  return shape;
+ }
+ GradientDrawable popupSurface(){
+  GradientDrawable shape=bg(glass?(dark?0xf22f323b:0xf5fdfdff):CARD,glass?26:24);
+  shape.setStroke(dp(1),glass?(dark?0xff555862:Color.WHITE):DIVIDER);
+  return shape;
+ }
+ Drawable sheetSurface(){
+  GradientDrawable shape=glass?bg(CARD,26):popupSurface();
+  float radius=dp(glass?26:24);
+  shape.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});
+  LayerDrawable edge=new LayerDrawable(new Drawable[]{shape});edge.setLayerInset(0,0,0,0,-dp(1));return edge;
+ }
  TextView popupItem(LinearLayout body,String label,Runnable run){TextView item=text(label,14,INK);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(16),dp(SPACE),dp(16),dp(SPACE));item.setMinHeight(dp(ICON_SIZE));item.setFocusable(true);item.setOnClickListener(v->run.run());popupChecked(item,false);focusOutline(item);body.addView(item,new LinearLayout.LayoutParams(-1,-2));return item;}
  void popupChecked(TextView item,boolean selected){android.graphics.drawable.Drawable mark=selected?activity.getDrawable(R.drawable.ic_check).mutate():new ColorDrawable(Color.TRANSPARENT);mark.setTint(INK);mark.setBounds(0,0,dp(18),dp(18));item.setCompoundDrawables(mark,null,null,null);item.setCompoundDrawablePadding(dp(8));item.setSelected(selected);}
  void popupDivider(LinearLayout body){View line=new View(activity);line.setBackgroundColor(DIVIDER);LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,dp(1));bounds.setMargins(dp(8),dp(2),dp(8),dp(2));body.addView(line,bounds);}
- void focusOutline(View view){StateListDrawable states=new StateListDrawable();GradientDrawable outline=bg(Color.TRANSPARENT,8);outline.setStroke(dp(2),PRIMARY);states.addState(new int[]{android.R.attr.state_focused},outline);states.addState(new int[]{},new ColorDrawable(Color.TRANSPARENT));view.setForeground(states);Motion.press(view);}
+ void focusOutline(View view){outline(view,8,PRIMARY);Motion.press(view);}
+ private void outline(View view,int radius,int color){StateListDrawable states=new StateListDrawable();GradientDrawable outline=bg(Color.TRANSPARENT,radius);outline.setStroke(dp(2),color);states.addState(new int[]{android.R.attr.state_focused},outline);states.addState(new int[]{},new ColorDrawable(Color.TRANSPARENT));view.setForeground(states);}
+ void glassControl(View view,boolean primary){
+  view.setBackgroundTintList(null);
+  view.setBackground(glassAction(primary));
+  glassFocus(view,primary?ON_PRIMARY:INK);
+ }
+ private void glassFocus(View view,int color){
+  outline(view,24,color);
+  StateListAnimator feedback=new StateListAnimator();
+  ObjectAnimator press=ObjectAnimator.ofPropertyValuesHolder(view,
+    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X,.97f),
+    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y,.97f));
+  ObjectAnimator release=ObjectAnimator.ofPropertyValuesHolder(view,
+    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X,1f),
+    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y,1f));
+  press.setDuration(85);release.setDuration(Motion.PRESS);
+  press.setInterpolator(Motion.ENTER);release.setInterpolator(Motion.ENTER);
+  feedback.addState(new int[]{android.R.attr.state_pressed,android.R.attr.state_enabled},press);
+  feedback.addState(new int[]{},release);
+  view.setStateListAnimator(feedback);
+ }
 
  static void buttonTextSize(Button button,int size){
   // Inherited auto-sizing makes setTextSize a no-op.
   button.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);button.setTextSize(size);
  }
 
- Button action(LinearLayout body,String label,Runnable run){Button button=new Button(activity);button.setText(label);buttonTextSize(button,15);button.setAllCaps(false);button.setTextColor(ON_PRIMARY);button.setBackground(bg(PRIMARY,24));button.setStateListAnimator(null);button.setBackgroundTintList(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,PRIMARY}));button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(ICON_SIZE));button.setMinimumHeight(dp(ICON_SIZE));button.setPadding(dp(16),dp(SPACE),dp(16),dp(SPACE));button.setOnClickListener(v->run.run());boolean row="secondary-actions".equals(body.getTag());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:body.getOrientation()==LinearLayout.VERTICAL?-1:-2,row?-1:-2,row?1:0);lp.topMargin=row?0:dp(8);lp.bottomMargin=row?0:dp(12);if(row&&body.getChildCount()>0)lp.leftMargin=dp(8);body.addView(button,lp);focusOutline(button);return button;}
+ Button action(LinearLayout body,String label,Runnable run){
+  Button button=new Button(activity);button.setText(label);buttonTextSize(button,15);button.setAllCaps(false);button.setTextColor(ON_PRIMARY);
+  if(glass)glassControl(button,true);
+  else{
+   button.setBackground(bg(PRIMARY,24));button.setStateListAnimator(null);
+   button.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,PRIMARY}));
+   focusOutline(button);
+  }
+  button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(ICON_SIZE));button.setMinimumHeight(dp(ICON_SIZE));button.setPadding(dp(16),dp(SPACE),dp(16),dp(SPACE));button.setOnClickListener(v->run.run());
+  boolean row="secondary-actions".equals(body.getTag());
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:!glass&&body.getOrientation()==LinearLayout.VERTICAL?-1:-2,row?-1:-2,row?1:0);
+  if(glass&&!row&&body.getOrientation()==LinearLayout.VERTICAL)lp.gravity=Gravity.END;
+  lp.topMargin=row?0:dp(8);lp.bottomMargin=row?0:dp(12);if(row&&body.getChildCount()>0)lp.leftMargin=dp(8);body.addView(button,lp);return button;
+ }
  LinearLayout actionRow(LinearLayout body){LinearLayout row=new LinearLayout(activity);row.setTag("secondary-actions");row.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);bounds.setMargins(0,dp(16),0,dp(12));body.addView(row,bounds);return row;}
- void styleIcon(TextView view,int drawable){view.setTextColor(INK);view.setBackgroundTintList(null);GradientDrawable circle=bg(CARD,24);circle.setStroke(dp(1),SOFT);view.setBackground(circle);view.setClipToOutline(true);android.graphics.drawable.Drawable icon=activity.getDrawable(drawable).mutate();icon.setTintList(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,INK}));icon.setBounds(0,0,dp(24),dp(24));view.setCompoundDrawables(icon,null,null,null);view.setPadding(dp(12),0,dp(12),0);focusOutline(view);}
+ void styleIcon(TextView view,int drawable){
+  view.setTextColor(INK);view.setBackgroundTintList(null);
+  if(glass)glassControl(view,false);
+  else{
+   GradientDrawable circle=bg(CARD,24);circle.setStroke(dp(1),SOFT);view.setBackground(circle);focusOutline(view);
+  }
+  view.setClipToOutline(true);
+  Drawable icon=activity.getDrawable(drawable).mutate();
+  icon.setTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,INK}));
+  int size=dp(glass?20:24),padding=dp(glass?14:12);
+  icon.setBounds(0,0,size,size);view.setCompoundDrawables(icon,null,null,null);view.setPadding(padding,0,padding,0);
+ }
  Button iconAction(LinearLayout body,int drawable,String label,Runnable run){Button button=action(body,"",run);button.setContentDescription(label);button.setTooltipText(label);styleIcon(button,drawable);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(ICON_SIZE),dp(ICON_SIZE));lp.leftMargin=dp(8);body.updateViewLayout(button,lp);return button;}
  Button menuAction(LinearLayout body,Runnable run){Button button=iconAction(body,R.drawable.ic_menu,"打开导航菜单",run);button.setTag("side-menu-button");LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)button.getLayoutParams();size.leftMargin=0;size.rightMargin=dp(8);return button;}
  void headerStyle(LinearLayout row){row.setBaselineAligned(false);row.setPadding(dp(16),dp(8),dp(16),dp(6));for(int i=0;i<row.getChildCount();i++){View child=row.getChildAt(i);if(child.getLayoutParams() instanceof LinearLayout.LayoutParams&&child.getLayoutParams().height==dp(48))((LinearLayout.LayoutParams)child.getLayoutParams()).gravity=Gravity.TOP;}}
@@ -55,8 +157,13 @@ final class SecondaryUi {
   Window window=dialog.getWindow();window.setLayout(Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(40),dp(440)),-2);window.setDimAmount(.16f);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(android.animation.ValueAnimator.areAnimatorsEnabled()?R.style.CenterPopupMotion:0);window.setBackgroundDrawable(popupSurface());
   TextView message=dialog.findViewById(android.R.id.message);if(message==null||!message.isShown())message=window.getDecorView().findViewWithTag("remote-message");
   if(message!=null){message.setTextSize(15);message.setTextColor(MUTED);message.setLineSpacing(dp(4),1);message.setPadding(message.getPaddingLeft(),message.getPaddingTop(),message.getPaddingRight(),dp(16));}
-  int dangerButton=dark?0xffa83f56:DANGER;
-  List<Button> buttons=new ArrayList<>();for(int which:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_POSITIVE}){Button button=dialog.getButton(which);if(button==null||button.getVisibility()!=View.VISIBLE)continue;boolean primary=which==AlertDialog.BUTTON_POSITIVE;button.setAllCaps(false);buttonTextSize(button,14);button.setTypeface(null,Typeface.NORMAL);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(48));button.setMinimumHeight(Math.max(dp(48),(int)Math.ceil(button.getTextSize()*1.4f)+dp(20)));button.setPadding(dp(16),dp(10),dp(16),dp(10));button.setSingleLine(false);button.setMaxLines(Integer.MAX_VALUE);button.setTextColor(primary?ON_PRIMARY:INK);button.setBackgroundTintList(null);button.setBackground(bg(primary?(destructive?dangerButton:PRIMARY):SOFT,24));button.setStateListAnimator(null);focusOutline(button);buttons.add(button);}
+  int dangerButton=dark?(glass?0xffa63712:0xffa83f56):DANGER;
+  List<Button> buttons=new ArrayList<>();for(int which:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_POSITIVE}){Button button=dialog.getButton(which);if(button==null||button.getVisibility()!=View.VISIBLE)continue;boolean primary=which==AlertDialog.BUTTON_POSITIVE;button.setAllCaps(false);buttonTextSize(button,14);button.setTypeface(null,Typeface.NORMAL);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(48));button.setMinimumHeight(Math.max(dp(48),(int)Math.ceil(button.getTextSize()*1.4f)+dp(20)));button.setPadding(dp(16),dp(10),dp(16),dp(10));button.setSingleLine(false);button.setMaxLines(Integer.MAX_VALUE);
+   boolean danger=primary&&destructive;button.setTextColor(primary?(glass&&danger?Color.WHITE:ON_PRIMARY):INK);
+   if(glass&&!danger)glassControl(button,primary);
+   else{button.setBackgroundTintList(null);button.setBackground(bg(primary?(danger?dangerButton:PRIMARY):SOFT,24));button.setStateListAnimator(null);focusOutline(button);}
+   buttons.add(button);
+  }
   if(!buttons.isEmpty()){
    ViewGroup host=(ViewGroup)buttons.get(0).getParent();boolean common=false;
    while(!common){common=true;for(Button button:buttons){ViewParent at=button.getParent();while(at!=null&&at!=host)at=at.getParent();if(at==null){common=false;break;}}if(!common)host=(ViewGroup)host.getParent();}

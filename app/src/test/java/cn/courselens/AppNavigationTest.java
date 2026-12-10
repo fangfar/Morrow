@@ -30,6 +30,42 @@ public class AppNavigationTest {
   for(int i=0;i<tags.length;i++){ImageButton tab=bar.findViewWithTag(tags[i]);assertNotNull(tab);assertEquals(labels[i],tab.getContentDescription());assertEquals(i==2,tab.isSelected());assertNull(tab.getBackground());assertNull(tab.getForeground());assertTrue(tab.getWidth()>=minimum&&tab.getHeight()>=minimum);tab.performClick();assertEquals(i,clicked[0]);}
   bar.select(1);assertTrue(bar.findViewWithTag("nav-tasks").isSelected());assertFalse(bar.findViewWithTag("nav-parcels").isSelected());
  }
+ @Test public void glassDockFloatsAboveContentAndFollowsTheSelectedTab(){
+  android.content.Context context=RuntimeEnvironment.getApplication();
+  Appearance.PageStyle original=Appearance.pageStyle(context);
+  Appearance.pageStyle(context,Appearance.PageStyle.LIQUID_GLASS);
+  try{
+   int[] overlap={0},included={-1};
+   AppNavigation navigation=new AppNavigation(context,0xfff3f4f6,0xff111114,0xff63636a,0,index->included[0]=index);
+   View stage=new View(context);
+   GlassBackdrop shell=new GlassBackdrop(context,stage,navigation,0xfff3f4f6,value->overlap[0]=value);
+   float density=context.getResources().getDisplayMetrics().density;
+   int width=Math.round(320*density),height=Math.round(700*density),safeBottom=Math.round(24*density);
+   navigation.setPadding(0,0,0,safeBottom);
+   shell.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
+   shell.layout(0,0,width,height);
+   View track=navigation.findViewWithTag("navigation-glass-track");
+   View lens=navigation.findViewWithTag("navigation-lens");
+   assertNotNull(lens);
+   assertEquals(height,stage.getBottom());
+   assertEquals(navigation.getHeight()-safeBottom,overlap[0]);
+   assertTrue(stage.getBottom()>navigation.getTop()+track.getTop());
+   float first=lens.getX();
+   ImageButton tasks=navigation.findViewWithTag("nav-tasks");
+   assertTrue(tasks.getWidth()>=Math.round(48*density)&&tasks.getHeight()>=Math.round(48*density));
+   tasks.performClick();
+   assertEquals(1,included[0]);
+   navigation.select(1);
+   assertTrue(tasks.isSelected());
+   assertTrue(lens.getX()>first);
+   View segment=(View)tasks.getParent();
+   float selectedCenter=segment.getX()+segment.getWidth()*.5f;
+   assertEquals(selectedCenter,lens.getX()+lens.getWidth()*.5f,1f);
+  }finally{
+   Appearance.pageStyle(context,original);
+  }
+ }
+
  @Test public void bottomTabsSwitchInstantlyWithoutPageMotionAndKeepTimetableScroll(){
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity activity=controller.get();View content=activity.findViewById(android.R.id.content);layoutContent(content);

@@ -20,6 +20,7 @@ final class TaskPage extends LinearLayout {
  private final ScrollView[] scrolls=new ScrollView[1];
  private final LinearLayout[] lists=new LinearLayout[1];
  private final ScrollView pager;
+ private final ScrollHeader content;
  private int[] restoredScrollY,renderRestoreY;
  private Runnable renderNext;private int renderGeneration;
  private ChaoxingClient.Work expandedTask;
@@ -45,7 +46,7 @@ final class TaskPage extends LinearLayout {
  TaskPage(Context context,Bundle state){
   super(context);activity=(MainActivity)context;ui=new SecondaryUi(activity);account=new ChaoxingAccount(context);setTag("tasks-page");setOrientation(VERTICAL);LinearLayout pinned=new LinearLayout(context);pinned.setOrientation(VERTICAL);
   LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(ui.dp(16),ui.dp(12),ui.dp(16),0);pinned.addView(header,new LayoutParams(-1,-2));ui.menuAction(header,activity::openSideMenu);header.addView(new View(context),new LayoutParams(ui.dp(56),1));
-  LinearLayout heading=new LinearLayout(context);heading.setOrientation(VERTICAL);heading.setGravity(Gravity.CENTER);header.addView(heading,new LayoutParams(0,-2,1));TextView title=ui.text("任务",24,ui.INK);title.setGravity(Gravity.CENTER);title.setTypeface(Typeface.DEFAULT_BOLD);title.setTag("primary-page-title");heading.addView(title);
+  LinearLayout heading=new LinearLayout(context);heading.setOrientation(VERTICAL);heading.setGravity(Gravity.CENTER);header.addView(heading,new LayoutParams(0,-2,1));TextView title=ui.text("任务",ui.glass?30:24,ui.INK);title.setGravity(Gravity.CENTER);title.setTypeface(Typeface.DEFAULT_BOLD);title.setTag("primary-page-title");heading.addView(title);
   add=ui.iconAction(header,R.drawable.ic_add,"添加任务",()->editTask(null));add.setTag("task-add");settings=ui.iconAction(header,R.drawable.ic_more,"任务设置",this::settings);settings.setTag("task-settings");ui.headerStyle(header);ui.fitHeader(header,heading);
   platform=ui.text("学习通 · 未配置",13,ui.INK);platform.setTag("task-connected-platforms");platform.setMinHeight(ui.dp(48));platform.setGravity(Gravity.CENTER_VERTICAL);platform.setBackground(new android.graphics.drawable.InsetDrawable(ui.bg(ui.SOFT,999),0,ui.dp(4),0,ui.dp(4)));platform.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(8));platform.setOnClickListener(v->{if(account.configured())refresh();else configure();});platform.setContentDescription("同步状态，点击刷新学习通作业");
   LinearLayout summary=new LinearLayout(context);summary.setPadding(ui.dp(20),ui.dp(4),ui.dp(20),ui.dp(8));summary.addView(platform,new LayoutParams(-2,-2));pinned.addView(summary);
@@ -57,10 +58,16 @@ final class TaskPage extends LinearLayout {
   bannerDetails=ui.text("",13,ui.MUTED);bannerDetails.setLineSpacing(ui.dp(3),1);bannerDetails.setPadding(0,ui.dp(8),0,ui.dp(8));bannerDetails.setTag("task-read-notes");bannerDetails.setVisibility(GONE);banner.addView(bannerDetails);
   progress=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(ui.NAVY));progress.setVisibility(GONE);pinned.addView(progress,new LayoutParams(-1,ui.dp(3)));
   for(int i=0;i<scrolls.length;i++){ScrollView scroll=new ScrollView(context);scroll.setTag("task-filter-page-"+i);scroll.setFillViewport(true);scroll.setClipToPadding(false);scrolls[i]=scroll;LinearLayout list=new LinearLayout(context);list.setOrientation(VERTICAL);list.setPadding(ui.dp(16),0,ui.dp(16),ui.dp(16));list.setTag("chaoxing-results");lists[i]=list;scroll.addView(list,new ScrollView.LayoutParams(-1,-2));}
-  pager=scrolls[0];ScrollHeader content=new ScrollHeader(context,pinned,pager,ui.SURFACE,scrolls);addView(content,new LayoutParams(-1,0,1));
+  pager=scrolls[0];content=new ScrollHeader(context,pinned,pager,ui.SURFACE,scrolls);addView(content,new LayoutParams(-1,0,1));
   snack=new LinearLayout(context);snack.setPadding(ui.dp(16),ui.dp(6),ui.dp(8),ui.dp(6));snack.setGravity(Gravity.CENTER_VERTICAL);snack.setBackground(ui.bg(ui.INK,16));snack.setVisibility(GONE);snack.setTag("task-undo-bar");FrameLayout.LayoutParams snackSize=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);snackSize.setMargins(ui.dp(16),0,ui.dp(16),ui.dp(20));content.addView(snack,snackSize);
   if(state!=null){int[] old=state.getIntArray("filterScrollY");int index=state.getInt("filter",0);restoredScrollY=new int[]{old!=null&&old.length>0?old[Math.max(0,Math.min(old.length-1,index))]:state.getInt("scrollY",0)};}render();
   connected(false);if(account.configured()){chip("学习通 · 已配置",false);}loadLocal();
+ }
+ void setDockOverlap(int overlap){
+  content.setDockOverlap(overlap);
+  FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)snack.getLayoutParams();
+  int margin=ui.dp(20)+overlap;
+  if(size.bottomMargin!=margin){size.bottomMargin=margin;snack.requestLayout();}
  }
  private Button taskButton(LinearLayout body,String label,Runnable action){return ui.action(body,label,action);}
  private TextView smallAction(LinearLayout body,String label,Runnable action){TextView v=ui.text(label,14,ui.INK);v.setGravity(Gravity.CENTER);v.setMinHeight(ui.dp(48));v.setMinWidth(ui.dp(48));v.setPadding(ui.dp(6),0,ui.dp(6),0);v.setFocusable(true);v.setOnClickListener(w->action.run());body.addView(v);return v;}
@@ -149,7 +156,7 @@ final class TaskPage extends LinearLayout {
   if(!groups.isEmpty())steps.add(()->{addDeadlineHero(list);measurePending(measuring,filter);});
   for(Map.Entry<String,List<ChaoxingClient.Work>> group:groups.entrySet()){
    LinearLayout[] card={null};steps.add(()->{LinearLayout courseHead=new LinearLayout(getContext());courseHead.setGravity(Gravity.CENTER_VERTICAL);courseHead.setPadding(ui.dp(2),ui.dp(16),ui.dp(2),ui.dp(8));TextView course=ui.text(group.getKey().isEmpty()?"课程名称未识别":group.getKey(),12,ui.MUTED);course.setTag("task-course-label");course.setTypeface(null,Typeface.BOLD);if(android.os.Build.VERSION.SDK_INT>=28)course.setAccessibilityHeading(true);FrameLayout courseSlot=new FrameLayout(getContext());courseSlot.addView(course,new FrameLayout.LayoutParams(-2,-2));courseHead.addView(courseSlot,new LayoutParams(0,-2,1));TextView count=ui.text(group.getValue().size()+" 项待交",12,ui.MUTED);LayoutParams countSize=new LayoutParams(-2,-2);countSize.leftMargin=ui.dp(12);courseHead.addView(count,countSize);list.addView(courseHead);
-    card[0]=new LinearLayout(getContext());card[0].setTag("task-course-group");card[0].setOrientation(VERTICAL);card[0].setBackground(ui.bg(ui.CARD,24));card[0].setClipToOutline(true);list.addView(card[0],new LayoutParams(-1,-2));measurePending(measuring,filter);});
+    card[0]=new LinearLayout(getContext());card[0].setTag("task-course-group");card[0].setOrientation(VERTICAL);card[0].setBackground(ui.cardSurface(24));card[0].setClipToOutline(true);list.addView(card[0],new LayoutParams(-1,-2));measurePending(measuring,filter);});
    for(ChaoxingClient.Work work:group.getValue())steps.add(()->{addWork(card[0],work,2);measurePending(measuring,filter);});
   }
   if(groups.isEmpty())steps.add(()->{TextView emptyTitle=ui.text(!localReady?"正在读取本机任务…":snapshot!=null&&snapshot.items.isEmpty()&&!snapshot.warnings.isEmpty()?"部分课程尚未读取完成":"暂无未完成任务",18,ui.INK);emptyTitle.setTag("tasks-empty-title");emptyTitle.setGravity(Gravity.CENTER);emptyTitle.setTypeface(null,Typeface.BOLD);emptyTitle.setPadding(ui.dp(16),ui.dp(64),ui.dp(16),ui.dp(16));list.addView(emptyTitle,new LayoutParams(-1,-2));boolean login=localReady&&allTasks().isEmpty()&&!account.configured();Button emptyAction=taskButton(list,login?"登录学习通":"添加任务",login?this::configure:()->editTask(null));emptyAction.setTag("task-empty-action");emptyAction.setEnabled(localReady);if(login)smallAction(list,"添加任务",()->editTask(null)).setTag("task-empty-add");measurePending(measuring,filter);});
@@ -160,7 +167,7 @@ final class TaskPage extends LinearLayout {
   for(ChaoxingClient.Work work:allTasks()){if(work.completed()||!work.local()&&!ChaoxingCache.visible(snapshot,work))continue;java.time.LocalDateTime deadline=TaskDeadline.parseForCountdown(work.deadline,now);if(deadline!=null&&(firstDeadline==null||deadline.isBefore(firstDeadline))){firstDeadline=deadline;nearest=work;}}
   if(nearest==null){for(ChaoxingClient.Work candidate:allTasks()){if(candidate.completed()||!candidate.local()&&!ChaoxingCache.visible(snapshot,candidate))continue;String date=TaskDeadline.display(candidate.deadline);if(!date.equals("截止时间未知")&&!date.equals("未提供截止时间")){nearest=candidate;break;}}}
   if(nearest==null)return;ChaoxingClient.Work work=nearest;java.time.LocalDateTime earliest=firstDeadline;
-  LinearLayout hero=new LinearLayout(getContext());hero.setOrientation(VERTICAL);hero.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));hero.setBackground(ui.bg(ui.CARD,24));hero.setTag("task-deadline-hero");
+  LinearLayout hero=new LinearLayout(getContext());hero.setOrientation(VERTICAL);hero.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));hero.setBackground(ui.cardSurface(24));hero.setTag("task-deadline-hero");
   TextView label=ui.text("最近截止 · "+work.course,12,ui.MUTED);hero.addView(label);
   TextView title=ui.text(work.title,22,ui.INK);title.setTypeface(Typeface.DEFAULT_BOLD);title.setPadding(0,ui.dp(12),0,ui.dp(8));hero.addView(title);
   hero.addView(ui.text(TaskDeadline.display(work.deadline)+" 截止",13,ui.MUTED));if(earliest!=null){TextView remaining=ui.text(TaskDeadline.countdown(earliest,now),30,ui.INK);remaining.setPadding(0,ui.dp(16),0,ui.dp(12));hero.addView(remaining);
@@ -389,7 +396,7 @@ final class TaskPage extends LinearLayout {
   TextView count=ui.text("",13,ui.MUTED);count.setTag("task-courses-count");count.setPadding(0,0,0,ui.dp(12));sheet.body.addView(count);
   Runnable updateCount=()->count.setText("已开启 "+snapshot.courses.stream().filter(c->!disabled.contains(c.key())).count()+" / "+snapshot.courses.size()+" 门课程");updateCount.run();
   if(snapshot.courses.isEmpty())sheet.body.addView(ui.text("请先刷新一次，获取可选择的课程。",14,ui.MUTED));
-  LinearLayout list=new LinearLayout(getContext());list.setOrientation(VERTICAL);list.setBackground(ui.bg(ui.CARD,16));list.setClipToOutline(true);sheet.body.addView(list,new LayoutParams(-1,-2));
+  LinearLayout list=new LinearLayout(getContext());list.setOrientation(VERTICAL);list.setBackground(ui.cardSurface());list.setClipToOutline(true);sheet.body.addView(list,new LayoutParams(-1,-2));
   Map<String,Integer> names=new HashMap<>();for(ChaoxingClient.Subject course:snapshot.courses)names.put(course.name,names.getOrDefault(course.name,0)+1);
   for(ChaoxingClient.Subject course:snapshot.courses){
    if(list.getChildCount()>0)ui.popupDivider(list);

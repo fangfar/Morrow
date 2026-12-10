@@ -1,0 +1,213 @@
+package cn.courselens;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import java.io.FileOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Device rendering and selector check. Run against a fresh, dedicated QA emulator. */
+final class LiquidGlassChecks {
+ private interface Work {void run()throws Exception;}
+ private static void check(boolean passed,String message){if(!passed)throw new AssertionError(message);}
+ private static void main(Instrumentation runner,Work work){
+  AtomicReference<Throwable> failure=new AtomicReference<>();
+  runner.runOnMainSync(()->{try{work.run();}catch(Throwable problem){failure.set(problem);}});
+  if(failure.get()!=null)throw new AssertionError(failure.get());
+ }
+ private static void settled(Instrumentation runner){
+  runner.waitForIdleSync();
+  SystemClock.sleep(420);
+  runner.waitForIdleSync();
+ }
+ private static Object get(Object object,String name)throws Exception{
+  Field field=object.getClass().getDeclaredField(name);field.setAccessible(true);return field.get(object);
+ }
+ private static void set(Object object,String name,Object value)throws Exception{
+  Field field=object.getClass().getDeclaredField(name);field.setAccessible(true);field.set(object,value);
+ }
+ private static void call(Object object,String name)throws Exception{
+  Method method=object.getClass().getDeclaredMethod(name);method.setAccessible(true);method.invoke(object);
+ }
+ private static View find(MainActivity activity,String tag){
+  View view=activity.findViewById(android.R.id.content).findViewWithTag(tag);
+  check(view!=null,"Missing view: "+tag);
+  return view;
+ }
+ private static void tap(MainActivity activity,String tag){check(find(activity,tag).performClick(),"Cannot click: "+tag);}
+ private static void capture(Instrumentation runner,MainActivity activity,String name)throws Exception{
+  Bitmap bitmap=runner.getUiAutomation().takeScreenshot();
+  check(bitmap!=null,"Screenshot unavailable");
+  try(FileOutputStream out=activity.openFileOutput("qa-apple-"+name+".png",0)){
+   check(bitmap.compress(Bitmap.CompressFormat.PNG,100,out),"Screenshot encoding failed");
+  }finally{bitmap.recycle();}
+ }
+ private static MainActivity change(Instrumentation runner,MainActivity current,String tag)throws Exception{
+  Instrumentation.ActivityMonitor monitor=runner.addMonitor(MainActivity.class.getName(),null,false);
+  try{
+   main(runner,()->tap(current,tag));
+   MainActivity next=(MainActivity)runner.waitForMonitorWithTimeout(monitor,8000);
+   check(next!=null&&next!=current,"Appearance change did not recreate the page");
+   settled(runner);
+   return next;
+  }finally{runner.removeMonitor(monitor);}
+ }
+
+ static void run(NativeChecks runner){
+  Bundle result=new Bundle();
+  int status=Activity.RESULT_CANCELED;
+  try{
+   Context context=runner.getTargetContext();
+   check(context.getPackageName().equals("cn.courselens.qa"),"Run against the QA package");
+   check(context.getSharedPreferences("deepseek_key",0).getAll().isEmpty()
+    &&context.getSharedPreferences("ai_chats",0).getAll().isEmpty()
+    &&ParcelDatabase.get(context).parcels().all().isEmpty(),"Use a fresh QA installation with synthetic data");
+   Appearance.pageStyle(context,Appearance.PageStyle.CLASSIC);
+   Appearance.mode(context,Appearance.LIGHT);
+   seed(context);
+   MainActivity classic=NativeChecks.startQaActivity(runner);
+   settled(runner);
+   main(runner,()->{call(classic,"menu");tap(classic,"dark-mode-setting");});
+   settled(runner);
+   MainActivity glass=change(runner,classic,"page-style-liquid-glass");
+   main(runner,()->{
+    check(Appearance.glass(glass)&&find(glass,"page-style-liquid-glass").isSelected(),"Style selection did not persist");
+    check(find(glass,"appearance-1").isSelected(),"Style switch changed display mode");
+   });
+   capture(runner,glass,"appearance");
+   main(runner,glass::onBackPressed);
+   settled(runner);
+   main(runner,glass::onBackPressed);
+   settled(runner);
+   String[] pages={"timetable","tasks","parcels","ai"};
+   String[] tags={"week-days-viewport","chaoxing-results","parcel-center","ai-composer"};
+   for(int i=0;i<pages.length;i++){
+    String page=pages[i],tab="nav-"+page,tag=tags[i];
+    main(runner,()->tap(glass,tab));
+    settled(runner);
+    main(runner,()->{
+     check(find(glass,tab).isSelected()&&find(glass,tag).isShown(),"Glass tab did not open: "+page);
+     if(page.equals("tasks")){
+      TaskPage tasks=(TaskPage)get(glass,"taskPage");
+      ChaoxingClient.Result fixture=new ChaoxingClient.Result();
+      fixture.items.add(new ChaoxingClient.Work("数字信号处理","合成任务 · 完成采样定理习题","未交",""));
+      fixture.items.add(new ChaoxingClient.Work("模拟电子技术","合成任务 · 整理放大电路笔记","未交",""));
+      set(tasks,"snapshot",fixture);
+      call(tasks,"render");
+     }
+    });
+    settled(runner);
+    capture(runner,glass,page);
+   }
+   main(runner,()->tap(glass,"nav-timetable"));
+   settled(runner);
+   String optical=verifyRefraction(runner,glass);
+   main(runner,()->{call(glass,"menu");tap(glass,"dark-mode-setting");});
+   settled(runner);
+   MainActivity dark=change(runner,glass,"appearance-2");
+   main(runner,()->check(Appearance.dark(dark)&&Appearance.glass(dark),"Dark mode reset page style"));
+   capture(runner,dark,"dark-appearance");
+   MainActivity restored=change(runner,dark,"page-style-classic");
+   main(runner,()->check(!Appearance.glass(restored)&&find(restored,"page-style-classic").isSelected(),"Classic style did not restore"));
+   result.putString("stream","PASS: live style selection, four synthetic pages, dark mode and classic restoration. Dock: "+optical);
+   status=Activity.RESULT_OK;
+  }catch(Throwable failure){
+   result.putString("stream","FAIL: "+android.util.Log.getStackTraceString(failure));
+  }finally{runner.finish(status,result);}
+ }
+
+ private static void seed(Context context)throws Exception{
+  LocalDate monday=LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+  String courses=String.join("\n",
+   new Course(1,1,2,"电路分析","教学楼 A203","1").encode(),
+   new Course(2,3,4,"数字信号处理","教学楼 B102","1").encode(),
+   new Course(3,6,7,"通信原理","教学楼 C405","1").encode(),
+   new Course(4,7,8,"模拟电子技术","实验楼 301","1").encode(),
+   new Course(5,9,10,"电子技术实验","实验楼 204","1").encode());
+  context.getSharedPreferences("MainActivity",0).edit().putString("term",monday.toString()).putString("courses",courses).commit();
+  ParcelRecord parcel=new ParcelRecord();
+  parcel.code="A2-2749";parcel.station="合成 · 东门驿站";parcel.confirmed=true;
+  new ParcelRepository(context).save(parcel);
+  JSONArray messages=new JSONArray()
+   .put(new JSONObject().put("role","user").put("content","帮我整理这周的复习安排。"))
+   .put(new JSONObject().put("role","assistant").put("content","可以先梳理电路分析的基本定律，再用两道题检查信号采样的理解。"));
+  new AiChats(context).messages(messages);
+ }
+
+ private static String verifyRefraction(Instrumentation runner,MainActivity activity)throws Exception{
+  AppNavigation[] dock=new AppNavigation[1];
+  FrameLayout[] stage=new FrameLayout[1];
+  View[] stripes=new View[1];
+  int[] edge={0},geometry=new int[4];
+  boolean[] hardware={false};
+  main(runner,()->{
+   dock[0]=(AppNavigation)find(activity,"bottom-navigation");
+   View track=dock[0].trackView(),lens=dock[0].lensView();
+   hardware[0]=Build.VERSION.SDK_INT>=33&&dock[0].isHardwareAccelerated();
+   if(!hardware[0])return;
+   check(track.getBackground()==null,"Dock fell back on a hardware-capable window");
+   int[] location=new int[2];track.getLocationOnScreen(location);
+   geometry[0]=Math.round(location[0]+lens.getX()+lens.getWidth()*.5f);
+   geometry[1]=Math.round(lens.getWidth()*lens.getScaleX()*.5f);
+   geometry[2]=location[1]-4;
+   geometry[3]=Math.round(location[1]+lens.getY()+lens.getHeight()*.5f);
+   stage[0]=(FrameLayout)get(activity,"stage");
+   stripes[0]=new View(activity){
+    private final Paint paint=new Paint();
+    private final int[] origin=new int[2];
+    @Override protected void onDraw(Canvas canvas){
+     getLocationOnScreen(origin);
+     canvas.drawColor(0xfff51e48);paint.setColor(0xff1646fa);
+     canvas.drawRect(edge[0]-origin[0],0,getWidth(),getHeight(),paint);
+    }
+   };
+   stage[0].addView(stripes[0],new FrameLayout.LayoutParams(-1,-1));
+  });
+  if(!hardware[0])return "translucent fallback";
+  try{
+   int previous=0;
+   for(float section:new float[]{.42f,.54f}){
+    int marker=Math.round(geometry[0]+section*geometry[1]);
+    main(runner,()->{edge[0]=marker;stripes[0].invalidate();});
+    settled(runner);
+    Bitmap now=runner.getUiAutomation().takeScreenshot();
+    check(now!=null,"Missing refraction screenshot");
+    try{
+     int left=marker-9,right=geometry[0]+geometry[1]-7;
+     int outside=blueEdge(now,geometry[2],left,right);
+     int inside=blueEdge(now,geometry[3],left,right);
+     check(Math.abs(outside-marker)<=1,"Synthetic source edge missing");
+     check(inside>=outside+2&&inside>previous,"Dock lens did not displace and follow the live source");
+     previous=inside;
+    }finally{now.recycle();}
+   }
+   capture(runner,activity,"dock-refraction");
+   return "hardware sampled and displaced live pixels";
+  }finally{main(runner,()->stage[0].removeView(stripes[0]));}
+ }
+
+ private static int blueEdge(Bitmap image,int y,int left,int right){
+  for(int x=left;x<right;x++){
+   int pixel=image.getPixel(x,y);
+   if(Color.blue(pixel)>Color.red(pixel)+30)return x;
+  }
+  throw new AssertionError("Blue edge absent at row "+y);
+ }
+}
