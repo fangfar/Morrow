@@ -25,6 +25,7 @@ final class AppNavigation extends LinearLayout {
 
  private final ImageButton[] tabs=new ImageButton[LABELS.length];
  private final int ink,glassMuted;
+ private final boolean paper;
  private int muted;
  private final FrameLayout track;
  private final View lens;
@@ -38,6 +39,7 @@ final class AppNavigation extends LinearLayout {
  AppNavigation(Context context,int surface,int ink,int muted,int selected,IntConsumer onSelected){
   super(context);
   this.ink=ink;
+  paper=Appearance.pageStyle(context)==Appearance.PageStyle.PAPER;
   setTag("bottom-navigation");
   setOrientation(VERTICAL);
   LinearLayout items=new LinearLayout(context);
@@ -69,6 +71,11 @@ final class AppNavigation extends LinearLayout {
    trackMaterial=null;
    lensMaterial=null;
    setBackgroundColor(surface);
+   if(paper){
+    View rule=new View(context);rule.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+    rule.setBackgroundColor(Appearance.dark(context)?0xff494238:0xffe6e3da);
+    addView(rule,new LayoutParams(-1,Math.max(1,dp(1))));
+   }
    items.setPadding(dp(16),dp(4),dp(16),dp(4));
    addView(items,new LayoutParams(-1,-2));
   }
@@ -154,7 +161,7 @@ final class AppNavigation extends LinearLayout {
    ImageButton tab=tabs[i];
    int tint=active?ink:(track==null?muted:glassMuted);
    tab.setSelected(active);
-   tab.setImageResource(icon(i,active));
+   tab.setImageResource(icon(i,active&&!paper));
    tab.setImageTintList(ColorStateList.valueOf(tint));
    if(captions!=null){
     captions[i].setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);

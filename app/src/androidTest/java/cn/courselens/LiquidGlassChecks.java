@@ -130,7 +130,34 @@ final class LiquidGlassChecks {
    capture(runner,dark,"dark-appearance");
    MainActivity restored=change(runner,dark,"page-style-classic");
    main(runner,()->check(!Appearance.glass(restored)&&find(restored,"page-style-classic").isSelected(),"Classic style did not restore"));
-   result.putString("stream","PASS: live style selection, four synthetic pages, dark mode and classic restoration. Dock: "+optical);
+   MainActivity paper=change(runner,restored,"page-style-paper");
+   main(runner,()->check(Appearance.dark(paper)&&find(paper,"page-style-paper").isSelected(),"Paper did not preserve dark mode"));
+   capture(runner,paper,"paper-dark");
+   MainActivity lightPaper=change(runner,paper,"appearance-1");
+   main(runner,()->check(Appearance.pageStyle(lightPaper)==Appearance.PageStyle.PAPER,"Display mode reset Paper"));
+   capture(runner,lightPaper,"paper-appearance");
+   main(runner,lightPaper::onBackPressed);
+   settled(runner);
+   main(runner,lightPaper::onBackPressed);
+   settled(runner);
+   for(int i=0;i<pages.length;i++){
+    String page=pages[i],tag=tags[i];
+    main(runner,()->tap(lightPaper,"nav-"+page));
+    settled(runner);
+    main(runner,()->{
+     check(find(lightPaper,tag).isShown(),"Paper tab did not open: "+page);
+     TextView title=(TextView)find(lightPaper,"primary-page-title");
+     check(title.getTypeface().equals(lightPaper.getResources().getFont(R.font.noto_serif_sc)),"Paper title missing bundled font");
+     if(page.equals("timetable"))check(hasFixtureCourse(find(lightPaper,"week-grid-1")),"Paper timetable missing fixture");
+     if(page.equals("ai")){
+      TextView reply=(TextView)find(lightPaper,"ai-assistant-message");
+      check(reply.getTypeface().equals(lightPaper.getResources().getFont(R.font.noto_serif_sc))
+       &&find(lightPaper,"paper-reply-actions").isShown(),"Paper reply typography or actions missing");
+     }
+    });
+    capture(runner,lightPaper,"paper-"+page);
+   }
+   result.putString("stream","PASS: three styles, four synthetic pages per new style, dark mode, Paper font and reply actions. Dock: "+optical);
    status=Activity.RESULT_OK;
   }catch(Throwable failure){
    result.putString("stream","FAIL: "+android.util.Log.getStackTraceString(failure));

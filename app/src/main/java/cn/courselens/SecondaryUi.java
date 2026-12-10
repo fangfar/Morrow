@@ -14,14 +14,24 @@ import java.util.*;
 final class SecondaryUi {
  static final int SPACE=8, CONTROL_HEIGHT=56, ICON_SIZE=48, CARD_RADIUS=16, MENU_WIDTH=168, MENU_VERTICAL_PADDING=SPACE;
  final int INK,MUTED,SURFACE,CARD,PRIMARY,AQUA,SOFT,NAVY,BLUE,DIVIDER,DANGER,DISABLED,ON_PRIMARY,HANDLE,COURSE_BORDER,NAV_MUTED,WARNING,CHIP;
- final boolean dark,glass;
+ final boolean dark,glass,paper;
  private final Activity activity;
  SecondaryUi(Activity activity){
   this.activity=activity;activity.getTheme().applyStyle(Appearance.accentStyle(activity),true);
-  dark=Appearance.dark(activity);glass=Appearance.glass(activity);
+  dark=Appearance.dark(activity);Appearance.PageStyle style=Appearance.pageStyle(activity);
+  glass=style==Appearance.PageStyle.LIQUID_GLASS;paper=style==Appearance.PageStyle.PAPER;
   INK=color(R.color.app_ink);MUTED=color(R.color.app_muted);SURFACE=color(R.color.app_surface);CARD=color(R.color.app_card);PRIMARY=color(R.color.app_primary);AQUA=color(R.color.app_selected);SOFT=color(R.color.app_soft);NAVY=INK;BLUE=color(R.color.app_blue);DIVIDER=color(R.color.app_divider);DANGER=color(R.color.app_danger);DISABLED=color(R.color.app_disabled);ON_PRIMARY=color(R.color.app_on_primary);HANDLE=color(R.color.app_handle);COURSE_BORDER=color(R.color.app_course_border);NAV_MUTED=color(R.color.app_nav_muted);WARNING=color(R.color.app_warning);CHIP=color(R.color.app_chip);
  }
  private int color(int resource){
+  if(paper){
+   if(resource==R.color.app_surface)return dark?0xff211f1b:0xfffaf9f5;
+   if(resource==R.color.app_card||resource==R.color.app_chip)return dark?0xff292620:Color.WHITE;
+   if(resource==R.color.app_ink||resource==R.color.app_primary||resource==R.color.app_blue)return dark?0xfff6f1e8:0xff141413;
+   if(resource==R.color.app_muted||resource==R.color.app_nav_muted)return dark?0xffc4bdb2:0xff5e5d59;
+   if(resource==R.color.app_on_primary)return dark?0xff211f1b:0xfffaf9f5;
+   if(resource==R.color.app_soft||resource==R.color.app_selected)return dark?0xff36312a:0xfff0eee6;
+   if(resource==R.color.app_divider||resource==R.color.app_course_border)return dark?0xff494238:0xffe6e3da;
+  }
   if(glass){
    if(resource==R.color.app_surface)return LiquidGlassStyle.airBase(dark);
    if(resource==R.color.app_card||resource==R.color.app_chip)return dark?0xff25272f:0xfffefeff;
@@ -43,6 +53,7 @@ final class SecondaryUi {
  GradientDrawable bg(int color,int radius){GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;}
  Drawable cardSurface(){return cardSurface(CARD_RADIUS);}
  Drawable cardSurface(int classicRadius){
+  if(paper)return paperSurface(CARD,18);
   if(!glass)return bg(CARD,classicRadius);
   int rimWidth=Math.max(1,dp(1));
   GradientDrawable rim=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -53,6 +64,16 @@ final class SecondaryUi {
   LayerDrawable card=new LayerDrawable(new Drawable[]{rim,content});
   card.setLayerInset(1,rimWidth,rimWidth,rimWidth,rimWidth);
   return card;
+ }
+ GradientDrawable paperSurface(int fill,int radius){
+  GradientDrawable shape=bg(fill,radius);
+  shape.setStroke(Math.max(1,dp(1)),DIVIDER);
+  return shape;
+ }
+ void paperTitle(TextView view,int size){
+  if(!paper)return;
+  view.setTypeface(activity.getResources().getFont(R.font.noto_serif_sc));
+  view.setTextSize(size);
  }
  Drawable glassAction(boolean primary){
   StateListDrawable states=new StateListDrawable();
@@ -70,13 +91,13 @@ final class SecondaryUi {
   return shape;
  }
  GradientDrawable popupSurface(){
-  GradientDrawable shape=bg(glass?(dark?0xf22f323b:0xf5fdfdff):CARD,glass?26:24);
+  GradientDrawable shape=bg(glass?(dark?0xf22f323b:0xf5fdfdff):CARD,glass?26:paper?18:24);
   shape.setStroke(dp(1),glass?(dark?0xff555862:Color.WHITE):DIVIDER);
   return shape;
  }
  Drawable sheetSurface(){
   GradientDrawable shape=glass?bg(CARD,26):popupSurface();
-  float radius=dp(glass?26:24);
+  float radius=dp(glass?26:paper?18:24);
   shape.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});
   LayerDrawable edge=new LayerDrawable(new Drawable[]{shape});edge.setLayerInset(0,0,0,0,-dp(1));return edge;
  }
@@ -114,15 +135,18 @@ final class SecondaryUi {
  Button action(LinearLayout body,String label,Runnable run){
   Button button=new Button(activity);button.setText(label);buttonTextSize(button,15);button.setAllCaps(false);button.setTextColor(ON_PRIMARY);
   if(glass)glassControl(button,true);
-  else{
+  else if(paper){
+   button.setTextColor(INK);button.setBackgroundTintList(null);
+   button.setBackground(paperSurface(SOFT,24));focusOutline(button);
+  }else{
    button.setBackground(bg(PRIMARY,24));button.setStateListAnimator(null);
    button.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,PRIMARY}));
    focusOutline(button);
   }
   button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(ICON_SIZE));button.setMinimumHeight(dp(ICON_SIZE));button.setPadding(dp(16),dp(SPACE),dp(16),dp(SPACE));button.setOnClickListener(v->run.run());
   boolean row="secondary-actions".equals(body.getTag());
-  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:!glass&&body.getOrientation()==LinearLayout.VERTICAL?-1:-2,row?-1:-2,row?1:0);
-  if(glass&&!row&&body.getOrientation()==LinearLayout.VERTICAL)lp.gravity=Gravity.END;
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:!glass&&!paper&&body.getOrientation()==LinearLayout.VERTICAL?-1:-2,row?-1:-2,row?1:0);
+  if((glass||paper)&&!row&&body.getOrientation()==LinearLayout.VERTICAL)lp.gravity=Gravity.END;
   lp.topMargin=row?0:dp(8);lp.bottomMargin=row?0:dp(12);if(row&&body.getChildCount()>0)lp.leftMargin=dp(8);body.addView(button,lp);return button;
  }
  LinearLayout actionRow(LinearLayout body){LinearLayout row=new LinearLayout(activity);row.setTag("secondary-actions");row.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);bounds.setMargins(0,dp(16),0,dp(12));body.addView(row,bounds);return row;}
@@ -130,7 +154,7 @@ final class SecondaryUi {
   view.setTextColor(INK);view.setBackgroundTintList(null);
   if(glass)glassControl(view,false);
   else{
-   GradientDrawable circle=bg(CARD,24);circle.setStroke(dp(1),SOFT);view.setBackground(circle);focusOutline(view);
+   GradientDrawable circle=paper?paperSurface(SOFT,24):bg(CARD,24);if(!paper)circle.setStroke(dp(1),SOFT);view.setBackground(circle);focusOutline(view);
   }
   view.setClipToOutline(true);
   Drawable icon=activity.getDrawable(drawable).mutate();

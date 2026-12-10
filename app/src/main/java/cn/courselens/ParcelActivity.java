@@ -15,8 +15,8 @@ public class ParcelActivity extends Activity {
  @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.wrap(base));}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);SecondaryUi ui=new SecondaryUi(this);pageStyle=Appearance.pageStyle(this);
-  int ink=ui.glass?ui.INK:getColor(R.color.parcel_ink),muted=ui.glass?ui.NAV_MUTED:getColor(R.color.parcel_muted);
-  int card=ui.glass?ui.CARD:getColor(R.color.parcel_card),surface=ui.glass?ui.SURFACE:getColor(R.color.parcel_surface);
+  int ink=(ui.glass||ui.paper)?ui.INK:getColor(R.color.parcel_ink),muted=(ui.glass||ui.paper)?ui.NAV_MUTED:getColor(R.color.parcel_muted);
+  int card=(ui.glass||ui.paper)?ui.CARD:getColor(R.color.parcel_card),surface=(ui.glass||ui.paper)?ui.SURFACE:getColor(R.color.parcel_surface);
   Appearance.edgeToEdge(this);
   page=new ParcelPage(this,state,()->sideNavigation.open(2));
   AppNavigation navigation=new AppNavigation(this,surface,ink,muted,2,this::selectBottomPage);

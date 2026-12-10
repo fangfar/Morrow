@@ -15,7 +15,7 @@ final class Appearance {
  private static final String PAGE_STYLE_KEY="pageStyle";
 
  enum PageStyle {
-  CLASSIC("classic","经典"), LIQUID_GLASS("liquid-glass","液态玻璃");
+  CLASSIC("classic","经典"), LIQUID_GLASS("liquid-glass","液态玻璃"), PAPER("paper","暖纸");
 
   final String id,label;
 
