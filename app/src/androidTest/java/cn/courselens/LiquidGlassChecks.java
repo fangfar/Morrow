@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import java.io.FileOutputStream;
@@ -18,6 +19,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
@@ -104,6 +106,7 @@ final class LiquidGlassChecks {
     settled(runner);
     main(runner,()->{
      check(find(glass,tab).isSelected()&&find(glass,tag).isShown(),"Glass tab did not open: "+page);
+     if(page.equals("timetable"))check(hasFixtureCourse(find(glass,"week-grid-1")),"Current synthetic timetable course missing");
      if(page.equals("tasks")){
       TaskPage tasks=(TaskPage)get(glass,"taskPage");
       ChaoxingClient.Result fixture=new ChaoxingClient.Result();
@@ -134,14 +137,14 @@ final class LiquidGlassChecks {
  }
 
  private static void seed(Context context)throws Exception{
-  LocalDate monday=LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+  LocalDate monday=LocalDate.now(ZoneId.of("Asia/Shanghai")).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
   String courses=String.join("\n",
    new Course(1,1,2,"电路分析","教学楼 A203","1").encode(),
    new Course(2,3,4,"数字信号处理","教学楼 B102","1").encode(),
    new Course(3,6,7,"通信原理","教学楼 C405","1").encode(),
    new Course(4,7,8,"模拟电子技术","实验楼 301","1").encode(),
    new Course(5,9,10,"电子技术实验","实验楼 204","1").encode());
-  context.getSharedPreferences("MainActivity",0).edit().putString("term",monday.toString()).putString("courses",courses).commit();
+  check(Timetables.preferences(context).edit().putString("term",monday.toString()).putString("courses",courses).commit(),"Could not seed QA timetable");
   ParcelRecord parcel=new ParcelRecord();
   parcel.code="A2-2749";parcel.station="合成 · 东门驿站";parcel.confirmed=true;
   new ParcelRepository(context).save(parcel);
@@ -149,6 +152,15 @@ final class LiquidGlassChecks {
    .put(new JSONObject().put("role","user").put("content","帮我整理这周的复习安排。"))
    .put(new JSONObject().put("role","assistant").put("content","可以先梳理电路分析的基本定律，再用两道题检查信号采样的理解。"));
   new AiChats(context).messages(messages);
+ }
+
+ private static boolean hasFixtureCourse(View view){
+  CharSequence label=view.getContentDescription();
+  if("course-card".equals(view.getTag())&&view.isShown()&&label!=null&&label.toString().startsWith("电路分析，"))return true;
+  if(view instanceof ViewGroup group){
+   for(int i=0;i<group.getChildCount();i++)if(hasFixtureCourse(group.getChildAt(i)))return true;
+  }
+  return false;
  }
 
  private static String verifyRefraction(Instrumentation runner,MainActivity activity)throws Exception{
