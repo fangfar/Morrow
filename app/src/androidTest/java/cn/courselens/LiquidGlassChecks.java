@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -156,7 +157,12 @@ final class LiquidGlassChecks {
 
  private static boolean hasFixtureCourse(View view){
   CharSequence label=view.getContentDescription();
-  if("course-card".equals(view.getTag())&&view.isShown()&&label!=null&&label.toString().startsWith("电路分析，"))return true;
+  if("course-card".equals(view.getTag())&&view.isShown()&&label!=null&&label.toString().startsWith("电路分析，")){
+   check(view instanceof TextView title&&view.getBackground() instanceof GradientDrawable background
+    &&androidx.core.graphics.ColorUtils.calculateContrast(title.getCurrentTextColor(),background.getColor().getDefaultColor())>=4.5,
+    "Fixture course title contrast is below 4.5:1");
+   return true;
+  }
   if(view instanceof ViewGroup group){
    for(int i=0;i<group.getChildCount();i++)if(hasFixtureCourse(group.getChildAt(i)))return true;
   }
