@@ -58,14 +58,13 @@ final class TimetableExams {
 
     private Result save(Context context, String next) {
         if (!isCurrent(context)) return Result.STALE;
-        SharedPreferences.Editor edit = prefs.edit();
-        if (next == null) edit.remove(KEY);
-        else edit.putString(KEY, next);
-        if (edit.commit()) return Result.SAVED;
-        // A failed disk write may already have replaced the in-memory preference.
-        SharedPreferences.Editor rollback = prefs.edit();
-        if (existed) rollback.putString(KEY, raw);
-        else rollback.remove(KEY);
-        return rollback.commit() ? Result.FAILED : Result.ROLLBACK_FAILED;
+        try {
+            new TimetableWrite(prefs).put(KEY, next).commit();
+            return Result.SAVED;
+        } catch (TimetableWrite.RollbackFailure failure) {
+            return Result.ROLLBACK_FAILED;
+        } catch (TimetableWrite.Failure failure) {
+            return Result.FAILED;
+        }
     }
 }

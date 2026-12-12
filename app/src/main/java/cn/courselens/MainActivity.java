@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private void applyPalette(){secondaryUi=new SecondaryUi(this);INK=secondaryUi.INK;MUTED=secondaryUi.MUTED;BLUE=secondaryUi.BLUE;PRIMARY=secondaryUi.PRIMARY;SURFACE=secondaryUi.SURFACE;AQUA=secondaryUi.AQUA;SOFT=secondaryUi.SOFT;NAVY=secondaryUi.NAVY;CARD=secondaryUi.CARD;DIVIDER=secondaryUi.DIVIDER;DANGER=secondaryUi.DANGER;DISABLED=secondaryUi.DISABLED;ON_PRIMARY=secondaryUi.ON_PRIMARY;HANDLE=secondaryUi.HANDLE;COURSE_BORDER=secondaryUi.COURSE_BORDER;NAV_MUTED=secondaryUi.NAV_MUTED;WARNING=secondaryUi.WARNING;dark=secondaryUi.dark;getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(SURFACE));}
  @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.wrap(base));}
- @Override public void onCreate(Bundle state){super.onCreate(state);restorePageStyleSession();if(state!=null){timetableScrollY=state.getInt("timetableScrollY");aiRestoredDraft=state.getString("aiDraft");aiRestoredDraftChat=state.getString("aiDraftChat");aiRestoredStart=state.getInt("aiDraftStart");aiRestoredEnd=state.getInt("aiDraftEnd");}applyPalette();if(MorrowApplication.restoreMessage!=null){toast(MorrowApplication.restoreMessage);MorrowApplication.restoreMessage=null;}schoolAccount=new SchoolAccount(this);Appearance.edgeToEdge(this);setTimes(ClassTimes.parse(getPreferences(0).getString("classTimes","")));schoolId=getPreferences(0).getString("school","squ");loginSchool=schoolId;school=schoolClient(schoolId);data=getPreferences(0).getString("courses","");notes=getPreferences(0).getString("notes","");if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)school.onDiagnostic=summary->{try(java.io.FileOutputStream out=openFileOutput("sync-diagnostic.txt",0)){out.write(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception ignored){}};else deleteFile("sync-diagnostic.txt");term=getPreferences(0).getString("term",term);week=state==null?currentWeek():state.getInt("timetableWeek",currentWeek());displayChoices=new HashSet<>(getPreferences(0).getStringSet("displayChoices",Collections.emptySet()));adjustments=getPreferences(0).getString("courseAdjustments","");home();widgetShortcut();
+ @Override public void onCreate(Bundle state){super.onCreate(state);restorePageStyleSession();if(state!=null){timetableScrollY=state.getInt("timetableScrollY");aiRestoredDraft=state.getString("aiDraft");aiRestoredDraftChat=state.getString("aiDraftChat");aiRestoredStart=state.getInt("aiDraftStart");aiRestoredEnd=state.getInt("aiDraftEnd");}applyPalette();if(MorrowApplication.restoreMessage!=null){toast(MorrowApplication.restoreMessage);MorrowApplication.restoreMessage=null;}schoolAccount=new SchoolAccount(this);Appearance.edgeToEdge(this);loadTimetable();if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)school.onDiagnostic=summary->{try(java.io.FileOutputStream out=openFileOutput("sync-diagnostic.txt",0)){out.write(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception ignored){}};else deleteFile("sync-diagnostic.txt");week=state==null?currentWeek():state.getInt("timetableWeek",currentWeek());home();widgetShortcut();
   if (state != null) {
    taskState = state.getBundle("taskPage");
    parcelState = state.getBundle("parcelPage");
@@ -103,8 +103,26 @@ public class MainActivity extends Activity {
  @Override public SharedPreferences getPreferences(int mode){return Timetables.preferences(this);}
  private void setTimes(ClassTimes value){classTimes=value;START_TIMES=value.starts;END_TIMES=value.ends;}
  private SchoolClient schoolClient(String id){return id.equals("xzit")?new XzitClient():new SchoolClient();}
- private void saveWeek(){getPreferences(0).edit().putInt("week",week).apply();}
- private void save(){getPreferences(0).edit().putString("courses",data).putString("notes",notes).putInt("week",week).putString("term",term).putString("classTimes",classTimes.encode()).putString("school",schoolId).apply();CourseWidget.updateAll(this);}
+ private TimetableStore timetable;
+
+ private void loadTimetable() {
+  timetable = new TimetableStore(this);
+  TimetableStore.Loaded loaded = timetable.read();
+  data = loaded.courses();
+  term = loaded.term();
+  notes = loaded.notes();
+  week = loaded.week();
+  adjustments = loaded.adjustments();
+  displayChoices = loaded.choices();
+  setTimes(loaded.times());
+  schoolId = loginSchool = loaded.school();
+  school = schoolClient(schoolId);
+ }
+
+ private void saveWeek() {
+  timetable.saveWeek(week);
+ }
+
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  private GradientDrawable bg(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
  private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setIncludeFontPadding(false);return t;}
@@ -297,7 +315,7 @@ public class MainActivity extends Activity {
   String[] labels={"课程管理","学校登录","切换课表","新增课表"};
   Runnable[] actions={()->edit(),()->login(),()->timetablePicker(),()->newTimetable()};int[] tags={0,2,3,4};
   for(int i=0;i<labels.length;i++)menuItem(overlay,labels[i],"quick-action-"+tags[i],actions[i]);
-  if(getPreferences(0).getBoolean("schoolImported",notes.startsWith("已从学校同步")))menuItem(overlay,"同步课表","refresh-timetable",this::refreshTimetable).setEnabled(!busy);
+  if(timetable.imported())menuItem(overlay,"同步课表","refresh-timetable",this::refreshTimetable).setEnabled(!busy);
  }
  TextView menuItem(NavigationOverlay overlay,String label,String tag,Runnable run){TextView item=secondaryUi.popupItem(overlay.body,label,()->{if(navigationOverlay!=overlay)return;overlay.close(true);run.run();});item.setTag(tag);item.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,INK}));return item;}
 
@@ -573,12 +591,12 @@ public class MainActivity extends Activity {
  }
  private void conflictPicker(CourseDisplay.Group group,int shownWeek){conflictPicker(group,shownWeek,group.courses.indexOf(group.selected));}
  private void conflictPicker(CourseDisplay.Group group,int shownWeek,int selected){
-  String baseline=data,adjustmentBaseline=adjustments;int[] choice={selected};Course c=group.courses.get(selected);
+  TimetableSnapshot expected=timetableSnapshot();int[] choice={selected};Course c=group.courses.get(selected);
   detail(c,shownWeek,()->home());NavigationOverlay sheet=navigationOverlay;sheet.panel.setTag("冲突课程");
   Runnable reopen=()->conflictPicker(group,shownWeek,choice[0]),conflictDetails=()->conflictComparison(group,shownWeek,choice[0]);detailActions(c,shownWeek,reopen,conflictDetails);
   java.util.function.IntConsumer pick=index->{
-   if(!data.equals(baseline)||!adjustments.equals(adjustmentBaseline)){toast("课表已更新，请重新选择");home();return;}
-   Course next=group.courses.get(index);choice[0]=index;CourseDisplay.prefer(next,displayChoices);getPreferences(0).edit().putStringSet("displayChoices",new HashSet<>(displayChoices)).apply();CourseWidget.updateAll(this);
+   if(!timetable.active()||!expected.equals(timetableSnapshot())){toast("课表已更新，请重新选择");home();return;}
+   Course next=group.courses.get(index);choice[0]=index;displayChoices=timetable.prefer(next);CourseWidget.updateAll(this);
    if(pager!=null&&pager.isAttachedToWindow())for(int i=0;i<pager.getChildCount();i++)if(pager.getChildAt(i) instanceof WeekGrid){WeekGrid grid=(WeekGrid)pager.getChildAt(i);buildGrid(grid,grid.shownWeek);}
    sheet.body.removeAllViews();courseInformation(sheet.body,next,shownWeek);detailActions(next,shownWeek,reopen,conflictDetails);
   };
@@ -734,7 +752,7 @@ public class MainActivity extends Activity {
   menuItem(menu,"添加课程","timetable-add-course",()->courseForm(null,-1,this::home));
   menuItem(menu,"课程调整恢复","adjustment-manager",this::adjustmentManager);
   menuItem(menu,"学校登录","timetable-login",this::login);
-  if(getPreferences(0).getBoolean("schoolImported",notes.startsWith("已从学校同步")||notes.startsWith("已从网页导入")))menuItem(menu,"同步课表","refresh-timetable",this::refreshTimetable).setEnabled(!busy);
+  if(timetable.imported())menuItem(menu,"同步课表","refresh-timetable",this::refreshTimetable).setEnabled(!busy);
  }
  private void clearAiExams() {
   TimetableExams snapshot = exams();
@@ -1056,12 +1074,12 @@ public class MainActivity extends Activity {
                        EditText message, TextView status, ImageButton send) {}
 
  private AiTurn.Baseline aiBaseline() {
-  return new AiTurn.Baseline(timetableSnapshot(), getPreferences(0).getString("aiExams", "[]"));
+  return new AiTurn.Baseline(timetableSnapshot(), timetable.exams());
  }
 
  private boolean currentAiBaseline(AiTurn.Baseline baseline) {
   return !busy && baseline.equals(aiBaseline())
-    && baseline.timetable().matchesStored(getPreferences(0).getAll());
+    && timetable.matches(baseline.timetable());
  }
 
  private void sendOrStop(ChatUi ui) {
@@ -1303,10 +1321,26 @@ public class MainActivity extends Activity {
    rememberAi("system", "应用结果：课程调整记录异常，建议操作未执行。");
    return;
   }
-  String snapshot = baseline.timetable().courses(), examSnapshot = baseline.exams();
+  String examSnapshot = baseline.exams();
   boolean[] recorded={false};AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("确认操作？").setMessage(detail).setNegativeButton("取消",(d,w)->{recorded[0]=true;status.setText("已取消操作。");rememberAi("system","应用结果：用户取消了以上建议操作，未执行。");}).setPositiveButton("确认保存",(d,w)->{
    if(screen!=token||!currentAiBaseline(baseline)){recorded[0]=true;status.setText("数据已变化，请重新发送请求。");rememberAi("system","应用结果：数据已变化，以上建议操作未执行。");return;}
-   if(plan.module!=null){recorded[0]=true;executeAiModule(plan.module,status);return;}SharedPreferences.Editor edit=getPreferences(0).edit();if(!plan.courses.equals(snapshot))edit.putString("courses",plan.courses);if(!plan.exams.equals(examSnapshot))edit.putString("aiExams",plan.exams);if(!edit.commit()){getPreferences(0).edit().putString("courses",snapshot).putString("aiExams",examSnapshot).commit();recorded[0]=true;status.setText("保存失败，请重试。");rememberAi("system","应用结果：保存失败，操作没有确认成功，请用户重新核对数据。");return;}data=plan.courses;if(!plan.exams.equals(examSnapshot))homePage=null;CourseWidget.updateAll(this);TextView result=text("已保存："+plan.description,14,PRIMARY);result.setPadding(0,dp(12),0,0);history.addView(result);recorded[0]=true;status.setText("操作已保存。");rememberAi("system","应用结果：用户已确认，以上建议操作已保存。");
+   recorded[0] = true;
+   if (plan.module != null) { executeAiModule(plan.module, status); return; }
+   try {
+    timetable.saveSuggestion(baseline.timetable(), examSnapshot, plan.courses, plan.exams);
+   } catch (IllegalStateException failure) {
+    status.setText(failure.getMessage());
+    rememberAi("system", "应用结果：保存失败，操作没有确认成功，请用户重新核对数据。");
+    return;
+   }
+   data = plan.courses;
+   if (!plan.exams.equals(examSnapshot)) homePage = null;
+   CourseWidget.updateAll(this);
+   TextView result = text("已保存："+plan.description, 14, PRIMARY);
+   result.setPadding(0, dp(12), 0, 0);
+   history.addView(result);
+   status.setText("操作已保存。");
+   rememberAi("system", "应用结果：用户已确认，以上建议操作已保存。");
   }).create();dialog.setOnDismissListener(d->{if(!recorded[0])rememberAi("system","应用结果：确认窗口已关闭，以上建议操作未执行。");});dialog.show();styleDialog(dialog,false);
  }
  void aiTaskResult(boolean saved){rememberAi("system",saved?"任务操作已成功保存。":"任务操作保存失败，未确认成功，请重新查询核对。");}
@@ -1474,12 +1508,59 @@ public class MainActivity extends Activity {
  private void showAnnouncement(RemoteConfig.Announcement item){AlertDialog dialog=remoteDialog(item.title,item.body,item.publishedAt.isEmpty()?"":item.publishedAt.replace('T',' ').replace("Z"," UTC"),R.drawable.ic_notes);dialog.setButton(AlertDialog.BUTTON_POSITIVE,"我知道了",(d,w)->remote.read(item.id));finishRemoteDialog(dialog);}
  private void showUpdate(RemoteConfig config){remote.sessionShown.add("update:"+config.versionCode);AlertDialog dialog=remoteDialog(config.promptTitle.isEmpty()?"发现新版本 "+config.versionName:config.promptTitle,config.promptMessage.isEmpty()?(config.changelog.isEmpty()?"新版 Morrow 已发布，可前往下载。":config.changelog):config.promptMessage,"",R.drawable.ic_sync);dialog.setButton(AlertDialog.BUTTON_NEGATIVE,"取消",(d,w)->{});dialog.setButton(AlertDialog.BUTTON_POSITIVE,"立即更新",(d,w)->openRemoteLink(config.downloadUrl(false)));finishRemoteDialog(dialog);}
 
- private AlertDialog confirmClear(){Runnable destination="数据管理".equals(root.getTag())?()->{}:this::home;if(busy){toast("请等待同步结束");return null;}AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("清空当前课表？").setMessage("当前课表的课程、备注和单次调整会被清空。需要再次导入或手动添加课程。").setNegativeButton("保留课表",null).setPositiveButton("清空",(d,w)->{if(busy){toast("请等待同步结束");return;}school.logout();boolean cleared=true;try{schoolAccount.remove(Timetables.active(this));}catch(Exception e){cleared=false;}loginAccountPrefill=null;data="";notes="";adjustments="";getPreferences(0).edit().remove("courseAdjustments").remove("schoolImported").remove(TimetableSync.BASELINE).remove(TimetableSync.PROTECTED).remove("syncClassTimes").remove("syncSource").apply();displayChoices.clear();getPreferences(0).edit().remove("displayChoices").apply();save();destination.run();toast(cleared?"已退出并清空当前课表。":"课表已清空，但已保存的学校账号未能删除。");}).create();dialog.show();styleDialog(dialog,true);return dialog;}
+ private AlertDialog confirmClear() {
+  if (busy) { toast("请等待同步结束"); return null; }
+  TimetableSnapshot expected = timetableSnapshot();
+  String previousNotes = notes, previousSchool = schoolId;
+  boolean stay = "数据管理".equals(root.getTag());
+  AlertDialog dialog = new AlertDialog.Builder(this, R.style.SecondaryDialog)
+    .setTitle("清空当前课表？")
+    .setMessage("当前课表的课程、备注和单次调整会被清空。需要再次导入或手动添加课程。")
+    .setNegativeButton("保留课表", null)
+    .setPositiveButton("清空", (d, w) -> {
+     if (busy) { toast("请等待同步结束"); return; }
+     try {
+      timetable.clear(expected, previousNotes, previousSchool);
+     } catch (IllegalStateException failure) {
+      toast(failure.getMessage());
+      return;
+     }
+     school.logout();
+     boolean cleared = true;
+     try { schoolAccount.remove(expected.id()); } catch (Exception e) { cleared = false; }
+     loginAccountPrefill = null;
+     data = notes = adjustments = "";
+     displayChoices.clear();
+     homePage = null;
+     CourseWidget.updateAll(this);
+     if (!stay) home();
+     toast(cleared ? "已退出并清空当前课表。" : "课表已清空，但已保存的学校账号未能删除。");
+    }).create();
+  dialog.show();
+  styleDialog(dialog, true);
+  return dialog;
+ }
+
  private void termPicker(){
   LinearLayout body=secondary("开学日期","选择第 1 周的开始日期。",this::menu);LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setGravity(Gravity.CENTER_HORIZONTAL);card.setBackground(bg(CARD,20));card.setPadding(0,dp(20),0,dp(16));body.addView(card,new LinearLayout.LayoutParams(-1,-2));
   TextView label=text("第一周开始于",13,MUTED);label.setPadding(dp(16),0,dp(16),0);card.addView(label);TextView selected=text("",22,INK);selected.setTag("term-date-summary");selected.setGravity(Gravity.CENTER);selected.setPadding(0,dp(8),0,dp(16));card.addView(selected,new LinearLayout.LayoutParams(-1,-2));
   DatePicker picker=new DatePicker(new android.view.ContextThemeWrapper(this,R.style.SecondaryPicker));Calendar c=monday();DatePicker.OnDateChangedListener changed=(view,year,month,day)->selected.setText(String.format(Locale.CHINA,"%d年%d月%d日",year,month+1,day));picker.init(c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH),changed);changed.onDateChanged(picker,picker.getYear(),picker.getMonth(),picker.getDayOfMonth());picker.setTag("term-date");card.addView(picker,new LinearLayout.LayoutParams(-1,-2));
-  Button button=action(body,"保存开学日期",()->{picker.clearFocus();term=String.format(Locale.ROOT,"%04d-%02d-%02d",picker.getYear(),picker.getMonth()+1,picker.getDayOfMonth());save();returningPage=true;try{menu();}finally{returningPage=false;}});button.setTag("save-term");saveHeader(body,button);
+  TimetableSnapshot expected = timetableSnapshot();
+  Button button = action(body, "保存开学日期", () -> {
+   picker.clearFocus();
+   String next = String.format(Locale.ROOT, "%04d-%02d-%02d", picker.getYear(), picker.getMonth()+1, picker.getDayOfMonth());
+   try {
+    timetable.saveTerm(expected, next);
+   } catch (IllegalStateException failure) {
+    toast(failure.getMessage());
+    return;
+   }
+   term = next;
+   CourseWidget.updateAll(this);
+   returningPage = true;
+   try { menu(); } finally { returningPage = false; }
+  });
+  button.setTag("save-term");saveHeader(body,button);
  }
 
  private void edit(){edit(()->home());}
@@ -1603,12 +1684,8 @@ public class MainActivity extends Activity {
  }
  private Course originalCourse(Course course,int shownWeek){for(Course c:Course.parse(data))if(c.encode().equals(course.encode())||(c.active(shownWeek)&&CourseDisplay.key(shownWeek,c).equals(CourseDisplay.key(shownWeek,course))))return c;return null;}
  private String arrangement(Course c,int shownWeek){return "第 "+shownWeek+" 周 · 星期"+"一二三四五六日".charAt(c.day-1)+" · 第 "+c.start+"–"+c.end+" 节 · "+(c.room.isEmpty()?"地点未填写":SchoolParser.clean(c.room));}
- private void storeAdjustment(CourseAdjustment next){
-  List<CourseAdjustment> rows=CourseAdjustment.parse(adjustments);rows.removeIf(a->a.key().equals(next.key()));rows.add(next);List<String> encoded=new ArrayList<>();for(CourseAdjustment a:rows)encoded.add(a.encode());
-  String value=String.join("\n",encoded);if(!getPreferences(0).edit().putString("courseAdjustments",value).commit())throw new IllegalStateException("本机保存失败，请重试");adjustments=value;CourseWidget.updateAll(this);
- }
  private void adjustmentForm(Course original,int sourceWeek,boolean cancel,Runnable back){
-  String baseline=data,adjustmentBaseline=adjustments,termBaseline=term;
+  TimetableSnapshot expected = timetableSnapshot();
   LinearLayout body=secondary(cancel?"本次停课":"本次调课","仅调整下面这一次课程，其他教学周和原始课表保留。重新同步后，原课程未改变的调整继续生效。",back);
   LinearLayout card=panel(body);card.addView(text(SchoolParser.clean(original.name),20,INK));detailRow(card,"原安排",arrangement(original,sourceWeek));
   CourseAdjustment previous=null;for(CourseAdjustment a:CourseAdjustment.parse(adjustments))if(a.key().equals(term+":"+CourseDisplay.key(sourceWeek,original)))previous=a;
@@ -1624,10 +1701,12 @@ public class MainActivity extends Activity {
   Spinner chosenWeek=targetWeek,chosenDay=day,chosenStart=start,chosenEnd=end;EditText chosenRoom=room;
   TextView error=text("",13,DANGER);error.setTag("adjustment-error");error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(error);
   Button submit=action(body,cancel?"确认本次停课":"保存本次调课",()->{
-   if(!data.equals(baseline)||!adjustments.equals(adjustmentBaseline)||!term.equals(termBaseline)){error.setText("课表或调整记录已更新，请返回后重新打开");return;}
+   if(!expected.equals(timetableSnapshot())){error.setText("课表或调整记录已更新，请返回后重新打开");return;}
    try{
     Course replacement=cancel?null:new Course(chosenDay.getSelectedItemPosition()+1,chosenStart.getSelectedItemPosition()+1,chosenEnd.getSelectedItemPosition()+1,original.name,SchoolParser.clean(chosenRoom.getText().toString()),""+(chosenWeek.getSelectedItemPosition()+1),original.teacher,original.details,original.className);
-    CourseAdjustment next=new CourseAdjustment(term,sourceWeek,original,replacement);if(!next.applies(Course.parse(data),term))throw new IllegalArgumentException("原课程已更新，请重新打开");storeAdjustment(next);
+    CourseAdjustment next=new CourseAdjustment(term,sourceWeek,original,replacement);
+    adjustments=timetable.changeAdjustment(expected,next,false);
+    CourseWidget.updateAll(this);
     ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);home();toast(cancel?"本次课程已停课":"本次课程已调课");
    }catch(Exception e){error.setText("未保存："+e.getMessage());}
   });submit.setTag("save-adjustment");if(cancel){body.removeView(submit);LinearLayout.LayoutParams footer=new LinearLayout.LayoutParams(-2,-2);footer.gravity=Gravity.CENTER_HORIZONTAL;footer.setMargins(dp(20),dp(8),dp(20),dp(16));root.addView(submit,footer);}else saveHeader(body,submit);
@@ -1640,9 +1719,17 @@ public class MainActivity extends Activity {
   List<Course> courses=Course.parse(data);
   for(int i=0;i<rows.size();i++){CourseAdjustment a=rows.get(i);boolean valid=a.applies(courses,term);LinearLayout card=panel(body);card.setTag("adjustment-record-"+i);card.addView(text(SchoolParser.clean(a.original.name)+" · "+(a.replacement==null?"停课":"调课"),18,INK));detailRow(card,"原安排",arrangement(a.original,a.week));if(a.replacement!=null)detailRow(card,"调至",arrangement(a.replacement,Integer.parseInt(a.replacement.weeks)));if(!valid)detailRow(card,"状态","原课程或学期已变更，本记录不生效");
    if(valid)action(card,"修改为调课",()->adjustmentForm(a.original,a.week,false,()->adjustmentManager())).setTag("edit-adjustment-"+i);
-   String snapshot=adjustments;action(card,valid?"恢复原安排":"移除失效记录",()->{
-    if(!adjustments.equals(snapshot)){toast("调整记录已更新，请重新打开");adjustmentManager();return;}
-    List<String> remaining=new ArrayList<>();for(CourseAdjustment other:rows)if(!other.key().equals(a.key()))remaining.add(other.encode());String value=String.join("\n",remaining);if(!getPreferences(0).edit().putString("courseAdjustments",value).commit()){toast("本机保存失败，请重试");return;}adjustments=value;CourseWidget.updateAll(this);home();toast(valid?"已恢复原安排":"已移除失效记录");
+   TimetableSnapshot expected = timetableSnapshot();
+   action(card, valid ? "恢复原安排" : "移除失效记录", () -> {
+    try {
+     adjustments = timetable.changeAdjustment(expected, a, true);
+    } catch (IllegalStateException failure) {
+     toast(failure.getMessage());
+     return;
+    }
+    CourseWidget.updateAll(this);
+    home();
+    toast(valid ? "已恢复原安排" : "已移除失效记录");
    }).setTag("restore-adjustment-"+i);
   }
  }
@@ -1750,9 +1837,10 @@ public class MainActivity extends Activity {
   }
  }
  private void courseForm(Course initial,int index,Runnable back){
-  String baseline=data;List<Course> courses=Course.parse(baseline);
+  TimetableSnapshot expected = timetableSnapshot();
+  List<Course> courses=Course.parse(expected.courses());
   if(initial!=null&&(index<0||index>=courses.size()||!courses.get(index).encode().equals(initial.encode()))){toast("课程已更新，请重新打开课程");home();return;}
-  LinearLayout body=secondary(initial==null?"添加课程":"校对课程","同一课程可有多个上课时段，分别设置教室、节次与周次。重新同步会覆盖本机修改。",back);
+  LinearLayout body=secondary(initial==null?"添加课程":"校对课程","同一课程可有多个上课时段，分别设置教室、节次与周次。同步时会保留本机修改。",back);
   LinearLayout info=panel(body);EditText name=courseField(info,"课程名称 · 必填",initial==null?"":SchoolParser.clean(initial.name),"例如：数据结构","course-name");
   LinearLayout schedules=new LinearLayout(this);schedules.setOrientation(LinearLayout.VERTICAL);body.addView(schedules);List<CourseSlot> slots=new ArrayList<>();int[] serial={0};
   java.util.function.Consumer<Course> addSlot=source->{CourseSlot slot=new CourseSlot(schedules,source,++serial[0]);slots.add(slot);Button remove=action(slot.card,"移除此时段",()->{if(slots.size()==1){toast("请至少保留一个上课时段");return;}slots.remove(slot);schedules.removeView(slot.card);});remove.setTag("remove-course-slot-"+serial[0]);};
@@ -1761,39 +1849,101 @@ public class MainActivity extends Activity {
   TextView error=text("",13,DANGER);error.setTag("course-error");error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(error);
   Button saveButton=action(body,initial==null?"添加并保存":"保存修改",()->{
    if(name.getText().toString().trim().isEmpty()){name.setError("请填写课程名称");name.requestFocus();return;}
-   if(!data.equals(baseline)){error.setText("课表已更新，请返回后重新打开课程");return;}
+   if(!expected.equals(timetableSnapshot())){error.setText("课表已更新，请返回后重新打开课程");return;}
    try{
     List<Course> next=new ArrayList<>();for(int i=0;i<slots.size();i++)try{next.add(slots.get(i).value(SchoolParser.clean(name.getText().toString())));}catch(IllegalArgumentException e){throw new IllegalArgumentException("时段 "+slots.get(i).number+"："+e.getMessage());}
     List<String> rows=new ArrayList<>();for(Course c:courses){if(initial!=null&&c.name.equals(initial.name)){for(int i=0;i<slots.size();i++)if(slots.get(i).original==c)rows.add(next.get(i).encode());}else rows.add(c.encode());}
     for(int i=0;i<slots.size();i++)if(slots.get(i).original==null)rows.add(next.get(i).encode());
-    String updated=String.join("\n",rows);Course.parse(updated);data=updated;save();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(name.getWindowToken(),0);home();toast(initial==null?"课程已添加":"课程已更新");
+    String updated=String.join("\n",rows);
+    timetable.saveCourses(expected, updated);
+    data = updated;
+    CourseWidget.updateAll(this);
+    ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(name.getWindowToken(),0);home();toast(initial==null?"课程已添加":"课程已更新");
    }catch(Exception e){error.setText("课程未保存："+e.getMessage());}
   });
   saveButton.setTag("save-course");saveHeader(body,saveButton);choiceSheet=new CourseChoiceSheet();windowContent.addView(choiceSheet,new FrameLayout.LayoutParams(-1,-1));
  }
  private void acceptImport(String value,SchoolClient client,String source){acceptImport(value,client,source,"");}
- private void acceptImport(String value,SchoolClient client,String source,String suffix){
-  client.classTimes.validate(Course.parse(value));if(source.equals(schoolId)&&getPreferences(0).getBoolean("schoolImported",false)){try{applyTimetableSync(beginSync(source),value,client.classTimes);if(password!=null)password.getText().clear();if(primaryPage!=PrimaryPage.TIMETABLE)home();}catch(TimetableSyncStore.RollbackFailure e){toast(e.getMessage());}catch(Exception e){toast("同步失败，原课表已保留。\n"+e.getMessage());}return;}getPreferences(0).edit().putString(TimetableSync.BASELINE,value).putString("syncClassTimes",client.classTimes.encode()).putString("syncSource",source).remove(TimetableSync.PROTECTED).apply();setTimes(client.classTimes);schoolId=source;data=value;notes="已从学校同步 · "+Course.parse(value).size()+" 条课程\n"+client.courseNotes;getPreferences(0).edit().putBoolean("schoolImported",true).apply();week=currentWeek();homePage=null;save();if(password!=null)password.getText().clear();home();toast("课表同步成功"+suffix);
+ private void acceptImport(String value, SchoolClient client, String source, String suffix) {
+  try {
+   if (!timetable.active()) throw new IllegalStateException("课表已切换，请重新导入。");
+   if (source.equals(schoolId) && timetable.imported()) {
+    applyTimetableSync(beginSync(source), value, client.classTimes);
+    if (primaryPage != PrimaryPage.TIMETABLE) home();
+    if (!suffix.isEmpty()) toast("课表已同步" + suffix);
+   } else {
+    int nextWeek = currentWeek();
+    String nextNotes = timetable.importSchool(timetableSnapshot(), source, value, client.classTimes,
+      client.courseNotes, nextWeek);
+    setTimes(client.classTimes);
+    schoolId = source;
+    data = value;
+    notes = nextNotes;
+    week = nextWeek;
+    homePage = null;
+    CourseWidget.updateAll(this);
+    home();
+    toast("课表同步成功" + suffix);
+   }
+   if (password != null) password.getText().clear();
+  } catch (RuntimeException failure) {
+   if (loginProgress != null) loginProgress.setVisibility(View.GONE);
+   if (loginButton != null) loginButton.setEnabled(true);
+   toast(failure instanceof TimetableWrite.RollbackFailure ? failure.getMessage()
+     : "同步失败，原课表已保留。\n" + failure.getMessage());
+  }
  }
- private void openWebTimetable(){
-  if(busy){toast("请等待同步结束");return;}startActivityForResult(new Intent(this,WebTimetableActivity.class).putExtra("timetable",Timetables.active(this)).putExtra("baseline",data).putExtra("times",classTimes.encode()).putExtra("url",getPreferences(0).getString("webTimetableUrl","")),920);
+
+ private void openWebTimetable() {
+  if (busy) { toast("请等待同步结束"); return; }
+  if (!timetable.active()) { toast("课表已切换，请重新打开课表。"); return; }
+  startActivityForResult(new Intent(this, WebTimetableActivity.class).putExtra("timetable", timetable.id)
+    .putExtra("baseline", data).putExtra("times", classTimes.encode())
+    .putExtra("url", timetable.webOrigin()), 920);
  }
- private void acceptWebTimetable(Intent result){
-  if(!Timetables.active(this).equals(result.getStringExtra("timetable"))||!data.equals(result.getStringExtra("baseline"))){toast("课表已切换或修改，请重新导入");return;}
-  try{String value=result.getStringExtra("courses");List<Course> courses=Course.parse(value);if(courses.isEmpty())throw new IllegalArgumentException("未识别到课程");ClassTimes times=ClassTimes.parse(result.getStringExtra("times"));times.validate(courses);String url=result.getStringExtra("url");if(!WebTimetableActivity.allowed(url))throw new IllegalArgumentException("网页地址无效");
-   String syncUrl=result.getStringExtra("syncUrl");if(syncUrl==null)syncUrl=url;
-   if(schoolId.equals("web")&&getPreferences(0).getBoolean("schoolImported",false)){schoolAccount.saveWebSource(Timetables.active(this),syncUrl);applyTimetableSync(beginSync("web"),value,times);return;}
-   if(!getPreferences(0).edit().putString("courses",value).putString("classTimes",times.encode()).putString("school","web").putString(TimetableSync.BASELINE,value).putString("syncSource","web").putString("syncClassTimes",times.encode()).remove(TimetableSync.PROTECTED).putBoolean("schoolImported",true).putString("webTimetableUrl",url).putString("notes","已从网页导入 · "+courses.size()+" 条课程").commit())throw new IllegalStateException("本机保存失败");
-   try{schoolAccount.remove(Timetables.active(this));}catch(Exception e){toast("旧学校账号未能删除，请在账号管理中重新配置");}try{schoolAccount.saveWebSource(Timetables.active(this),syncUrl);}catch(Exception e){toast("课表已导入，但同步来源未能加密保存，请重新导入后同步。");}reloadTimetable();toast("网页课表已导入");
-  }catch(Exception e){toast("导入失败："+e.getMessage());}
+
+ private void acceptWebTimetable(Intent result) {
+  if (!timetable.active() || !timetable.id.equals(result.getStringExtra("timetable"))
+    || !data.equals(result.getStringExtra("baseline"))) {
+   toast("课表已切换或修改，请重新导入");
+   return;
+  }
+  try {
+   String value = result.getStringExtra("courses");
+   ClassTimes times = ClassTimes.parse(result.getStringExtra("times"));
+   String url = result.getStringExtra("url");
+   if (!WebTimetableActivity.allowed(url)) throw new IllegalArgumentException("网页地址无效");
+   String syncUrl = result.getStringExtra("syncUrl");
+   if (syncUrl == null) syncUrl = url;
+   String origin = WebTimetableActivity.origin(url);
+   if (!WebTimetableActivity.allowed(syncUrl) || !origin.equals(WebTimetableActivity.origin(syncUrl))) {
+    throw new IllegalArgumentException("网页同步来源与导入站点不一致。");
+   }
+   if (schoolId.equals("web") && timetable.imported()) {
+    TimetableSyncStore sync = beginSync("web");
+    TimetableSyncStore.Update update = schoolAccount.rebindWebSource(timetable.id, syncUrl,
+      () -> sync.apply(timetableSnapshot(), schoolId, value, times, origin));
+    showTimetableSync(update);
+    return;
+   }
+   timetable.importWeb(timetableSnapshot(), value, times, origin);
+   try { schoolAccount.remove(timetable.id); }
+   catch (Exception e) { toast("旧学校账号未能删除，请在账号管理中重新配置"); }
+   try { schoolAccount.saveWebSource(timetable.id, syncUrl); }
+   catch (Exception e) { toast("课表已导入，但同步来源未能加密保存，请重新导入后同步。"); }
+   reloadTimetable();
+   toast("网页课表已导入");
+  } catch (Exception e) {
+   toast("导入失败：" + e.getMessage());
+  }
  }
+
  private TimetableSnapshot timetableSnapshot() {
-  return new TimetableSnapshot(Timetables.active(this), data, term, adjustments, classTimes.encode());
+  return new TimetableSnapshot(timetable.id, data, term, adjustments, classTimes.encode());
  }
 
  private TimetableSyncStore beginSync(String source) {
-  TimetableSnapshot snapshot = timetableSnapshot();
-  return new TimetableSyncStore(Timetables.preferences(this, snapshot.id()), snapshot, source);
+  return timetable.beginSync(timetableSnapshot(), source);
  }
 
  private void refreshTimetable() {
@@ -1801,6 +1951,7 @@ public class MainActivity extends Activity {
    toast("同步正在进行中");
    return;
   }
+  if (!timetable.active()) { toast("课表已切换，请重新打开课表。"); return; }
   String source = schoolId;
   TimetableSyncStore sync = beginSync(source);
   int token = screen;
@@ -1868,7 +2019,7 @@ public class MainActivity extends Activity {
   }
   try {
    applyTimetableSync(sync, courses, times);
-  } catch (TimetableSyncStore.RollbackFailure failure) {
+  } catch (TimetableWrite.RollbackFailure failure) {
    toast(failure.getMessage());
   } catch (Exception failure) {
    toast("同步失败，原课表已保留。\n" + failure.getMessage());
@@ -1876,7 +2027,10 @@ public class MainActivity extends Activity {
  }
 
  private void applyTimetableSync(TimetableSyncStore sync, String remoteCourses, ClassTimes remoteTimes) {
-  TimetableSyncStore.Update update = sync.apply(timetableSnapshot(), schoolId, remoteCourses, remoteTimes);
+  showTimetableSync(sync.apply(timetableSnapshot(), schoolId, remoteCourses, remoteTimes));
+ }
+
+ private void showTimetableSync(TimetableSyncStore.Update update) {
   data = update.courses();
   setTimes(update.times());
   homePage = null;
@@ -1894,8 +2048,9 @@ public class MainActivity extends Activity {
  }
  private void reloadTimetable(){reloadTimetable(this::home);}
  private void reloadTimetable(Runnable destination){
-  if(password!=null)password.getText().clear();account=null;password=null;loginAccountPrefill=null;SchoolClient previous=school;worker.execute(previous::logout);SharedPreferences prefs=getPreferences(0);
-  data=prefs.getString("courses","");notes=prefs.getString("notes","");term=prefs.getString("term",TimetableSnapshot.DEFAULT_TERM);week=prefs.getInt("week",1);adjustments=prefs.getString("courseAdjustments","");displayChoices=new HashSet<>(prefs.getStringSet("displayChoices",Collections.emptySet()));setTimes(ClassTimes.parse(prefs.getString("classTimes","")));schoolId=prefs.getString("school","squ");loginSchool=schoolId;school=schoolClient(schoolId);homePage=null;cachedData=null;timetableScrollY=0;settingsScrollY=0;settingsPage=null;destination.run();CourseWidget.updateAll(this);
+  if(password!=null)password.getText().clear();account=null;password=null;loginAccountPrefill=null;SchoolClient previous=school;worker.execute(previous::logout);
+  loadTimetable();
+  homePage=null;cachedData=null;timetableScrollY=0;settingsScrollY=0;settingsPage=null;destination.run();CourseWidget.updateAll(this);
  }
  private void timetablePicker(){
   if(busy){toast("请等待同步结束");return;}View anchor=root.findViewWithTag("timetable-settings");NavigationOverlay menu=new NavigationOverlay(true,"切换课表",anchor);String current=Timetables.active(this);
@@ -1920,6 +2075,7 @@ public class MainActivity extends Activity {
   Button save=action(body,"保存课表名称",()->{try{Timetables.rename(this,id,name.getText().toString());back.run();}catch(Exception e){name.setError(e.getMessage());}});save.setTag("save-timetable-name");saveHeader(body,save);
  }
  private void timesForm(){
+  TimetableSnapshot expected = timetableSnapshot();
   LinearLayout body=secondary("作息时间","",this::menu);
   LinearLayout card=panel(body);
   TextView summary=text("",18,INK);summary.setTag("period-summary");summary.setTypeface(null,Typeface.BOLD);
@@ -1962,9 +2118,12 @@ public class MainActivity extends Activity {
    try{
     String[] starts=new String[rows.getChildCount()],ends=new String[starts.length];
     for(int i=0;i<starts.length;i++){starts[i]=periodValue(rows,i,1);ends[i]=periodValue(rows,i,2);}
-    ClassTimes next=new ClassTimes(starts,ends);next.validate(Course.parse(data));
-    for(CourseAdjustment change:CourseAdjustment.parse(adjustments))if(change.replacement!=null)next.validate(Collections.singletonList(change.replacement));
-    setTimes(next);homePage=null;save();returningPage=true;try{menu();}finally{returningPage=false;}
+    ClassTimes next = new ClassTimes(starts, ends);
+    timetable.saveTimes(expected, next);
+    setTimes(next);
+    homePage = null;
+    CourseWidget.updateAll(this);
+    returningPage=true;try{menu();}finally{returningPage=false;}
    }catch(Exception e){periodError(rows,-1,e.getMessage(),false);}
   });
   button.setTag("save-class-times");saveHeader(body,button);
@@ -2048,7 +2207,57 @@ public class MainActivity extends Activity {
   SchoolClient client=school;String source=loginSchool;int token=screen;worker.execute(()->{try{client.prepare();if(!client.cachedCourses.isEmpty()){String synced=client.cachedCourses;client.classTimes.validate(Course.parse(synced));runOnUiThread(()->{if(screen!=token||isDestroyed())return;acceptImport(synced,client,source);});return;}byte[] image=client.captchaRequired?client.captcha():null;runOnUiThread(()->{if(screen!=token)return;loginProgress.setVisibility(View.GONE);loginStatus.setText("学校连接正常，请输入账号密码。");loginButton.setEnabled(true);if(image!=null){captchaBox.setVisibility(View.VISIBLE);captchaImage.setImageBitmap(BitmapFactory.decodeByteArray(image,0,image.length));}});}catch(Exception e){runOnUiThread(()->{if(screen!=token)return;loginProgress.setVisibility(View.GONE);loginStatus.setText(e.getMessage());loginStatus.setTextColor(DANGER);loginButton.setEnabled(true);loginButton.setText("重新连接");loginButton.setOnClickListener(v->login(back));});}});
  }
  private void refreshCaptcha(){SchoolClient client=school;int token=screen;worker.execute(()->{try{byte[] b=client.captcha();runOnUiThread(()->{if(screen==token)captchaImage.setImageBitmap(BitmapFactory.decodeByteArray(b,0,b.length));});}catch(Exception e){runOnUiThread(()->{if(screen==token)loginStatus.setText("验证码加载失败，请重试。");});}});}
- private void submitLogin(){String user=account.getText().toString().trim(),pass=password.getText().toString(),code=captcha.getText().toString().trim();if(user.isEmpty()){account.setError("请输入学校账号");return;}if(pass.isEmpty()){password.setError("请输入密码");return;}if(school.captchaRequired&&code.isEmpty()){captcha.setError("请输入图片验证码");return;}busy=true;loginProgress.setVisibility(View.VISIBLE);loginButton.setEnabled(false);loginStatus.setText("正在认证并同步课程…");((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(password.getWindowToken(),0);SchoolClient client=school;String source=loginSchool,timetable=Timetables.active(this);int token=screen;worker.execute(()->{try{String next=client.login(user,pass,code);client.classTimes.validate(Course.parse(next));int count=Course.parse(next).size();if(count==0)throw new IllegalArgumentException("学校未返回课程，已保留原课表。");String suffix="";if(timetable.equals(Timetables.active(this)))try{schoolAccount.save(timetable,source,user,pass);}catch(Exception saveFailure){suffix="，但自动刷新账号未能保存";}final String savedSuffix=suffix;runOnUiThread(()->{busy=false;if(isDestroyed()||screen!=token)return;acceptImport(next,client,source,savedSuffix);});}catch(Exception e){runOnUiThread(()->{busy=false;if(screen!=token){toast(e.getMessage());return;}loginProgress.setVisibility(View.GONE);loginButton.setEnabled(true);if(SchoolClient.passwordRejected(e.getMessage())){password.getText().clear();password.setError("密码错误，请重新输入");}loginStatus.setText(e.getMessage());loginStatus.setTextColor(DANGER);if(school.captchaRequired){captchaBox.setVisibility(View.VISIBLE);refreshCaptcha();}});}});}
+ private void submitLogin(){
+  TimetableSnapshot request = timetableSnapshot();
+  if (!timetable.matches(request)) { toast("课表已切换或更新，请重新打开课表。"); return; }
+  String user = account.getText().toString().trim();
+  String pass = password.getText().toString();
+  String code = captcha.getText().toString().trim();
+  if (user.isEmpty()) { account.setError("请输入学校账号"); return; }
+  if (pass.isEmpty()) { password.setError("请输入密码"); return; }
+  if (school.captchaRequired && code.isEmpty()) { captcha.setError("请输入图片验证码"); return; }
+  busy = true;
+  loginProgress.setVisibility(View.VISIBLE);
+  loginButton.setEnabled(false);
+  loginStatus.setText("正在认证并同步课程…");
+  ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(password.getWindowToken(), 0);
+  SchoolClient client = school;
+  String source = loginSchool;
+  int token = screen;
+  TimetableStore target = timetable;
+  worker.execute(() -> {
+   try {
+    String next = client.login(user, pass, code);
+    List<Course> courses = Course.parse(next);
+    client.classTimes.validate(courses);
+    if (courses.isEmpty()) throw new IllegalArgumentException("学校未返回课程，已保留原课表。");
+    if (!target.matches(request)) throw new IllegalStateException("课表已切换或更新，请重新打开课表。");
+    String suffix = "";
+    try { schoolAccount.save(target.id, source, user, pass); }
+    catch (Exception saveFailure) { suffix = "，但自动刷新账号未能保存"; }
+    String savedSuffix = suffix;
+    runOnUiThread(() -> {
+     busy = false;
+     if (isDestroyed() || screen != token || timetable != target) return;
+     acceptImport(next, client, source, savedSuffix);
+    });
+   } catch (Exception e) {
+    runOnUiThread(() -> {
+     busy = false;
+     if (isDestroyed() || screen != token || timetable != target) return;
+     loginProgress.setVisibility(View.GONE);
+     loginButton.setEnabled(true);
+     if (SchoolClient.passwordRejected(e.getMessage())) {
+      password.getText().clear();
+      password.setError("密码错误，请重新输入");
+     }
+     loginStatus.setText(e.getMessage());
+     loginStatus.setTextColor(DANGER);
+     if (school.captchaRequired) { captchaBox.setVisibility(View.VISIBLE); refreshCaptcha(); }
+    });
+   }
+  });
+ }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);openPrimaryTab(intent);openWidget(intent);if(ADD_WIDGET.equals(intent.getAction())&&hasWindowFocus()){intent.setAction(Intent.ACTION_MAIN);getWindow().getDecorView().post(()->pinWidget());}}
  private void openWidget(Intent intent){
   if(intent==null||!CourseWidget.OPEN.equals(intent.getAction()))return;

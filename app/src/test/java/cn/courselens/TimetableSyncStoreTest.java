@@ -61,7 +61,28 @@ public class TimetableSyncStoreTest {
         assertEquals("本机保存失败", failure.getMessage());
         assertEquals(before, prefs.getAll());
         FailingPreferences.failures = 2;
-        assertThrows(TimetableSyncStore.RollbackFailure.class, () -> sync.apply(local, "web", NEW, null));
+        assertThrows(TimetableWrite.RollbackFailure.class, () -> sync.apply(local, "web", NEW, null));
         assertEquals(0, FailingPreferences.failures);
+    }
+
+    @Test @Config(shadows = FailingPreferences.class)
+    public void webOriginAndCourseBaselineCommitAndRecoverTogether() {
+        SharedPreferences prefs = initial();
+        String oldOrigin = "https://old.example/";
+        String newOrigin = "https://new.example/";
+        prefs.edit().putString("webTimetableUrl", oldOrigin).apply();
+        TimetableSyncStore sync = new TimetableSyncStore(prefs, local, "web");
+        Map<String, ?> previous = prefs.getAll();
+        FailingPreferences.failures = 1;
+        assertThrows(TimetableWrite.Failure.class, () -> sync.apply(local, "web", NEW, null, newOrigin));
+        assertEquals(previous, prefs.getAll());
+        sync.apply(local, "web", NEW, null, newOrigin);
+        assertEquals(newOrigin, prefs.getString("webTimetableUrl", null));
+        assertEquals(NEW, prefs.getString(TimetableSync.BASELINE, null));
+        TimetableSnapshot latest = new TimetableSnapshot(local.id(), NEW, local.term(), local.adjustments(), local.times());
+        TimetableSyncStore pending = new TimetableSyncStore(prefs, latest, "web");
+        prefs.edit().putString("webTimetableUrl", oldOrigin).apply();
+        assertThrows(IllegalStateException.class, () -> pending.apply(latest, "web", OLD, null));
+        assertEquals(NEW, prefs.getString("courses", null));
     }
 }

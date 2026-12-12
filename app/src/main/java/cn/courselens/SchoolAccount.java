@@ -32,14 +32,20 @@ final class SchoolAccount {
   if(timetable==null||school.isEmpty()||account.trim().isEmpty()||password.isEmpty())throw new IllegalArgumentException("账号密码不能为空。");
   write(timetable,new JSONObject().put("school",school).put("account",account).put("password",password));
  }
+ // Only encrypted values are retained for recovery. A null preference restores an absent key.
+ private SharedPreferences.Editor previousBinding(String id) {
+  String key = credentialsKey(id), iv = ivKey(id);
+  return prefs.edit().putString(key, prefs.getString(key, null)).putString(iv, prefs.getString(iv, null));
+ }
+
  private void write(String timetable,JSONObject value)throws Exception {
   Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key(true));cipher.updateAAD(context(timetable));
   byte[] data=value.toString().getBytes(StandardCharsets.UTF_8);
   try{
    String encrypted=Base64.encodeToString(cipher.doFinal(data),Base64.NO_WRAP),iv=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP);
-   String previous=prefs.getString(credentialsKey(timetable),null),previousIv=prefs.getString(ivKey(timetable),null);
+   SharedPreferences.Editor rollback = previousBinding(timetable);
    if(!prefs.edit().putString(credentialsKey(timetable),encrypted).putString(ivKey(timetable),iv).commit()){
-    SharedPreferences.Editor rollback=prefs.edit();if(previous==null)rollback.remove(credentialsKey(timetable));else rollback.putString(credentialsKey(timetable),previous);if(previousIv==null)rollback.remove(ivKey(timetable));else rollback.putString(ivKey(timetable),previousIv);rollback.commit();
+    if (!rollback.commit()) throw new IOException("同步来源保存和回退均失败，请重新核对账号或网页来源。");
     throw new IOException("自动刷新账号保存失败，请重试。");
    }
   }finally{java.util.Arrays.fill(data,(byte)0);}
@@ -53,6 +59,17 @@ final class SchoolAccount {
  synchronized void saveWebSource(String timetable,String url)throws Exception {
   if(url==null||url.length()>8192||!WebTimetableActivity.allowed(url))throw new IllegalArgumentException("同步来源地址无效。");
   write("web-source."+timetable,new JSONObject().put("url",url));
+ }
+ // A rejected merge must not silently point the original timetable at another page.
+ synchronized <T> T rebindWebSource(String timetable, String url, java.util.function.Supplier<T> merge) throws Exception {
+  SharedPreferences.Editor rollback = previousBinding("web-source." + timetable);
+  saveWebSource(timetable, url);
+  try {
+   return merge.get();
+  } catch (RuntimeException failed) {
+   if (!rollback.commit()) throw new IOException("网页来源回退失败，请重新导入后核对课表。", failed);
+   throw failed;
+  }
  }
  synchronized String webSource(String timetable)throws Exception {
   JSONObject value=read("web-source."+timetable);return value==null?null:value.getString("url");

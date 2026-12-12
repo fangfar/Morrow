@@ -33,7 +33,7 @@ final class TimetableSyncStore {
         Map<String, ?> all = prefs.getAll();
         Map<String, Object> result = new HashMap<>();
         for (String key : new String[]{"courses", "classTimes", "term", "courseAdjustments", "school",
-                "schoolImported", "syncSource", "syncClassTimes", TimetableSync.BASELINE, TimetableSync.PROTECTED}) {
+                "schoolImported", "syncSource", "syncClassTimes", "webTimetableUrl", TimetableSync.BASELINE, TimetableSync.PROTECTED}) {
             Object value = all.get(key);
             if (value != null) result.put(key, value instanceof Set<?> set ? new HashSet<>(set) : value);
         }
@@ -41,6 +41,10 @@ final class TimetableSyncStore {
     }
 
     Update apply(TimetableSnapshot current, String school, String remoteCourses, ClassTimes remoteTimes) {
+        return apply(current, school, remoteCourses, remoteTimes, null);
+    }
+
+    Update apply(TimetableSnapshot current, String school, String remoteCourses, ClassTimes remoteTimes, String webOrigin) {
         if (!source.equals(school)) throw new IllegalStateException("课表来源已变化");
         if (!original.matchesStored(before)) {
             throw new IllegalStateException("页面与已存课表不同，请重新打开课表后同步");
@@ -66,43 +70,15 @@ final class TimetableSyncStore {
             if (change.replacement != null) next.validate(Collections.singletonList(change.replacement));
         }
 
-        Map<String, Object> writes = new HashMap<>();
-        writes.put("courses", merged.courses);
-        writes.put("classTimes", next.encode());
-        writes.put(TimetableSync.BASELINE, remoteCourses);
-        writes.put(TimetableSync.PROTECTED, merged.protectedNames);
-        writes.put("syncClassTimes", remoteTimes == null ? original.times() : remoteTimes.encode());
-        writes.put("syncSource", source);
-        writes.put("schoolImported", true);
         if (!before.equals(inputs(prefs))) throw new IllegalStateException("课表已修改，请重新同步");
-        if (!write(writes.keySet(), writes)) {
-            if (!write(writes.keySet(), before)) throw new RollbackFailure();
-            throw new IllegalStateException("本机保存失败");
-        }
+        TimetableWrite write = new TimetableWrite(prefs)
+                .put("courses", merged.courses).put("classTimes", next.encode())
+                .put(TimetableSync.BASELINE, remoteCourses).put(TimetableSync.PROTECTED, merged.protectedNames)
+                .put("syncClassTimes", remoteTimes == null ? original.times() : remoteTimes.encode())
+                .put("syncSource", source).put("schoolImported", true);
+        if (webOrigin != null) write.put("webTimetableUrl", webOrigin);
+        write.commit();
         boolean changed = !original.courses().equals(merged.courses) || !original.times().equals(next.encode());
         return new Update(merged.courses, next, baseline == null, changed);
-    }
-
-    // SharedPreferences can change its in-memory values even when commit() reports a disk failure.
-    private boolean write(Set<String> keys, Map<String, Object> values) {
-        SharedPreferences.Editor editor = prefs.edit();
-        for (String key : keys) {
-            Object value = values.get(key);
-            if (value == null) editor.remove(key);
-            else if (value instanceof String text) editor.putString(key, text);
-            else if (value instanceof Boolean flag) editor.putBoolean(key, flag);
-            else if (value instanceof Set<?> names) {
-                Set<String> copy = new HashSet<>();
-                for (Object name : names) copy.add((String) name);
-                editor.putStringSet(key, copy);
-            } else throw new IllegalArgumentException("课表字段格式异常");
-        }
-        return editor.commit();
-    }
-
-    static final class RollbackFailure extends IllegalStateException {
-        RollbackFailure() {
-            super("课表保存和回退均失败，请重新打开核对课表。");
-        }
     }
 }
