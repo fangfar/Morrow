@@ -13,35 +13,57 @@
 
 ## 正式与预研隔离
 
-- 任务页及学习通基础作业功能纳入正式开发范围：账号验证、本机加密配置、主动刷新、课程名称与作业展示、按账号离线保存。合并源码不等于发布 APK；正式签名与公开发布仍需单独授权。后续未开放的平台和社交继续隔离开发。
-- 日常维护使用当前正式仓库，以最新 `origin/main` 为基线。`codex/development-isolation` 仅保存本隔离约定。
-- 已开放的任务页、底部导航和学习通基础功能在正式线维护；未开放的平台、新界面与未来社交存放在独立 Git worktree，分支为 `codex/task-page-navigation`。使用 `git worktree list` 查找目录，不复制另一套仓库；只把正式修复同步进预研分支，不把预研分支合入日常分支。
-- 用户未明确指定新功能时，“修复、推送、打包 App”均针对正式开发线；预研分支只在用户明确要求时推送。开放某项功能需单独授权、整理差异、验收并通过 PR 合入，合并及公开发布沿用既有授权边界。
-- 每次打包前核对工作目录、`git status --short --branch`、来源提交和相对 `origin/main` 的差异；从已提交源码构建，交付注明正式或预览、分支和提交。正式构建不得直接使用预研 worktree，既有签名发布工作流仍只允许 `main`。
+- 课表、任务、学习通基础作业、快递和 AI 已纳入正式开发范围。默认的修复、推送、打包请求针对正式线，授权范围沿用上文。
+- 未开放的平台、界面试验和社交功能使用独立分支与 worktree。用 `git worktree list` 和 `git branch -avv` 核对实际位置，不依赖历史分支名。正式修复可同步到预研分支，日常分支不合入整条预研线。
+- 预研分支仅按明确要求推送。开放功能需单独授权、整理差异、验收并通过 PR 合入。合入、正式签名和公开发布分别确认。
+- 交付安装包前核对目录、工作区状态、来源提交和相对 `origin/main` 的差异。从已提交源码构建，注明正式或预览、分支和提交。正式包不从预研工作树构建，签名发布工作流只允许 `main`。
+
+## 代码与测试入口
+
+Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试见 [JVM 与 Robolectric](app/src/test/java/cn/courselens)、[设备专项](app/src/androidTest/java/cn/courselens) 和 [纯 Java 业务回归](tests)。下表按改动定位入口，完整命令见[本地检查](#本地检查)。
+
+| 改动 | 主要实现 | 相关测试 |
+| --- | --- | --- |
+| 主页面、返回与外观 | `MainActivity`、`AppNavigation`、`SideNavigation`、`Appearance`、`SecondaryUi`、`Motion` | `AppNavigationTest`、`SideNavigationTest`、`ThemeMotionTest` |
+| 课程、调课与周视图 | `Course`、`CourseAdjustment`、`CourseDisplay`、`ClassTimes`、`TimetableAxis` | `run_checks.py`、`TimetableAxisTest`、`TimetableOpenTest` |
+| 考试记录与周内排布 | `ExamRecords`、`TimetableExams`、`TimetableWeek` | `ExamRecordsTest`、`TimetableExamsTest`、`TimetableExamTest`、`ManualExamAndControlsTest` |
+| 课表来源与同步 | `Timetables`、`SchoolClient`、`WebCourseParser`、`WebTimetableSync`、`TimetableSync` | `TimetableSyncIntegrationTest`、`GenericWebCourseTest`、`WebTimetableSyncTest` |
+| AI 供应商与操作确认 | `AiProviders`、`DeepSeekClient`、`DeepSeekPlan`、`AiModulePlan`、`JsonFields` | `AiProvidersTest`、`DeepSeekPlanTest`、`AiModulesIntegrationTest` |
+| 本地任务与平台缓存 | `TaskPage`、`TaskRefresh`、`ChaoxingClient`、`ChaoxingCache` | `TaskRefreshTest`、`TaskPageDesignTest`、`ChaoxingDeadlineTest` |
+| 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`ParcelWidget`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
+| 备份与启动恢复 | `BackupCrypto`、`LocalBackup`、`MorrowApplication` | `LocalBackupTest`、`DataManagementTest` |
+
+## 考试记录与课表
+
+- 每份课表的 `aiExams` 保存手动考试记录，不自动查询或同步学校考试。`ExamRecords` 统一校验读取、AI 提议和备份导入。日期必填，时间可未知，保留旧记录缺省的 `end_time`。最多 500 条，达到上限仍可修改和删除。
+- `TimetableExams` 按当前课表 ID 和原始记录复用快照。单条删除与全部清空先确认，写入前复核快照，失败尝试回退并提示结果。读取异常时保留原记录，课程仍可见，考试列表提示错误。用户仍可确认清空。
+- `TimetableWeek` 按开学日和周次确定日期列，`TimetableAxis` 按作息定位卡片。时间未知的考试仅在日期标记和详情中展示，缺少结束时间时注明待定。考试和重叠课程分列，跨节次不插入课间行，课外考试保留边界空间。卡片保留实际时间和可换行名称。
+- 切周同步调整网格高度。复用课表页面时核对考试和作息，重新挂载后完成 `WeekPager` 布局。隔离包 `aiOnly` 中的 `TimetableReturnChecks` 检查返回后的首次横滑，`manualExamOnly` 检查手动删除、取消与课程保留。
 
 ## AI 助手
 
+### 配置与发送
+
 - AI 页没有当前 API 配置时显示「前往配置」引导，普通聊天、临时聊天和已有历史均覆盖；发送时发现缺少配置也直接进入 API 配置页。返回聊天复用原页面、草稿与选区，配置保存后移除引导，删除最后一份配置后恢复引导。读取失败显示检查配置提示，保留原配置。`AiSetupGuideTest` 覆盖引导、保存返回、取消、删除后回显及读取失败；供应商加密存储与真实联网另行验收。
+- `AiProviders` 使用 `ai_providers` 保存供应商配置与密钥，旧版 `deepseek_key` 仍可读。密钥不进入备份、日志、课表或对话。发送时，当前课表、有效单次调整、手动考试、任务、快递及最近对话发往所选 API，界面提示数据范围和费用。
+- API 配置支持最多 20 份供应商配置，包含可编辑的名称、HTTPS 基础地址、模型、协议、推理能力与密码遮罩下的原密钥，可新增、选择、编辑及确认删除。配置和密钥整体使用 Android Keystore + AES-GCM 加密并原子保存；首次从原 DeepSeek 密钥构造默认配置，持久化后保留其他配置，删除旧 DeepSeek 配置同时移除旧密钥。请求开始时固定所选配置，禁止跟随 HTTP 重定向，不向其他供应商转发已有远端文件 ID。DeepSeek 附件保留 Files API；兼容接口采用压缩图片 data URL，受现有聊天容量上限约束。参照 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 和 [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat)。
+- API 添加页提供 DeepSeek、通义千问、智谱 GLM、Kimi、豆包及硅基流动预设，并提供空白自定义配置；预设只填表，不自动保存、选择、发请求或改写已有密钥。豆包需填账号已开通的模型 ID，其余预填模型也可编辑。地址参照 [百炼](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)、[智谱](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)、[Kimi](https://platform.kimi.com/docs/api/overview)、[火山方舟](https://console.volcengine.com/ark/region:cn-beijing/docs/text-generation)、[硅基流动](https://docs.siliconflow.cn/docs/api/chat-completions-post)。兼容接口默认关闭推理强度参数，避免将供应商特有字段混用。各平台实际账号调用需单独验证。
 
-- AI 与课表底栏切换保留聊天草稿、滚动及正在生成的回复；考试按真实时间放在对应日期列，与重叠课程分列；连续考试直接跨原有节次，课间不插入额外行或时间列表；课表范围外的考试保留边界展示空间，实际时间写在卡片中，不单独增加考试时间轴。考试名称与详情按课程字号连续排版，名称可充分换行。未知开始时间仅在日期标记及详情显示，未知结束时间明确标注；可选 end_time 保留旧考试数据兼容。切周同步调整网格高度，课表缓存检查考试和作息变化。缓存课表重新挂载时须让 WeekPager 完成布局，避免首次横滑才重置位置。回归包含 `TimetableExamTest` 与隔离包 `aiOnly` 仪器检查；`TimetableReturnChecks` 覆盖 AI 返回后的首次左右滑动。
+### 聊天与附件
 
-- 聊天主界面顶部提供统一侧栏、独立临时聊天和菜单；强度通过输入框内轮盘选择。AI 主页面返回直接退出，课表右上角菜单不再重复提供 AI 入口；发送和停止共用居中的 ImageButton，强调色统一使用 PRIMARY；思考强度使用保持键盘的分档滑杆浮层，粉色填充跟随滑块，切换沿用 Motion 动效；加号菜单不夺取输入焦点或收起键盘。侧栏与底栏共用四项导航的描边 / 实心图标，未选中弱化，选中使用前景色；侧栏合并模块导航与项目聊天列表，底部左侧新聊天、右侧头像设置；项目菜单进入独立项目列表与新建页。临时聊天仅存内存，不读取已有项目记忆，不写入聊天历史；切回普通聊天或进程结束后清除。已移除应用内语音识别、麦克风按钮、设置入口及识别活动声明；不申请 RECORD_AUDIO。附件加号提供拍照、照片、文件与强度入口；手机信息与相机权限统一在设置 → 权限管理。菜单使用共享 MotionOverlay，左下方覆盖加号，去除空白底栏和 × 控件，原加号位置的重复触摸由覆盖面板处理；重复点击加号或收起键盘关闭；强度档位同步更新轮盘指针。图片直接上传 DeepSeek Files API，文件 ID 随多模态消息发送，上传在按发送时发生，失败可重试，远端文件 30 天自动过期。图片不再需要 OCR 插件；单图限 8 MB / 3200 万像素，文件读取限 10 MB；UTF-8 文本和 DOCX 提取正文（最多 64000 字），PDF 由系统渲染为图片（最多 4 页），每次最多 4 个手选附件或页面，独立于 2000 字输入框。聊天长按确认后可删除，保留项目记忆；最后一个聊天删除后补空聊天。所有主页面与二级页使用共享顶部边距，主页面大字号标题放到按钮下方；菜单不改变输入框行数。主题默认粉色，用户可在外观选择强调色，删除动作保留警示色。用户消息使用主题浅粉气泡，助手正文无背景框；标题按级别区分字号和粗细，正文、加粗与等宽代码分别呈现，流式与历史消息使用同一排版。对话滚动层铺满聊天页面，允许文字滚入顶部按钮和输入框后方；上下渐变保留透明度，不以实色区域截断正文，首尾仍留有完整阅读的滚动空间。考试详情与考试记录提供手动删除，确认时校验当前课表和完整记录快照，保存成功后刷新课表及小组件。具体周次按钮保持无阴影；任务分类采用字段内的下拉箭头，课程选择复用强调色菜单相同的锚点浮层，保持草稿和输入焦点、右侧标记当前分类。未显示键盘时输入框收成单行胶囊，显示键盘后展开工具区；切换保留草稿与选区，菜单不改变展开状态。流式回复期间发送按钮切换为停止，取消后的工具建议不能执行；用户向上阅读时不强制滚到末尾。
+- AI 主页面返回直接退出。侧栏与底栏共用四项导航，侧栏还展示项目聊天、新聊天和设置。项目菜单进入项目列表与新建页。切换底栏保留聊天草稿、滚动和生成状态，从侧栏设置返回时恢复原聊天和选区。
+- 临时聊天仅存内存，不读项目记忆、不写历史，切回普通聊天或结束进程后清除。普通聊天长按确认后可删除，保留项目记忆，最后一个聊天删除后补空聊天。
+- 输入框随键盘展开工具区，切换保留草稿与选区。发送和停止共用按钮，取消后不执行工具建议。强度滑杆使用主题强调色并同步轮盘。加号菜单复用 `MotionOverlay`，提供拍照、照片、文件与强度入口，保留焦点、键盘与输入框行数，再次点击或收起键盘时关闭。不申请 `RECORD_AUDIO`。
+- 用户消息使用主题气泡，助手正文无背景框，标题、加粗与等宽代码分层排版。流式和历史消息共用排版。对话可滚入顶部按钮和输入框后方，保留透明渐变与首尾阅读空间。向上阅读时不强制滚到末尾。
+- 图片在发送时按所选协议处理。DeepSeek 文件上传失败可重试，按服务器返回的 `expires_at` 判断文件 ID 有效期，未返回时本地按 30 天估算。单图限 8 MB / 3200 万像素，文件读取限 10 MB。UTF-8 文本和 DOCX 最多提取 64000 字，PDF 最多渲染 4 页，每次最多选择 4 个附件或页面，独立于 2000 字输入框。
+- 设置直接提供 API 配置、项目记忆和数据说明。手机信息与相机权限在设置 → 权限管理。拍照使用 CameraX 1.4.2（兼容当前 compileSdk 34）的应用内底部取景面板，按需请求相机权限；取景不显示操作提示，PreviewView 提供双指缩放和轻点对焦，支持前后镜头切换。离开应用或关闭面板释放相机；照片只存私有缓存，读取后清理。附件显示缩略图，点开可在应用内缩放、拖动与双击还原。真实相机需手机验收。参见 [CameraX 架构](https://developer.android.com/media/camera/camerax/architecture)。
+
+### 上下文与操作
 
 - 普通对话使用流式文本，应用变更通过工具调用单独解析和确认；DeepSeek 强度分别对应关闭思考与 low/high/max，兼容协议仅在配置声明支持时传递 none/low/medium/high。聊天、项目和项目记忆保存在私有 `ai_chats` 偏好中，跨重启保留；每次请求使用最近32条消息及当前项目记忆，并由设备时钟即时提供日期、时间、星期、时区与偏移量。手机上下文另含机型、Android 版本、电量；日历与通知分别启用并取得系统授权后才在发送时读取，日历范围为昨天起未来 30 天 / 最多 100 条，通知仅当前最多 20 条且屏蔽验证码正文。独立 AI 通知监听器不复用或改变快递监听行为。MediaProjection 屏幕共享每次由系统授权，使用前台服务、持续通知和停止入口；只在内存保存最近外部画面，返回 Morrow 时暂停更新，发送问题时上传该快照并附捕获时间，停止共享清空帧，不自动重启或持久化投屏令牌。项目记忆可编辑、清空，模型可按用户授权自主追加、去重、替换和清空项目记忆，显示保存状态并提供一次撤销；写入前比较项目及记忆快照，临时聊天不保存长期记忆，凭据和验证码不得自动记忆。网络响应与工具参数仍在本机校验，不直接执行模型返回的文本。
-
 - 底部 AI 与课表、任务、快递并列；跨模块请求提供当前本机任务和快递快照。任务操作沿用 TaskPage 的串行保存、账号隔离与恢复历史；快递沿用 ParcelRepository 的校验、去重、恢复、通知和组件更新。目标变化时拒绝写入。平台任务只变更本机记录，不代表向学习通提交作业。缺少手机读取授权时直接请求系统日历、通知或屏幕共享权限，返回后继续原问题，不跳转 Morrow 权限页。手机操作经确认后使用原生 Intent 打开已安装应用、设置、拨号器、闹钟、计时器，或调整媒体音量；不直接拨出电话，闹钟与计时器保留系统确认界面，不支持任意第三方界面点击，不让模型接触密码或密钥。
-- API 配置支持最多 20 份供应商配置，包含可编辑的名称、HTTPS 基础地址、模型、协议、推理能力与密码遮罩下的原密钥，可新增、选择、编辑及确认删除。配置和密钥整体使用 Android Keystore + AES-GCM 加密并原子保存；首次从原 DeepSeek 密钥构造默认配置，持久化后保留其他配置，删除旧 DeepSeek 配置同时移除旧密钥。请求开始时固定所选配置，禁止跟随 HTTP 重定向，不向其他供应商转发已有远端文件 ID。DeepSeek 附件保留 Files API；兼容接口采用压缩图片 data URL，受现有聊天容量上限约束。参照 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 和 [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat)。
-- 共享独立主操作占满内容宽度，成组的保存、删除、取消、恢复等操作使用 `SecondaryUi.actionRow` 横排并保留 48dp 触控高度；API 编辑、项目记忆、快递读取与提醒复用该布局。聊天侧栏进入设置须记录 AI 来源，返回时复用原聊天及草稿；不保留应用内语音识别入口。
-- 全局操作检查包括 `AiModulePlanTest`、`AiModulesIntegrationTest`、底部/侧栏导航测试；Windows 文件替换测试复用 `DataManagementTest.AtomicRename`。
-
-- 目前接入 DeepSeek Chat Completions，以用户自行提供的 API 密钥认证；密钥用 Android Keystore 加密保存在 `deepseek_key` 中，可在助手设置中删除，不进入备份、日志、课表或对话。发送时将当前课表、有效单次调整、当前课表的手动考试记录、任务与快递数据及最近对话发给 DeepSeek；界面需明确告知和提示费用。
-- 考试记录保存在对应课表偏好的 `aiExams`，日期必填，时间可未知；数据管理可单独清空。它不代表学校考试查询，也不自动同步。模型只能提出一个操作，所有添加、修改和删除都先展示并确认；应用校验字段、节次与日期，确认前检查当前课表和快照是否变化，保存失败时尝试恢复原数据。修改或删除课程可能使单次调整失效，须提示。
-- 执行 `DeepSeekPlanTest`、`DeepSeekAssistantTest` 和相关界面测试；真实 DeepSeek 连接、密钥加密与设备键盘交互需另行验收。模型回复可能出错，不能把自然语言回答或确认前的建议当作已执行结果。
-
-- 设置移除重复的 AI 助手跳转，直接提供 API 配置、项目记忆及简要数据说明。拍照使用 CameraX 1.4.2（兼容当前 compileSdk 34）的应用内底部取景面板，按需请求相机权限；取景不显示操作提示，PreviewView 提供双指缩放和轻点对焦，支持前后镜头切换。离开应用或关闭面板释放相机；照片只存私有缓存，读取后清理。附件显示缩略图，点开可在应用内缩放、拖动与双击还原。真实相机需手机验收。参见 [CameraX 架构](https://developer.android.com/media/camera/camerax/architecture)。
-
-- 外观提供十种强调色（默认粉色），选择保存在独立偏好键 `accentColor`。共享 `Appearance` / `SecondaryUi` 与主题属性统一控制按钮、焦点边框、原生控件、选中面和聊天气泡；黑色在深色模式下使用浅色前景，明暗模式分别配置对比。切换重建后保留外观页和普通聊天草稿、选区。
-- API 添加页提供 DeepSeek、通义千问、智谱 GLM、Kimi、豆包及硅基流动预设，并提供空白自定义配置；预设只填表，不自动保存、选择、发请求或改写已有密钥。豆包需填账号已开通的模型 ID，其余预填模型也可编辑。地址参照 [百炼](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)、[智谱](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)、[Kimi](https://platform.kimi.com/docs/api/overview)、[火山方舟](https://console.volcengine.com/ark/region:cn-beijing/docs/text-generation)、[硅基流动](https://docs.siliconflow.cn/docs/api/chat-completions-post)。兼容接口默认关闭推理强度参数，避免将供应商特有字段混用。各平台实际账号调用需单独验证。
+- 每次最多提出一个操作。课程与考试变更先展示并确认，检查字段、节次、日期和当前课表快照，保存失败尝试恢复。修改或删除课程可能使单次调整失效时须提示。不能将自然语言回答或尚未确认的建议视为已执行。
+- 相关测试包括 `DeepSeekPlanTest`、`DeepSeekAssistantTest`、`AiModulePlanTest`、`AiModulesIntegrationTest` 和导航测试。实际供应商请求、设备密钥加密和键盘交互另行验收。
 
 ## 本地加密备份
 
@@ -55,7 +77,7 @@
 
 - 学校账号、学习通账号与 API 配置复用二级页、表单字段及底部固定操作区；学习通账号不再使用登录对话框，离开时清空密码并解除该页防截屏标记，验证中禁止返回，验证失败保留原配置。
 - 账号验证成功后才使用 Android Keystore 加密保存凭据；密码不回填、不记录日志或导出。学习通接口只信任指定域名和标准端口，禁止跨域转发凭据；错误信息不暴露响应、地址、Cookie 或签名。
-- 先读取本机缓存，刷新失败保留任务；网络响应须与最新本地数据合并，不能覆盖用户编辑、删除、恢复或设置。手动任务独立保存，切换账号不影响；课程关闭时隐藏其任务，重新开启可恢复。
+- 学习通支持主动刷新、课程名称与作业展示、按账号离线保存。先读取本机缓存，刷新失败保留任务；网络响应须与最新本地数据合并，不能覆盖用户编辑、删除、恢复或设置。手动任务独立保存，切换账号不影响；课程关闭时隐藏其任务，重新开启可恢复。
 - 缓存沿用 schema 1 兼容旧数据，并使用 AtomicFile 保存。按课程 / 作业标识合并；失败、分页未读和无法唯一对应的数据不删除，用户明确编辑或清除的截止时间不被覆盖。
 - 按课程分组展示未完成任务，删除支持撤销和恢复，不改变平台提交状态。无年份的有效截止日期按当前年份计算倒计时，不修改原始数据；未知截止时间不显示时间行，开始时间不能充当截止时间。
 - 修改任务功能时检查 `TaskDeadlineTest`、`TaskPageDesignTest`、`ChaoxingDeadlineTest` 和相关缓存、刷新测试；第三方平台适配还需实际账号验证，本地测试不代表平台端到端通过。
@@ -67,9 +89,11 @@
 - 面向用户的名称统一为 **Morrow**，官网为 `https://morrow.xvyan.cn/`，仓库为 `fangfar/Morrow`；`cn.courselens` 包名、偏好键、签名、发布资产和工具参数保留兼容名称。
 - `app/` 维护原生 Java/View 界面；`web/` 为官网源码，`remote/` 为发布配置；业务检查在 `tests/`，Android 单元与仪器检查分别在 `app/src/test/`、`app/src/androidTest/`。生成目录与验收截图不提交。
 - README 介绍功能、安装、隐私与反馈；官网展示实际产品及下载；开发约定集中在本文，更新记录使用 Releases。历史发布说明按对应版本保留，不将新源码能力写成已发布能力。
-- 系统无衬线字体，主页面标题 24sp、二级页标题 18sp、正文 14–16sp、元信息 12–13sp；用字重、对齐和间距分层，课程分组不再套装饰性胶囊。课表周网格、课程配色与底栏直接切换保留。
+- 经典风格使用系统无衬线字体，主页面标题 24sp、二级页标题 18sp、正文 14–16sp、元信息 12–13sp。液态玻璃和暖纸沿用各自的标题尺寸与字体。各风格保留课表周网格、课程配色、底栏直接切换和清晰的课程分组。
 - 手机竖屏、原始可用宽度为 360–599dp 时，`Appearance.wrap` 在各 Activity 独立的配置上下文中统一为 400dp 设计宽度，使不同系统显示密度下的页面比例接近；保留系统字体缩放、主题和真实像素尺寸，不修改系统或 Application 的显示指标。横屏、平板及小于 360dp 的小窗口沿用系统比例；桌面组件和通知沿用宿主比例。`PhoneScaleTest` 覆盖三个 Activity、主题重建与聊天草稿、系统资源隔离及比例一致性；显示密度变化还需隔离模拟器验收，键盘、手势与其他厂商设备需另行验证。
 - Android 色板以 `values/colors.xml` 与 `values-night/colors.xml` 为准，快递色值通过资源别名复用；官网同步墨色 `#171717`、次要文字 `#626870`、浅底 `#F3F4F5`、动作蓝 `#0866D9`。仅状态和操作使用强调色，课程颜色继续承担区分课程的功能。
+- 外观提供十种强调色（默认粉色），选择保存在独立偏好键 `accentColor`。共享 `Appearance` / `SecondaryUi` 与主题属性统一控制按钮、焦点边框、原生控件、选中面和聊天气泡；黑色在深色模式下使用浅色前景，明暗模式分别配置对比。切换重建后保留外观页和普通聊天草稿、选区。
+- 独立主操作占满内容宽度。保存、删除、取消、恢复等操作共用 `SecondaryUi.actionRow`，按可用宽度和实际字号横排或纵排，保留 48dp 触控高度。具体周次按钮无阴影。任务分类下拉菜单保留草稿、焦点和选中标记。
 - 「设置 → 外观 → 页面风格」默认使用经典风格。液态玻璃由 `SecondaryUi` 提供浅深色材质和共用控件，正文使用实色表面，主控件使用单色。悬浮底栏通过 `GlassBackdrop` 在 Android 13 及以上且硬件支持时采样页面，其他环境使用半透明材质。选择保存在本机 `appSettings.pageStyle`，与明暗模式和强调色独立。
 - 「暖纸」使用象牙色画布、线条图标与宋体阅读排版，深色沿用暖灰色系。中文衬线字体随应用提供，来源为 [Noto Serif CJK SC 2.003](https://github.com/notofonts/noto-cjk/releases/tag/Serif2.003)，许可随 APK 放在 `assets/licenses/noto-serif-cjk.txt`。
 - 复用 `SecondaryUi` 的尺寸常量、按钮、焦点和弹窗：间距按 4dp / 8dp 网格，普通操作至少 48dp，主要表单输入与课程选择控件至少 56dp；普通卡片使用 16dp 内边距与圆角，大面板使用 24dp 圆角。方形组件保持 1:1，横向区域由父容器宽度及内容决定尺寸；桌面组件按系统分配尺寸适配。Web 点击范围至少 44px，内容变窄时换行或纵向排列。动效沿用 `Motion`，遵循系统关闭动画及网页减少动画设置。
@@ -84,18 +108,24 @@
 - 课程详情保留半屏；选择面板挂载在外层 `windowContent`，系统栏和键盘边距只处理一次。拖动、预测性返回和嵌套面板须支持取消，已改草稿退出前确认。
 - 界面变更运行相关 `UiConsistencyTest`、`TaskPageDesignTest`、`PopupGeometryTest` 或 `MotionSystemTest`；JVM 检查不代替设备手势、键盘、系统安装器或真实启动器验收。
 
+### 本地检查
+
 安装 JDK 17、Python 3、Android SDK 34 与 build-tools 34.0.0。配置 `ANDROID_HOME`，或在被忽略的 `local.properties` 指定 `sdk.dir`。
 
 ```powershell
+python tests/CheckScopeTest.py
+python tests/RemoteConfigChecksTest.py
 python tests/run_checks.py
 python tests/ReleaseChecksTest.py
 python tests/SigningChecks.py
-.\gradlew.bat --no-daemon -PqaBuild assembleDebug :app:assembleLiteDebugAndroidTest :app:lintLiteDebug
+.\gradlew.bat --no-daemon -PqaBuild :app:assembleLiteDebug :app:assembleLiteDebugAndroidTest :app:testLiteDebugUnitTest :app:lintLiteDebug
 ```
 
-Linux 使用 `python3` 和 `sh gradlew`。`run_checks.py` 是本地与 CI 共用的 Java 业务回归入口，另含本实验的学习通解析检查；Gradle 单元测试的 `NO-SOURCE` 不代表它们通过。
+Linux 使用 `python3` 和 `sh gradlew`。`run_checks.py` 编译并执行 `tests/*Test.java`。`javac` 根据引用查找业务源码，脚本从编译结果识别测试包名。`:app:testLiteDebugUnitTest` 另行执行 `app/src/test/` 下的 JUnit 与 Robolectric 测试。设备专项需安装 QA 主包和测试包后运行。
 
-普通贡献者使用 `-PqaBuild`：Debug 包名为 `cn.courselens.qa`，使用开发签名；测试数据在测试 APK 中，Release 变体禁用。正式构建保持 `cn.courselens`，必须提供既有签名密钥并通过固定证书检查。
+Windows 上运行涉及 `AtomicFile` 覆盖已有文件的 Robolectric 测试时，可复用 `DataManagementTest.AtomicRename` 模拟 Android 文件替换行为。保留写入失败、重试与数据恢复断言。
+
+本地验证使用 `-PqaBuild`，Debug 包名为 `cn.courselens.qa`，使用开发签名，Release 变体禁用。正式构建保持 `cn.courselens`，必须提供既有签名密钥并通过固定证书检查。
 
 ## 快递中心
 
@@ -183,7 +213,7 @@ try {
 - `Remote configuration`：PR 只验证配置，main 上相关文件变化后部署现有 Pages；不构建或发布 APK。
 - `Prepare signed release`：仅手动选择 main，拒绝已存在标签及不递增的 versionCode，构建与验证正式 APK，生成校验文件和来源元数据，创建**草稿** Release。
 
-合入迁移 PR 后，为 main 启用 PR 与必需检查 `checks`，禁止强推；个人维护不要求第二位审批人。配置 `release` Environment 的部署分支仅允许 main，然后才放入以下 Environment secrets：
+个人维护不要求第二位审批人，App 合入走 PR 与必需检查 `checks`，禁止强推。`release` 环境只允许 `main` 部署。以下变量仅配置在签名环境中。
 
 ```text
 COURSELENS_KEYSTORE_BASE64
@@ -192,13 +222,13 @@ COURSELENS_KEY_ALIAS
 COURSELENS_KEY_PASSWORD
 ```
 
-使用既有密钥，不生成新密钥；先完成仓库外的安全备份。密钥不提供给普通检查。工作流生成后不会自动迁移私有仓库 secrets，也不执行任何发布。
+使用既有密钥，不生成新密钥；先完成仓库外的安全备份。密钥不提供给普通检查。签名工作流需手动触发，产物先进入草稿。
 
 ## 正式发布
 
 1. 合入已批准并完成适用设备验收的源码；提高 versionCode 和 versionName。保留包名、偏好名称、存储格式及签名指纹；修改存储时另做旧数据兼容检查。提前并行核对版本与标签、准备隔离模拟器及合成数据；本地独立检查与远端 CI 可并行，不重复运行已通过且源码未改变的检查。
 2. 经发布授权后，main 必需检查通过即运行 `Prepare signed release`，选择 main 和与 versionName 对应的新标签；在授权范围内处理 release 环境审核。签名构建和独立的隔离覆盖升级准备可并行，检查结果中的来源提交必须是获准提交。
-3. 核对草稿 APK、`SHA256SUMS`、`release-metadata-lite.json`、证书及使用说明，完成隔离覆盖升级验证；经明确授权后公开草稿。现有标签和 APK 不替换。
+3. 核对草稿 APK、`SHA256SUMS`、`release-metadata.json`、证书及使用说明，完成隔离覆盖升级验证；经明确授权后公开草稿。现有标签和 APK 不替换。
 4. 发布成功且 APK 可下载后，再通过 PR 更新 `remote/config.json` 中的版本、更新日志和 APK 地址，保留公告及人工维护的网盘地址。CI 成功或草稿 Release 不等于发布成功。
 5. 核验 Pages 与 Raw 均返回 200，配置与 Git blob 一致；检查 APK 下载及旧客户端更新入口。网盘分享由维护者核对内容和有效期。
 
@@ -232,6 +262,6 @@ COURSELENS_KEY_PASSWORD
 
 ## 原私有仓库归档条件
 
-从公开 main 干净检出通过构建与业务回归、关键设备验收、签名和覆盖更新验证；确认必要文件、受控发布 secrets 及密钥备份齐全后，才切换本地远程。保留私有 Git 历史的安全备份，经单独授权后保持私有并归档，不删除。
+归档前核验公开 `main` 的干净构建、业务回归、关键设备、签名与覆盖更新，确认必要文件、受控发布 secrets、密钥与私有 Git 历史的安全备份齐全。原私有仓库仅经单独授权后保持私有并归档，不删除。
 
 公开历史和 v2.6 APK 曾包含真实样例课表。新源码改为合成测试数据不会清除旧记录；历史清理及旧发布资产处理需单独评估和授权，不以镜像推送、强推或重新公开私有历史解决。
