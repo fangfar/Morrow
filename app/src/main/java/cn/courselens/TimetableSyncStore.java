@@ -42,6 +42,9 @@ final class TimetableSyncStore {
 
     Update apply(TimetableSnapshot current, String school, String remoteCourses, ClassTimes remoteTimes) {
         if (!source.equals(school)) throw new IllegalStateException("课表来源已变化");
+        if (!original.matchesStored(before)) {
+            throw new IllegalStateException("页面与已存课表不同，请重新打开课表后同步");
+        }
         if (!original.equals(current) || !before.equals(inputs(prefs))) {
             throw new IllegalStateException("课表已修改，请重新同步");
         }

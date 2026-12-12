@@ -71,6 +71,14 @@ public class TimetableSyncIntegrationTest {
    assertEquals(edited,prefs.getString("courses",null));
    assertEquals(ORIGINAL,prefs.getString(TimetableSync.BASELINE,null));
    assertFalse((boolean)getField(activity,"busy"));
+
+   // The visible page is still stale. A second attempt must not override the stored edit either.
+   setField(activity,"school",new SchoolClient(){@Override public void prepare(){cachedCourses=FRESH;}});
+   callInstanceMethod(activity,"refreshTimetable");
+   worker.submit(()->{}).get(5,TimeUnit.SECONDS);
+   settle();
+   assertEquals(edited,prefs.getString("courses",null));
+   assertEquals(ORIGINAL,prefs.getString(TimetableSync.BASELINE,null));
   }
  }
 

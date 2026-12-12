@@ -36,7 +36,7 @@ public class AiSetupGuideTest {
  }
  @Test public void sendingWithoutAProviderOpensSettingsAndCancelKeepsTheDraft(){
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
-   MainActivity a=controller.get();callInstanceMethod(a,"aiAssistant");View chat=page(a);EditText draft=chat.findViewWithTag("ai-message");draft.setText("不要丢失这条问题");chat.findViewWithTag("ai-send").performClick();assertEquals("API 配置",page(a).getTag());callInstanceMethod(a,"backPage");assertSame(chat,page(a));assertEquals("不要丢失这条问题",draft.getText().toString());assertNotNull(chat.findViewWithTag("ai-setup-open"));assertFalse((boolean)getField(a,"aiSending"));
+   MainActivity a=controller.get();callInstanceMethod(a,"aiAssistant");View chat=page(a);EditText draft=chat.findViewWithTag("ai-message");draft.setText("不要丢失这条问题");chat.findViewWithTag("ai-send").performClick();assertEquals("API 配置",page(a).getTag());callInstanceMethod(a,"backPage");assertSame(chat,page(a));assertEquals("不要丢失这条问题",draft.getText().toString());assertNotNull(chat.findViewWithTag("ai-setup-open"));assertNull(getField(a,"aiCall"));
   }
  }
  @Test public void deletingTheLastProviderShowsTheGuideAlongsideExistingMessages()throws Exception{

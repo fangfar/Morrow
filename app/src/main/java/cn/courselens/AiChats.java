@@ -8,6 +8,11 @@ final class AiChats {
  AiChats(Context context,boolean temporary)throws Exception{this.temporary=temporary;prefs=context.getSharedPreferences("ai_chats",Context.MODE_PRIVATE);String saved=temporary?null:prefs.getString("state",null);if(saved==null){state=new JSONObject().put("projects",new JSONArray());newProject("默认项目");}else{state=new JSONObject(saved);project();chat();}}
  JSONArray projects()throws Exception{return state.getJSONArray("projects");}
  JSONObject project()throws Exception{JSONArray rows=projects();for(int i=0;i<rows.length();i++)if(rows.getJSONObject(i).getString("id").equals(state.getString("project")))return rows.getJSONObject(i);throw new IllegalStateException("项目记录无法读取");}
+ JSONObject projectContext() throws Exception {
+  JSONObject current = project();
+  return new JSONObject().put("id", current.getString("id")).put("name", current.getString("name"))
+    .put("memory", current.getString("memory")).put("temporary", temporary);
+ }
  JSONObject chat()throws Exception{JSONArray rows=project().getJSONArray("chats");for(int i=0;i<rows.length();i++)if(rows.getJSONObject(i).getString("id").equals(state.getString("chat")))return rows.getJSONObject(i);throw new IllegalStateException("聊天记录无法读取");}
  void newProject(String name)throws Exception{if(name.trim().isEmpty()||name.length()>40||projects().length()>=50)throw new IllegalArgumentException("项目名称应为1–40字，最多50个项目");JSONObject p=new JSONObject().put("id",UUID.randomUUID().toString()).put("name",name.trim()).put("memory","").put("chats",new JSONArray());projects().put(p);state.put("project",p.getString("id"));newChat();}
  void newChat()throws Exception{JSONArray chats=project().getJSONArray("chats");if(chats.length()>=200)throw new IllegalArgumentException("本项目聊天数量已达上限");JSONObject chat=blankChat();chats.put(chat);state.put("chat",chat.getString("id"));save();}
