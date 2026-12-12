@@ -24,10 +24,13 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 
 | 改动 | 主要实现 | 相关测试 |
 | --- | --- | --- |
-| 主页面、返回与外观 | `MainActivity`、`AppNavigation`、`SideNavigation`、`Appearance`、`SecondaryUi`、`Motion` | `AppNavigationTest`、`SideNavigationTest`、`ThemeMotionTest` |
+| 主页面与返回 | `PrimaryPage`、`AppNavigation`、`SideNavigation`、`MainActivity`、`ParcelActivity` | `AppNavigationTest`、`SideNavigationTest`、`AiChatControlsTest` |
+| 外观与动效 | `Appearance`、`SecondaryUi`、`Motion` | `ThemeMotionTest`、`MotionSystemTest`、`AccentAndProviderTest` |
 | 课程、调课与周视图 | `Course`、`CourseAdjustment`、`CourseDisplay`、`ClassTimes`、`TimetableAxis` | `run_checks.py`、`TimetableAxisTest`、`TimetableOpenTest` |
 | 考试记录与周内排布 | `ExamRecords`、`TimetableExams`、`TimetableWeek` | `ExamRecordsTest`、`TimetableExamsTest`、`TimetableExamTest`、`ManualExamAndControlsTest` |
-| 课表来源与同步 | `Timetables`、`SchoolClient`、`WebCourseParser`、`WebTimetableSync`、`TimetableSync` | `TimetableSyncIntegrationTest`、`GenericWebCourseTest`、`WebTimetableSyncTest` |
+| 课表来源与读取 | `Timetables`、`SchoolClient`、`WebCourseParser`、`WebTimetableSync` | `GenericWebCourseTest`、`WebTimetableSyncTest` |
+| 课表合并与写入 | `TimetableSnapshot`、`TimetableSync`、`TimetableSyncStore` | `TimetableSyncTest`、`TimetableSyncStoreTest`、`TimetableSyncIntegrationTest` |
+| 聊天请求与回复 | `AiChats`、`AiTurn`、`DeepSeekClient` | `AiTurnTest`、`AiChatsTest`、`DeepSeekStreamTest`、`DeepSeekAssistantTest` |
 | AI 供应商与操作确认 | `AiProviders`、`DeepSeekClient`、`DeepSeekPlan`、`AiModulePlan`、`JsonFields` | `AiProvidersTest`、`DeepSeekPlanTest`、`AiModulesIntegrationTest` |
 | 本地任务与平台缓存 | `TaskPage`、`TaskRefresh`、`ChaoxingClient`、`ChaoxingCache` | `TaskRefreshTest`、`TaskPageDesignTest`、`ChaoxingDeadlineTest` |
 | 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`ParcelWidget`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
@@ -59,6 +62,9 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - 设置直接提供 API 配置、项目记忆和数据说明。手机信息与相机权限在设置 → 权限管理。拍照使用 CameraX 1.4.2（兼容当前 compileSdk 34）的应用内底部取景面板，按需请求相机权限；取景不显示操作提示，PreviewView 提供双指缩放和轻点对焦，支持前后镜头切换。离开应用或关闭面板释放相机；照片只存私有缓存，读取后清理。附件显示缩略图，点开可在应用内缩放、拖动与双击还原。真实相机需手机验收。参见 [CameraX 架构](https://developer.android.com/media/camera/camerax/architecture)。
 
 ### 上下文与操作
+
+- `AiTurn` 负责单次请求的消息范围、回复校验和建议操作。只有校验未通过时才追加一次纠正请求，纠正消息不写入聊天记录。网络错误直接返回，取消后丢弃迟到的建议。`AiTurnTest` 通过模拟响应验证这些行为，不联网。
+- `MainActivity` 负责更新界面与确认操作。聊天请求和确认窗口共用 `AiTurn.Baseline`，包含 `TimetableSnapshot` 和原始考试记录。完成回调核对请求和聊天页面，执行建议前再次检查课表与考试数据。`TimetableSnapshot.matchesStored` 同时核对页面内容和本地记录，避免旧页面确认操作时覆盖其他入口的编辑。
 
 - 普通对话使用流式文本，应用变更通过工具调用单独解析和确认；DeepSeek 强度分别对应关闭思考与 low/high/max，兼容协议仅在配置声明支持时传递 none/low/medium/high。聊天、项目和项目记忆保存在私有 `ai_chats` 偏好中，跨重启保留；每次请求使用最近32条消息及当前项目记忆，并由设备时钟即时提供日期、时间、星期、时区与偏移量。手机上下文另含机型、Android 版本、电量；日历与通知分别启用并取得系统授权后才在发送时读取，日历范围为昨天起未来 30 天 / 最多 100 条，通知仅当前最多 20 条且屏蔽验证码正文。独立 AI 通知监听器不复用或改变快递监听行为。MediaProjection 屏幕共享每次由系统授权，使用前台服务、持续通知和停止入口；只在内存保存最近外部画面，返回 Morrow 时暂停更新，发送问题时上传该快照并附捕获时间，停止共享清空帧，不自动重启或持久化投屏令牌。项目记忆可编辑、清空，模型可按用户授权自主追加、去重、替换和清空项目记忆，显示保存状态并提供一次撤销；写入前比较项目及记忆快照，临时聊天不保存长期记忆，凭据和验证码不得自动记忆。网络响应与工具参数仍在本机校验，不直接执行模型返回的文本。
 - 底部 AI 与课表、任务、快递并列；跨模块请求提供当前本机任务和快递快照。任务操作沿用 TaskPage 的串行保存、账号隔离与恢复历史；快递沿用 ParcelRepository 的校验、去重、恢复、通知和组件更新。目标变化时拒绝写入。平台任务只变更本机记录，不代表向学习通提交作业。缺少手机读取授权时直接请求系统日历、通知或屏幕共享权限，返回后继续原问题，不跳转 Morrow 权限页。手机操作经确认后使用原生 Intent 打开已安装应用、设置、拨号器、闹钟、计时器，或调整媒体音量；不直接拨出电话，闹钟与计时器保留系统确认界面，不支持任意第三方界面点击，不让模型接触密码或密钥。
@@ -102,6 +108,8 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 
 ### 交互与动效
 
+- 底栏、侧栏、独立快递页和 `OPEN_TAB` 共用 `PrimaryPage` 的编号、标签和图标。课表、任务、快递、AI 分别沿用 0、1、2、3。收到同一目标时，仅当主页面已显示才忽略重复跳转。若设置页仍在前台，应返回对应主页面。重建时兼容旧版 Bundle 键。
+
 - 保留现有导航、返回来源、滚动位置、编辑草稿和无障碍焦点；删除数据分别确认，失败保留原数据。弹窗、按钮和动效复用 `SecondaryUi`、`Motion` 及现有面板组件，遵循系统动画设置。
 - 三套页面风格共用 `Motion.Profile` 和可中断的进度控制。设置 → 外观 → 减少动态效果保存在本机 `appSettings.reduceMotion`，与风格、明暗、强调色独立。系统动画关闭时直接到达终态，拖动和键盘仍跟手。手动换色仅在内存短暂保留外观页画面，避免采集其他页面。手动切换外观后保留一级设置与外观页滚动位置。
 - 作息编辑、任务截止和快递提醒共用 5 / 15 分钟调整按钮。作息限定同日，跨日调整仅适用于有日期的选择器。修改暂存在选择器，确定后进入表单，取消不改原值。作息按节次标明首个冲突，保存前校验课程和调课。
@@ -123,7 +131,7 @@ python tests/SigningChecks.py
 
 Linux 使用 `python3` 和 `sh gradlew`。`run_checks.py` 编译并执行 `tests/*Test.java`。`javac` 根据引用查找业务源码，脚本从编译结果识别测试包名。`:app:testLiteDebugUnitTest` 另行执行 `app/src/test/` 下的 JUnit 与 Robolectric 测试。设备专项需安装 QA 主包和测试包后运行。
 
-Windows 上运行涉及 `AtomicFile` 覆盖已有文件的 Robolectric 测试时，可复用 `DataManagementTest.AtomicRename` 模拟 Android 文件替换行为。保留写入失败、重试与数据恢复断言。
+Windows 上运行涉及 `AtomicFile` 覆盖已有文件的 Robolectric 测试时，可复用 `DataManagementTest.AtomicRename` 模拟 Android 文件替换行为。保留写入失败、重试与数据恢复断言。偏好保存与回退失败可用 `FailingPreferences` 注入。
 
 本地验证使用 `-PqaBuild`，Debug 包名为 `cn.courselens.qa`，使用开发签名，Release 变体禁用。正式构建保持 `cn.courselens`，必须提供既有签名密钥并通过固定证书检查。
 
@@ -154,6 +162,7 @@ adb -s SERIAL shell am instrument -w -e parcelOnly true cn.courselens.qa.test/cn
 - `ClassTimes` 以每行 `HH:mm-HH:mm` 保存作息，1–30 节，检查顺序、重叠与课程节次上界。作息页按节次显示上课 / 下课时间，使用 24 小时选择器，支持新增一节与移除末节，并沿用保存 / 放弃草稿提示。未保存该字段的旧课表沿用宿迁学院 12 节作息。新增可手动创建或选择学校导入；徐州工程学院通过个人课表接口读取已选课程及各校区日节次，支持分段周次、单双周、单周调课与无时间实践备注。不同校区作息不一致时明确拒绝合并，保留旧课表。
 - 徐工院仅放行 `jwglxt.xzit.edu.cn` 的标准 HTTP/HTTPS 端口，禁止跨域或 URL 用户信息，密码使用学校 RSA/PKCS1 协议；登录成功后按课表使用 Android Keystore 加密保存账号密码，供静默刷新，不保存 Cookie。学校自动登录客户端仍限制精确域名；为兼容其他学校的网页导入，Android 网络配置允许 HTTP，其他模块继续执行各自的地址校验。该校当前 HTTP 服务不提供传输完整性和会话保密性，登录页及 README 明示限制；HTTPS 可用后应移除此例外。
 - 使用 `-e timetablesOnly true` 运行多课表与徐工院合成专项，涵盖旧数据保留、新建与切换、重建恢复、14 节编辑与小组件、RSA/解析及域名边界；测试只使用临时合成课表，结束恢复索引。真实账号读取只验证第三方链路，不把私人课表或凭据放入测试资产。
+- `SchoolClient.refreshCourses` 和 `WebTimetableSync` 分别负责账号与网页读取，完成后统一交给 `MainActivity.completeRefresh` 核对当前页面和课表。`TimetableSync` 负责三方合并，`TimetableSyncStore` 检查请求期间的界面与存储变化，提交合并结果。课程、作息、学期、调课、来源或保护记录变化时放弃写入。更改显示周、备注或考试不影响本次同步。若页面已经落后于本地记录，重新打开该课表后再同步。
 - 学校课表同步位于课表下拉菜单的「同步课表」，课表管理页不显示刷新入口；`schoolImported` 随各课表保存，旧数据通过学校同步备注识别。每个课表绑定各自学校账号：登录成功后使用 Android Keystore 加密保存，刷新先复用当前会话，会话过期或进程重启后读取凭据静默登录；验证码、凭据失效或学校不匹配时停止后台同步并提示用户在学校账号中重新登录，不自动跳转登录页。清空当前课表时删除该课表保存的账号。同步按每份课表绑定的学校或网页来源执行，只由课表下拉菜单手动触发。导入保存未编辑的来源快照 `syncCourses`，刷新进行三方合并：来源未改动过的课程应用学校更新，用户新增、修改、删除及单次调课按课程名称整组保护；保护名称持续保存，避免学校删除后重新出现的课程被恢复。来源与本地同时出现无法可靠对应的改名时停止写入。作息被本地修改时保留，备注、学期与调整记录不覆盖。旧课表缺少来源快照时首次只建立基线，保留现有课程。课程、来源快照和保护记录同次提交，失败回滚；无效数据、空结果、同步期间课表变化或页面切换均不写入。`timetablesOnly` 同时覆盖刷新入口、后台读取、成功保存、失败保留、静默登录、验证码回退和凭据存取。
 
 - 其他学校通过「网页导入」自行登录 HTTP / HTTPS 教务网页，读取当前页及同源框架，按系统特征调用 `WebCourseParser`：新正方网格 / 列表及 kbList JSON、旧正方 Table1、强智 kbcontent、URP 合并明细表和新 URP 周掩码 JSON，通用结构分析不依赖学校 ID：根据星期标题与节次行重建普通 / 转置周网格，展开合并单元格；明细表支持表头别名、多级表头、合并行及复合上课时间列；表格外有明确课程名标记的卡片也可解析。最后保留原有通用表格作为补充。支持明确字段、合并单元格、同格多课和非连续节次，不猜测缺失周次或节次；未标明教师或教室的文字保留为原文补充并在预览展示。同格课程无法分开、星期 / 节次与位置冲突、存在未解析的周次片段时整次导入失败，不以部分结果覆盖。网页采集脚本仅对已识别的新正方 / 新 URP 页面调用对应的只读课表接口，使用同源会话，拒绝重定向并限制大小和等待时间；返回接口数据优先于同页 DOM。宿迁学院 VPN 个人课表页复用 `SchoolClient` 的 get-data / print-data 接口及 JSON 解析，仅读取对应域名的当前网页 Cookie，在内存使用后释放，不保存网页密码；其他网页按系统解析器及通用表格规则处理，识别到不支持的系统变体时停止导入。结果必须预览并核对作息后保存；空结果、解析失败或返回时课表已改变均不覆盖数据。不支持图片、Canvas、PDF 及跨域框架。网页顶部使用紧凑操作栏与网址行，正文占满剩余空间和可用宽度；开启宽视口、整页概览与双指缩放以兼容电脑端教务页面。网页提供「上一页」与「关闭网页」操作，允许 HTTP 网页及其资源，界面提示 HTTP 连接不加密。网页不注入原生桥、不读取密码、不放行证书错误、文件或外部应用跳转；WebView 保留 Cookie 与网站存储，进入 / 退出网页导入不自动清理，离开时刷新持久 Cookie；登录是否过期由学校会话策略决定。普通课表偏好只保存站点根地址；用户确认导入时，将准确课表页 URL 使用既有 SchoolAccount 的 Android Keystore + AES-GCM 加密、按课表隔离保存（不保存网页密码），用于后台手动同步。隐藏 WebView 只读取该来源同源网页及接口，复用 Cookie 与网站存储，不弹出浏览器；证书错误、跨源登录跳转或 30 秒超时均停止，原课表保留。旧网页课表需重新进入课表页并确认导入一次以绑定地址，导入会保留已有本地改动。总设置 → 数据管理 → 清理网页数据，经确认后清除所有网页导入站点的 Cookie、网站存储、HTTP 认证和缓存，不删除课表或单独保存的学校 / 学习通账号；已适配学校继续复用各课表的加密账号，学习通继续复用其独立加密凭据。
