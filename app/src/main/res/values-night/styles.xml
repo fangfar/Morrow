@@ -1,17 +1,22 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="appAccent">@color/app_primary</item>
+        <item name="appOnAccent">@color/app_on_primary</item>
+        <item name="appSelection">@color/app_selected</item>
         <item name="android:alertDialogTheme">@style/SecondaryDialog</item>
         <item name="android:datePickerDialogTheme">@style/SecondaryDialog</item>
         <item name="android:timePickerDialogTheme">@style/SecondaryDialog</item>
-        <item name="android:colorAccent">@color/app_accent</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
         <item name="android:colorControlHighlight">@android:color/transparent</item>
+        <item name="fieldFill">@color/app_field</item>
+        <item name="fieldEdge">@color/app_divider</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowBackground">@color/app_surface</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <style name="SecondaryPicker" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">@color/app_accent</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
         <item name="android:colorControlHighlight">@android:color/transparent</item>
         <item name="android:datePickerStyle">@style/SoftDatePicker</item>
     </style>
@@ -25,14 +30,33 @@
         <item name="android:headerYearTextAppearance">@style/DateHeaderText</item>
     </style>
     <style name="SecondaryDialog" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">@color/app_accent</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
         <item name="android:colorControlHighlight">@android:color/transparent</item>
         <item name="android:textColorPrimary">@color/app_ink</item>
         <item name="android:textColorSecondary">@color/app_muted</item>
         <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.16</item>
         <item name="android:windowAnimationStyle">@style/CenterPopupMotion</item>
         <item name="android:windowElevation">0dp</item>
+    </style>
+    <style name="GlassControls">
+        <item name="appAccent">#F1F2F6</item>
+        <item name="appOnAccent">#111114</item>
+        <item name="appSelection">#3A3D48</item>
+        <item name="fieldFill">#25272F</item>
+        <item name="fieldEdge">#50535E</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
+        <item name="android:colorControlActivated">?attr/appAccent</item>
+    </style>
+    <style name="PaperControls">
+        <item name="appAccent">#F6F1E8</item>
+        <item name="appOnAccent">#211F1B</item>
+        <item name="appSelection">#36312A</item>
+        <item name="fieldFill">#292620</item>
+        <item name="fieldEdge">#554F45</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
+        <item name="android:colorControlActivated">?attr/appAccent</item>
     </style>
 </resources>

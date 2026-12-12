@@ -10,11 +10,13 @@ public class ParcelActivity extends Activity {
  static final String OPEN_SETTINGS="cn.courselens.PARCEL_SETTINGS";
  private SideNavigation sideNavigation;
  private ParcelPage page;
- private Appearance.PageStyle pageStyle;
+ private record Palette(Appearance.PageStyle style,int mode,int accent,boolean reduced){}
+ private Palette palette;
+ private Palette palette(){return new Palette(Appearance.pageStyle(this),Appearance.mode(this),Appearance.accent(this),Appearance.reduced(this));}
  private boolean navigatingMain,pendingStyleIntent;
  @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.wrap(base));}
  @Override public void onCreate(Bundle state){
-  super.onCreate(state);SecondaryUi ui=new SecondaryUi(this);pageStyle=Appearance.pageStyle(this);
+  super.onCreate(state);SecondaryUi ui=new SecondaryUi(this);palette=palette();
   int ink=(ui.glass||ui.paper)?ui.INK:getColor(R.color.parcel_ink),muted=(ui.glass||ui.paper)?ui.NAV_MUTED:getColor(R.color.parcel_muted);
   int card=(ui.glass||ui.paper)?ui.CARD:getColor(R.color.parcel_card),surface=(ui.glass||ui.paper)?ui.SURFACE:getColor(R.color.parcel_surface);
   Appearance.edgeToEdge(this);
@@ -52,7 +54,7 @@ public class ParcelActivity extends Activity {
  @Override public void onBackPressed(){if(sideNavigation!=null&&sideNavigation.close(true))return;if(navigatingMain)return;super.onBackPressed();}
  @Override protected void onResume(){
   super.onResume();navigatingMain=false;
-  if(pageStyle!=Appearance.pageStyle(this)){recreate();return;}
+  if(!palette.equals(palette())){recreate();return;}
   page.resume();
  }
  @Override protected void onPause(){page.pause();super.onPause();}
@@ -60,7 +62,7 @@ public class ParcelActivity extends Activity {
  @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);page.saveState(out);out.putBoolean("pendingStyleIntent",pendingStyleIntent);}
  @Override protected void onNewIntent(Intent intent){
   super.onNewIntent(intent);setIntent(intent);
-  pendingStyleIntent=pageStyle!=Appearance.pageStyle(this);
+  pendingStyleIntent=!palette.equals(palette());
   if(!pendingStyleIntent)page.handleIntent(intent);
  }
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);page.onRequestPermissionsResult(request,permissions,grants);}

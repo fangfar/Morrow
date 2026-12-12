@@ -43,15 +43,27 @@ public class MainActivity extends Activity {
  private SchoolClient school=new SchoolClient();private final ExecutorService worker=Executors.newSingleThreadExecutor();private boolean busy=false,showingDetail=false;private int screen=0;private Runnable pageBack;private CourseChoiceSheet choiceSheet;private NavigationOverlay navigationOverlay,exitingOverlay;
  private EditText account,password,captcha;private TextView loginStatus;private ProgressBar loginProgress;private Button loginButton;private LinearLayout captchaBox;private ImageView captchaImage;private SchoolAccount schoolAccount;private WebTimetableSync webTimetableSync;private String loginAccountPrefill;
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
- private void applyPalette(){secondaryUi=new SecondaryUi(this);INK=secondaryUi.INK;MUTED=secondaryUi.MUTED;BLUE=secondaryUi.BLUE;PRIMARY=secondaryUi.PRIMARY;SURFACE=secondaryUi.SURFACE;AQUA=secondaryUi.AQUA;SOFT=secondaryUi.SOFT;NAVY=secondaryUi.NAVY;CARD=secondaryUi.CARD;DIVIDER=secondaryUi.DIVIDER;DANGER=secondaryUi.DANGER;DISABLED=secondaryUi.DISABLED;ON_PRIMARY=secondaryUi.ON_PRIMARY;HANDLE=secondaryUi.HANDLE;COURSE_BORDER=secondaryUi.COURSE_BORDER;NAV_MUTED=secondaryUi.NAV_MUTED;WARNING=secondaryUi.WARNING;dark=secondaryUi.dark;}
+ private void applyPalette(){secondaryUi=new SecondaryUi(this);INK=secondaryUi.INK;MUTED=secondaryUi.MUTED;BLUE=secondaryUi.BLUE;PRIMARY=secondaryUi.PRIMARY;SURFACE=secondaryUi.SURFACE;AQUA=secondaryUi.AQUA;SOFT=secondaryUi.SOFT;NAVY=secondaryUi.NAVY;CARD=secondaryUi.CARD;DIVIDER=secondaryUi.DIVIDER;DANGER=secondaryUi.DANGER;DISABLED=secondaryUi.DISABLED;ON_PRIMARY=secondaryUi.ON_PRIMARY;HANDLE=secondaryUi.HANDLE;COURSE_BORDER=secondaryUi.COURSE_BORDER;NAV_MUTED=secondaryUi.NAV_MUTED;WARNING=secondaryUi.WARNING;dark=secondaryUi.dark;getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(SURFACE));}
  @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.wrap(base));}
  @Override public void onCreate(Bundle state){super.onCreate(state);restorePageStyleSession();if(state!=null){timetableScrollY=state.getInt("timetableScrollY");aiRestoredDraft=state.getString("aiDraft");aiRestoredDraftChat=state.getString("aiDraftChat");aiRestoredStart=state.getInt("aiDraftStart");aiRestoredEnd=state.getInt("aiDraftEnd");}applyPalette();if(MorrowApplication.restoreMessage!=null){toast(MorrowApplication.restoreMessage);MorrowApplication.restoreMessage=null;}schoolAccount=new SchoolAccount(this);Appearance.edgeToEdge(this);setTimes(ClassTimes.parse(getPreferences(0).getString("classTimes","")));schoolId=getPreferences(0).getString("school","squ");loginSchool=schoolId;school=schoolClient(schoolId);data=getPreferences(0).getString("courses","");notes=getPreferences(0).getString("notes","");if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)school.onDiagnostic=summary->{try(java.io.FileOutputStream out=openFileOutput("sync-diagnostic.txt",0)){out.write(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception ignored){}};else deleteFile("sync-diagnostic.txt");term=getPreferences(0).getString("term",term);week=state==null?currentWeek():state.getInt("timetableWeek",currentWeek());displayChoices=new HashSet<>(getPreferences(0).getStringSet("displayChoices",Collections.emptySet()));adjustments=getPreferences(0).getString("courseAdjustments","");home();widgetShortcut();
   if(state!=null){taskState=state.getBundle("taskPage");parcelState=state.getBundle("parcelPage");boolean skip=CourseWidget.OPEN.equals(getIntent().getAction())||ADD_WIDGET.equals(getIntent().getAction());if(state.getBoolean("parcelsVisible")&&!skip)parcels();else if(state.getBoolean("tasksVisible")&&!skip)tasks();}
   if(state!=null&&state.getBoolean("appSettingsVisible")){settingsFromParcel=state.getBoolean("settingsFromParcel");settingsFromParcelActivity=state.getBoolean("settingsFromParcelActivity");settingsFromAi=state.getBoolean("settingsFromAi");menu();if(state.getBoolean("appearanceVisible"))appearanceSettings();else if(state.getBoolean("dataManagementVisible"))dataManagement();else if(state.getBoolean("timetableManagementVisible"))timetableManagement();}else if(state!=null&&state.getBoolean("timetableSettingsVisible"))timetableSettings();if(state!=null&&state.getBoolean("aiVisible")&&!state.getBoolean("appSettingsVisible"))aiAssistant();openPrimaryTab(getIntent());openWidget(getIntent());
+  if(state!=null&&state.getBoolean("appearanceVisible")&&"外观".equals(root.getTag())){
+   settingsScrollY=state.getInt("settingsOffset");
+   ScrollView scroll=(ScrollView)root.getChildAt(1);
+   int offset=state.getInt("appearanceOffset");
+   androidx.core.view.OneShotPreDrawListener.add(scroll,()->scroll.scrollTo(0,offset));
+   if(appearanceFrame!=null){appearanceFrame.reveal(root,secondaryUi.motion);appearanceFrame=null;}
+  }
   View decor=getWindow().getDecorView();decor.getViewTreeObserver().addOnScrollChangedListener(remoteScroll);
   decor.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener(){boolean drawn;public void onDraw(){if(drawn)return;drawn=true;decor.post(()->{if(decor.getViewTreeObserver().isAlive())decor.getViewTreeObserver().removeOnDrawListener(this);remoteHandler.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){remote=RemoteConfigClient.get(MainActivity.this);remote.listen(remoteListener);if(state==null||!remote.loaded)remote.opened();refreshRemoteStatus();}},1500);Looper.myQueue().addIdleHandler(()->{prepareTasks();prepareParcels();return false;});});}});
  }
- @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("timetableWeek",week);state.putInt("timetableScrollY",timetableScrollPosition());boolean appearance="外观".equals(root.getTag())||(navigationOverlay!=null&&"外观".equals(navigationOverlay.underneath.getTag()));state.putBoolean("appearanceVisible",appearance);saveAiDraft(state);state.putBoolean("aiVisible",aiVisible);state.putBoolean("tasksVisible",tasksVisible);state.putBoolean("parcelsVisible",parcelsVisible);state.putBoolean("dataManagementVisible","数据管理".equals(root.getTag()));state.putBoolean("timetableManagementVisible","课表管理".equals(root.getTag()));state.putBoolean("appSettingsVisible",appearance||(root==settingsPage&&settingsPage!=null)||"数据管理".equals(root.getTag())||"课表管理".equals(root.getTag()));state.putBoolean("timetableSettingsVisible",navigationOverlay!=null&&"课表设置".equals(navigationOverlay.panel.getTag()));state.putBoolean("settingsFromAi",settingsFromAi);state.putBoolean("settingsFromParcel",settingsFromParcel);state.putBoolean("settingsFromParcelActivity",settingsFromParcelActivity);Bundle page=new Bundle();if(taskPage!=null)taskPage.saveState(page);else if(taskState!=null)page.putAll(taskState);state.putBundle("taskPage",page);Bundle parcel=new Bundle();if(parcelPage!=null)parcelPage.saveState(parcel);else if(parcelState!=null)parcel.putAll(parcelState);state.putBundle("parcelPage",parcel);}
+ @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("timetableWeek",week);state.putInt("timetableScrollY",timetableScrollPosition());boolean appearance="外观".equals(root.getTag())||(navigationOverlay!=null&&"外观".equals(navigationOverlay.underneath.getTag()));state.putBoolean("appearanceVisible",appearance);
+  if(appearance){
+   ViewGroup page=navigationOverlay==null?root:navigationOverlay.underneath;
+   state.putInt("appearanceOffset",page.getChildAt(1).getScrollY());state.putInt("settingsOffset",settingsScrollY);
+  }
+  saveAiDraft(state);state.putBoolean("aiVisible",aiVisible);state.putBoolean("tasksVisible",tasksVisible);state.putBoolean("parcelsVisible",parcelsVisible);state.putBoolean("dataManagementVisible","数据管理".equals(root.getTag()));state.putBoolean("timetableManagementVisible","课表管理".equals(root.getTag()));state.putBoolean("appSettingsVisible",appearance||(root==settingsPage&&settingsPage!=null)||"数据管理".equals(root.getTag())||"课表管理".equals(root.getTag()));state.putBoolean("timetableSettingsVisible",navigationOverlay!=null&&"课表设置".equals(navigationOverlay.panel.getTag()));state.putBoolean("settingsFromAi",settingsFromAi);state.putBoolean("settingsFromParcel",settingsFromParcel);state.putBoolean("settingsFromParcelActivity",settingsFromParcelActivity);Bundle page=new Bundle();if(taskPage!=null)taskPage.saveState(page);else if(taskState!=null)page.putAll(taskState);state.putBundle("taskPage",page);Bundle parcel=new Bundle();if(parcelPage!=null)parcelPage.saveState(parcel);else if(parcelState!=null)parcel.putAll(parcelState);state.putBundle("parcelPage",parcel);}
  private void saveAiDraft(Bundle state){
   String draft=aiRestoredDraft,chatId=aiRestoredDraftChat;
   int start=aiRestoredStart,end=aiRestoredEnd;
@@ -127,7 +139,7 @@ public class MainActivity extends Activity {
   stage.removeAllViews();
   root=retained!=null?retained:new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setClickable(true);
   pageBackground(root);
-  boolean animate=!skipPageMotion&&!switchingPrimaryTab&&!sideNavigation.isRouting()&&previous!=null&&previous!=root&&previous.getWidth()>0&&android.animation.ValueAnimator.areAnimatorsEnabled();
+  boolean animate=!skipPageMotion&&!switchingPrimaryTab&&!sideNavigation.isRouting()&&previous!=null&&previous!=root&&previous.getWidth()>0&&secondaryUi.motion.enabled();
   if(animate){
    stage.addView(previous,new FrameLayout.LayoutParams(-1,-1));
   }
@@ -162,8 +174,8 @@ public class MainActivity extends Activity {
  }
  private boolean overlayExitBlocksBack(){return exitingOverlay!=null&&exitingOverlay.isAttachedToWindow()&&navigationOverlay==exitingOverlay.previous;}
  private void startBackMotion(){if(pageMotion.isReturning()||overlayExitBlocksBack())return;if(pageMotion.isRunning())pageMotion.beginBack();else if(navigationOverlay!=null)navigationOverlay.beginBack();else if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)choiceSheet.beginBack();else{root.animate().cancel();backPageX=root.getTranslationX();}}
- private void progressBackMotion(float progress){if(pageMotion.isReturning()||overlayExitBlocksBack())return;if(pageMotion.isRunning())pageMotion.backProgress(progress);else if(navigationOverlay!=null)navigationOverlay.backProgress(progress);else if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)choiceSheet.backProgress(progress);else if(pageBack!=null&&!busy){root.setTranslationX(backPageX+dp(24)*progress);root.setAlpha(1);}}
- private void cancelBackMotion(){if(pageMotion.isReturning()||overlayExitBlocksBack())return;if(pageMotion.isRunning())pageMotion.cancelBack();else if(navigationOverlay!=null)navigationOverlay.cancelBack();else if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)choiceSheet.cancelBack();else if(root.getTranslationX()!=0||root.getAlpha()!=1){root.animate().translationX(0).alpha(1).setDuration(Motion.PAGE_OUT).setInterpolator(Motion.ENTER).start();}}
+ private void progressBackMotion(float progress){if(pageMotion.isReturning()||overlayExitBlocksBack())return;if(pageMotion.isRunning())pageMotion.backProgress(progress);else if(navigationOverlay!=null)navigationOverlay.backProgress(progress);else if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)choiceSheet.backProgress(progress);else if(pageBack!=null&&!busy){root.setTranslationX(backPageX+dp(secondaryUi.paper?12:secondaryUi.glass?32:24)*progress);root.setAlpha(1);}}
+ private void cancelBackMotion(){if(pageMotion.isReturning()||overlayExitBlocksBack())return;if(pageMotion.isRunning())pageMotion.cancelBack();else if(navigationOverlay!=null)navigationOverlay.cancelBack();else if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)choiceSheet.cancelBack();else if(root.getTranslationX()!=0||root.getAlpha()!=1){root.animate().translationX(0).alpha(1).setDuration(secondaryUi.motion.ms(Motion.PAGE_OUT)).setInterpolator(secondaryUi.motion.enter).start();}}
  private void focusOutline(View view){secondaryUi.focusOutline(view);}
 
  private void selectPrimaryPage(int selected){
@@ -220,7 +232,7 @@ public class MainActivity extends Activity {
   boolean choosing=choiceSheet!=null&&choiceSheet.open,bottomSheet=choosing;for(NavigationOverlay overlay=navigationOverlay;overlay!=null;overlay=overlay.previous)if(!overlay.corner)bottomSheet=true;Appearance.systemBars(this);bottomNavigation.setImportantForAccessibility(navigationOverlay!=null||exitingOverlay!=null||choosing?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
  }
 
- private void changeWeek(int next){if(next<1||next>30)return;if(navigationOverlay!=null)navigationOverlay.close(true);if(pager!=null&&pager.isAttachedToWindow()){pager.setCurrentItem(next-1,true);}else{week=next;saveWeek();home();}}
+ private void changeWeek(int next){if(next<1||next>30)return;if(navigationOverlay!=null)navigationOverlay.close(true);if(pager!=null&&pager.isAttachedToWindow()){pager.setCurrentItem(next-1,secondaryUi.motion.enabled());}else{week=next;saveWeek();home();}}
  private void openTimetableWeek(int next){
   if(homePage==null||root!=homePage.view)home();
   pager.setCurrentItem(next-1,false);
@@ -252,11 +264,11 @@ public class MainActivity extends Activity {
    View trigger=anchor;if(corner&&trigger==null){trigger=underneath.findViewWithTag("sheet-action-button");if(trigger==null||trigger.getVisibility()!=VISIBLE)trigger=underneath.findViewWithTag("quick-menu-button");}this.anchor=trigger;
    underneath.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
    setFocusableInTouchMode(true);setClickable(true);setTag(corner?"quick-menu":"navigation-sheet");
-   shade=new View(MainActivity.this);shade.setBackgroundColor(corner?Color.TRANSPARENT:0x26000000);shade.setTag("navigation-shade");shade.setOnClickListener(v->requestClose());addView(shade,new FrameLayout.LayoutParams(-1,-1));
+   shade=new View(MainActivity.this);shade.setBackgroundColor(corner?Color.TRANSPARENT:SecondaryUi.scrim(MainActivity.this));shade.setTag("navigation-shade");shade.setOnClickListener(v->requestClose());addView(shade,new FrameLayout.LayoutParams(-1,-1));
    panel=new LinearLayout(MainActivity.this);panel.setOrientation(LinearLayout.VERTICAL);panel.setTag(title);panel.setBackground(corner?secondaryUi.popupSurface():secondaryUi.sheetSurface());panel.setClipToOutline(true);panel.setClickable(true);panel.setElevation(0);
    FrameLayout.LayoutParams bounds=new FrameLayout.LayoutParams(-1,-2,corner?Gravity.TOP|Gravity.END:Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);bounds.setMargins(corner?dp(12):0,0,corner?dp(12):0,0);addView(panel,bounds);
    if(!corner){View handle=new View(MainActivity.this);handle.setBackground(bg(HANDLE,2));handle.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(dp(36),dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;grip.setMargins(0,dp(10),0,dp(4));panel.addView(handle,grip);}
-   if(!corner){LinearLayout bar=new LinearLayout(MainActivity.this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(16),0,dp(8),0);TextView heading=text(title,18,INK);heading.setTag("navigation-title");heading.setTypeface(null,Typeface.BOLD);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));TextView close=icon(R.drawable.ic_more,title+"操作",()->{});close.setTag("sheet-action-button");close.setVisibility(View.GONE);bar.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(bar);}
+   if(!corner){LinearLayout bar=new LinearLayout(MainActivity.this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(16),0,dp(8),0);TextView heading=text(title,18,INK);heading.setTag("navigation-title");heading.setTypeface(null,Typeface.BOLD);secondaryUi.paperTitle(heading,21);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));TextView close=icon(R.drawable.ic_more,title+"操作",()->{});close.setTag("sheet-action-button");close.setVisibility(View.GONE);bar.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(bar);}
    ScrollView scroll=new ScrollView(MainActivity.this);panel.addView(scroll,new LinearLayout.LayoutParams(-1,corner?-2:0,corner?0:1));body=new LinearLayout(MainActivity.this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(corner?dp(4):dp(16),corner?dp(SecondaryUi.MENU_VERTICAL_PADDING):dp(8),corner?dp(4):dp(16),corner?dp(SecondaryUi.MENU_VERTICAL_PADDING):dp(8));scroll.addView(body);
    navigationOverlay=this;updateOverlayAppearance();root=panel;pageBack=null;showingDetail=corner&&underneathDetail;windowContent.addView(this,new FrameLayout.LayoutParams(-1,-1));updateSystemBack();requestFocus();if(Build.VERSION.SDK_INT>=28)setAccessibilityPaneTitle(title);
    bindMotion(panel,shade,corner,this::requestClose);if(previous!=null&&!corner)above(previous);showMotion();
@@ -354,7 +366,7 @@ public class MainActivity extends Activity {
   for(int i=0;i<8;i++){TextView cell=text("",i==0?14:12,i==0?INK:MUTED);cell.setGravity(Gravity.CENTER);if(i==0)cell.setTypeface(null,Typeface.BOLD);else cell.setLineSpacing(dp(5),1);days.addView(cell,i==0?new LinearLayout.LayoutParams(dp(34),dp(42)):new LinearLayout.LayoutParams(0,dp(42),1));}
   updateDays(days,shownWeek);return days;
  }
- private void updateDays(LinearLayout days,int shownWeek){Calendar start=monday(),today=date();start.add(Calendar.DATE,(shownWeek-1)*7);((TextView)days.getChildAt(0)).setText((start.get(Calendar.MONTH)+1)+"\n月");String[] labels={"一","二","三","四","五","六","日"};for(int i=0;i<7;i++){TextView d=(TextView)days.getChildAt(i+1);d.setText(labels[i]+"\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));boolean isToday=start.get(Calendar.YEAR)==today.get(Calendar.YEAR)&&start.get(Calendar.DAY_OF_YEAR)==today.get(Calendar.DAY_OF_YEAR);d.setTextColor(isToday?(secondaryUi.glass?INK:BLUE):MUTED);d.setTypeface(null,isToday?Typeface.BOLD:Typeface.NORMAL);String day=String.format(Locale.ROOT,"%04d-%02d-%02d",start.get(Calendar.YEAR),start.get(Calendar.MONTH)+1,start.get(Calendar.DAY_OF_MONTH));StringBuilder exams=new StringBuilder();try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int n=0;n<records.length();n++){org.json.JSONObject exam=records.getJSONObject(n);if(day.equals(exam.getString("date"))){if(exams.length()>0)exams.append("\n");exams.append(DeepSeekPlan.examText(exam));}}}catch(Exception ignored){}if(exams.length()>0){android.text.SpannableString caption=new android.text.SpannableString(labels[i]+"考\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));caption.setSpan(new android.text.style.RelativeSizeSpan(.55f),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.SuperscriptSpan(),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);d.setText(caption);d.setContentDescription(day+"有考试，点击查看");d.setOnClickListener(v->examDayDetails(day));}else{d.setOnClickListener(null);d.setContentDescription(null);}start.add(Calendar.DATE,1);}}
+ private void updateDays(LinearLayout days,int shownWeek){Calendar start=monday(),today=date();start.add(Calendar.DATE,(shownWeek-1)*7);((TextView)days.getChildAt(0)).setText((start.get(Calendar.MONTH)+1)+"\n月");String[] labels={"一","二","三","四","五","六","日"};for(int i=0;i<7;i++){TextView d=(TextView)days.getChildAt(i+1);d.setText(labels[i]+"\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));boolean isToday=start.get(Calendar.YEAR)==today.get(Calendar.YEAR)&&start.get(Calendar.DAY_OF_YEAR)==today.get(Calendar.DAY_OF_YEAR);d.setTextColor(isToday?(secondaryUi.glass?INK:BLUE):MUTED);d.setBackground(isToday?bg(AQUA,12):null);d.setTypeface(null,isToday?Typeface.BOLD:Typeface.NORMAL);String day=String.format(Locale.ROOT,"%04d-%02d-%02d",start.get(Calendar.YEAR),start.get(Calendar.MONTH)+1,start.get(Calendar.DAY_OF_MONTH));StringBuilder exams=new StringBuilder();try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int n=0;n<records.length();n++){org.json.JSONObject exam=records.getJSONObject(n);if(day.equals(exam.getString("date"))){if(exams.length()>0)exams.append("\n");exams.append(DeepSeekPlan.examText(exam));}}}catch(Exception ignored){}if(exams.length()>0){android.text.SpannableString caption=new android.text.SpannableString(labels[i]+"考\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));caption.setSpan(new android.text.style.RelativeSizeSpan(.55f),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.SuperscriptSpan(),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);d.setText(caption);d.setContentDescription(day+"有考试，点击查看");d.setOnClickListener(v->examDayDetails(day));}else{d.setOnClickListener(null);d.setContentDescription(null);}start.add(Calendar.DATE,1);}}
  private void syncWeekDays(){if(pager==null)return;for(int i=0;i<pager.getChildCount();i++)if(pager.getChildAt(i) instanceof WeekGrid){WeekGrid grid=(WeekGrid)pager.getChildAt(i);grid.days.setTranslationX(grid.getLeft()-pager.getScrollX());}}
  private List<org.json.JSONObject> weekExams(int shownWeek){
   List<org.json.JSONObject> result=new ArrayList<>();java.time.LocalDate start=java.time.LocalDate.parse(term).plusWeeks(shownWeek-1);try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int i=0;i<records.length();i++){org.json.JSONObject exam=records.getJSONObject(i);long day=java.time.temporal.ChronoUnit.DAYS.between(start,java.time.LocalDate.parse(exam.getString("date")));if(day>=0&&day<7)result.add(exam);}}catch(Exception ignored){}return result;
@@ -412,11 +424,26 @@ public class MainActivity extends Activity {
  private int timetableCardColor(String name){
   if(secondaryUi.paper)return SOFT;
   int color=courseColor(name);
-  return secondaryUi.glass?androidx.core.graphics.ColorUtils.blendARGB(color,dark?SURFACE:CARD,.18f):color;
+  if(secondaryUi.glass)return androidx.core.graphics.ColorUtils.blendARGB(color,dark?SURFACE:CARD,.23f);
+  return readableCourseTone(color,Color.WHITE);
  }
  private int courseColor(String name){if(name.contains("数据结构")||name.contains("马克思"))return dark?0xff8f4d60:0xffd9809a;if(name.contains("模拟电子"))return dark?0xff9a5a4b:0xffdb947f;if(name.contains("电路"))return dark?0xff6b5ba8:0xffa597df;if(name.contains("英语"))return dark?0xff4f6f93:0xff7d9fc5;if(name.contains("复变"))return dark?0xff8a7146:0xffd7b984;if(name.contains("物理")||name.contains("体育")||name.contains("羽毛球"))return dark?0xff4f6da8:0xff87a6e6;return (dark?new int[]{0xff457a70,0xff7e5a79,0xff51758f,0xff6a6396}:new int[]{0xff87cabe,0xffc598ba,0xff84a9c8,0xffa29bce})[Math.floorMod(name.hashCode(),4)];}
  private void addCourseBadge(LinearLayout stack,String label,String name,String tag){TextView badge=text(label,10,secondaryUi.glass||secondaryUi.paper?INK:courseBadgeColor(name));badge.setTag(tag);badge.setTypeface(null,Typeface.BOLD);badge.setPadding(dp(3),dp(1),dp(3),dp(1));badge.setBackground(bg(CARD,3));LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-2,-2);bounds.setMargins(dp(3),dp(4),dp(3),0);stack.addView(badge,bounds);}
- private int courseBadgeColor(String name){int color=courseColor(name);return dark?androidx.core.graphics.ColorUtils.blendARGB(color,Color.WHITE,.55f):color;}
+ private int courseBadgeColor(String name){
+  int color=courseColor(name);
+  return dark?androidx.core.graphics.ColorUtils.blendARGB(color,Color.WHITE,.55f):readableCourseTone(color,CARD);
+ }
+ // Keep the course hue and white labels, limiting luminance for the small timetable text.
+ private static int readableCourseTone(int color,int background){
+  if(androidx.core.graphics.ColorUtils.calculateContrast(color,background)>=4.5)return color;
+  float low=0,high=1;
+  for(int i=0;i<8;i++){
+   float amount=(low+high)/2;
+   int candidate=androidx.core.graphics.ColorUtils.blendARGB(color,Color.BLACK,amount);
+   if(androidx.core.graphics.ColorUtils.calculateContrast(candidate,background)<4.5)low=amount;else high=amount;
+  }
+  return androidx.core.graphics.ColorUtils.blendARGB(color,Color.BLACK,high);
+ }
  private void detail(Course c){detail(c,()->home());}
  private void detail(Course c,Runnable back){detail(c,week,back);}
  private void detail(Course c,int shownWeek,Runnable back){
@@ -465,13 +492,16 @@ public class MainActivity extends Activity {
    settingsPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(true,settingsPage);
    Appearance.systemBars(this);
    pageBack=this::closeSettings;updateSystemBack();remoteStatus=root.findViewWithTag("update-status");refreshRemoteStatus();
-   ((ScrollView)root.getChildAt(1)).scrollTo(0,settingsScrollY);return;
+   ScrollView scroll=(ScrollView)root.getChildAt(1);
+   if(scroll.isLaidOut())scroll.scrollTo(0,settingsScrollY);
+   else androidx.core.view.OneShotPreDrawListener.add(scroll,()->scroll.scrollTo(0,settingsScrollY));
+   return;
   }
   LinearLayout body=secondary("设置","",this::closeSettings);
   LinearLayout timetable=settingsGroup(body,"课表");
   option(timetable,R.drawable.ic_calendar,"课表管理","",this::timetableManagement).setTag("timetable-management");
   option(timetable,R.drawable.ic_calendar,"开学日期","",this::termPicker).setTag("settings-term");
-  option(timetable,R.drawable.ic_calendar,"作息时间","",this::timesForm).setTag("settings-times");
+  option(timetable,R.drawable.ic_clock_outline,"作息时间","",this::timesForm).setTag("settings-times");
   option(timetable,R.drawable.ic_person,"学校账号","",()->login(this::menu)).setTag("school-account");
   LinearLayout chat=settingsGroup(body,"AI 助手");
   option(chat,R.drawable.ic_settings,"API 配置","",this::aiSettings).setTag("settings-api");
@@ -615,11 +645,11 @@ public class MainActivity extends Activity {
  private void aiMemory(){if("设置".equals(root.getTag()))aiMemoryFromMenu=true;else if(root==aiPage)aiMemoryFromMenu=false;if(aiSending){toast("请等待本次回复结束");return;}try{AiChats store=aiStore();LinearLayout body=secondary("项目记忆","该项目的聊天会使用这些记忆。",aiMemoryFromMenu?this::menu:this::showAiTab);EditText memory=field("输入项目记忆",false);memory.setTag("ai-memory-editor");memory.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);memory.setSingleLine(false);memory.setGravity(Gravity.TOP|Gravity.START);memory.setPadding(dp(16),dp(16),dp(16),dp(16));memory.setLineSpacing(dp(4),1);memory.setMinLines(8);memory.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8000)});memory.setText(store.project().getString("memory"));body.addView(memory);LinearLayout actions=secondaryUi.actionRow(body);body.removeView(actions);actions.setPadding(dp(16),dp(8),dp(16),dp(16));root.addView(actions,new LinearLayout.LayoutParams(-1,-2));if(store.project().has("memory_previous"))action(actions,"撤销上次记忆修改",()->{try{store.undoMemory();aiMemory();}catch(Exception e){toast("记忆未能撤销，请重试。");}});action(actions,"保存",()->{try{store.memory(memory.getText().toString());backPage();}catch(Exception e){toast("记忆未能保存，内容最多8000字。");}});}catch(Exception e){toast("项目记忆无法读取。");}}
  private void aiStrengthState(TextView button,int level){AiStrengthIcon icon=new AiStrengthIcon(level,PRIMARY);icon.setBounds(0,0,dp(24),dp(24));button.setCompoundDrawables(icon,null,null,null);button.setContentDescription("推理强度："+new String[]{"即时","轻度","深入","最高"}[Math.max(0,Math.min(3,level))]);}
  private void aiStrength(TextView label){
-  if(aiStrengthDialog!=null)aiStrengthDialog.dismiss();Dialog dialog=new Dialog(this,R.style.SecondaryDialog);aiStrengthDialog=dialog;dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);FrameLayout mask=new FrameLayout(this);mask.setBackgroundColor(dark?0x99000000:0xC0FFFFFF);mask.setOnClickListener(v->dialog.dismiss());LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(24),dp(16),dp(24),dp(16));body.setClickable(true);mask.addView(body,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));String[] levels={"即时","轻度","深入","最高"};TextView title=text("",20,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,0,0,dp(20));body.addView(title);
+  if(aiStrengthDialog!=null)aiStrengthDialog.dismiss();Dialog dialog=new Dialog(this,R.style.SecondaryDialog);aiStrengthDialog=dialog;dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);FrameLayout mask=new FrameLayout(this);mask.setBackgroundColor((SURFACE&0xffffff)|0xe0000000);mask.setOnClickListener(v->dialog.dismiss());LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(24),dp(16),dp(24),dp(16));body.setClickable(true);mask.addView(body,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));String[] levels={"即时","轻度","深入","最高"};TextView title=text("",20,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,0,0,dp(20));body.addView(title);
   int selected;try{selected=aiStore().chat().optInt("strength",0);}catch(Exception e){toast("强度无法读取。");dialog.dismiss();return;}LinearLayout capsule=new LinearLayout(this);capsule.setGravity(Gravity.CENTER_VERTICAL);capsule.setBackground(bg(CARD,36));body.addView(capsule,new LinearLayout.LayoutParams(-1,dp(72)));
   java.util.function.IntConsumer describe=level->{android.text.SpannableString value=new android.text.SpannableString(levels[level]+"推理强度");value.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY),0,levels[level].length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);title.setText(value);};describe.accept(selected);
   AiStrengthSlider slider=new AiStrengthSlider(this,selected,PRIMARY,CARD,MUTED,level->{try{aiStore().strength(level);aiStrengthState(label,level);describe.accept(level);return true;}catch(Exception e){toast("强度未能保存。");return false;}});slider.setTag("ai-strength-slider");slider.setContentDescription("选择思考强度，当前"+levels[selected]);capsule.addView(slider,new LinearLayout.LayoutParams(-1,dp(64)));
-  dialog.setContentView(mask);dialog.setOnDismissListener(d->{if(aiStrengthDialog==dialog)aiStrengthDialog=null;});Window window=dialog.getWindow();window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);window.setWindowAnimations(android.animation.ValueAnimator.areAnimatorsEnabled()?R.style.CenterPopupMotion:0);dialog.show();window.setLayout(-1,-1);window.setGravity(Gravity.TOP);body.setVisibility(View.INVISIBLE);mask.post(()->{int[] anchor=new int[2],origin=new int[2];label.getLocationOnScreen(anchor);mask.getLocationOnScreen(origin);FrameLayout.LayoutParams position=(FrameLayout.LayoutParams)body.getLayoutParams();position.gravity=Gravity.TOP;position.topMargin=Math.max(dp(16),Math.min(mask.getHeight()-body.getHeight()-dp(16),anchor[1]+label.getHeight()/2-origin[1]-body.getHeight()+body.getPaddingBottom()+dp(36)));body.setLayoutParams(position);body.setVisibility(View.VISIBLE);});
+  dialog.setContentView(mask);dialog.setOnDismissListener(d->{if(aiStrengthDialog==dialog)aiStrengthDialog=null;});Window window=dialog.getWindow();window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);window.setWindowAnimations(secondaryUi.motion.dialog());dialog.show();window.setLayout(-1,-1);window.setGravity(Gravity.TOP);body.setVisibility(View.INVISIBLE);mask.post(()->{int[] anchor=new int[2],origin=new int[2];label.getLocationOnScreen(anchor);mask.getLocationOnScreen(origin);FrameLayout.LayoutParams position=(FrameLayout.LayoutParams)body.getLayoutParams();position.gravity=Gravity.TOP;position.topMargin=Math.max(dp(16),Math.min(mask.getHeight()-body.getHeight()-dp(16),anchor[1]+label.getHeight()/2-origin[1]-body.getHeight()+body.getPaddingBottom()+dp(36)));body.setLayoutParams(position);body.setVisibility(View.VISIBLE);});
  }
  private void aiSetupGuide(LinearLayout history){
   View previous=history.findViewWithTag("ai-setup-guide");if(previous!=null)history.removeView(previous);
@@ -758,12 +788,47 @@ public class MainActivity extends Activity {
  private void appearanceSettings(){
   LinearLayout body=secondary("外观","",()->menu());
   pageStyleChoices(body);
-  LinearLayout group=settingsGroup(body,"显示模式");int selected=Appearance.mode(this);
+  LinearLayout group=settingsGroup(body,"显示模式");
+  group.setOrientation(LinearLayout.HORIZONTAL);group.setBaselineAligned(false);
+  group.setPadding(dp(6),dp(6),dp(6),dp(6));
+  int selected=Appearance.mode(this);
   String[] labels={"跟随系统","浅色","深色"};
   int[] icons={R.drawable.ic_phone,R.drawable.ic_sun,R.drawable.ic_dark_mode};
-  for(int i=0;i<3;i++){final int value=i;LinearLayout row=option(group,icons[i],labels[i],"",()->chooseAppearance(value));row.setTag("appearance-"+i);row.setSelected(i==selected);TextView mark=(TextView)row.getChildAt(row.getChildCount()-1);mark.setText("");if(i==selected){secondaryUi.styleIcon(mark,R.drawable.ic_check);mark.setBackground(null);}}
-  LinearLayout accents=settingsGroup(body,"");LinearLayout accent=option(accents,R.drawable.ic_palette,"强调色",Appearance.ACCENT_NAMES[Appearance.accent(this)],()->accentChoices(root.findViewWithTag("accent-setting")));accent.setTag("accent-setting");TextView label=(TextView)accent.getChildAt(2);GradientDrawable dot=bg(Appearance.ACCENT_SWATCHES[Appearance.accent(this)],6);dot.setBounds(0,0,dp(12),dp(12));label.setCompoundDrawables(dot,null,null,null);label.setCompoundDrawablePadding(dp(8));
+  for(int i=0;i<3;i++){
+   int value=i;boolean active=i==selected;
+   TextView item=text(labels[i],14,active?ON_PRIMARY:MUTED);
+   item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(72));item.setPadding(dp(2),dp(10),dp(2),dp(10));
+   item.setTag("appearance-"+i);item.setSelected(active);item.setFocusable(true);
+   item.setContentDescription(i==0?labels[i]+(dark?"，当前深色":"，当前浅色"):labels[i]);
+   item.setAccessibilityDelegate(radioChoice);
+   android.graphics.drawable.Drawable icon=getDrawable(icons[i]).mutate();
+   icon.setTint(active?ON_PRIMARY:INK);icon.setBounds(0,0,dp(22),dp(22));
+   item.setCompoundDrawables(null,icon,null,null);item.setCompoundDrawablePadding(dp(6));
+   if(active)item.setBackground(bg(PRIMARY,secondaryUi.glass?22:14));
+   item.setOnClickListener(v->chooseAppearance(value));focusOutline(item);
+   group.addView(item,new LinearLayout.LayoutParams(0,-1,1));
+  }
+  LinearLayout controls=settingsGroup(body,"偏好设置");
+  LinearLayout row=option(controls,R.drawable.ic_motion,"减少动态效果","",()->{});
+  row.removeViewAt(row.getChildCount()-1);
+  Switch toggle=secondaryUi.toggle("reduce-motion","减少动态效果",Appearance.reduced(this));
+  row.setPadding(dp(16),dp(4),dp(16),dp(4));row.addView(toggle);
+  row.setTag("reduce-motion-row");row.setOnClickListener(v->toggle.toggle());row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  row.setFocusable(false);row.getChildAt(1).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+  toggle.setOnCheckedChangeListener((v,checked)->{
+   if(checked==Appearance.reduced(this))return;
+   if(!changeAppearance(()->Appearance.reduced(this,checked),false))toggle.setChecked(!checked);
+  });
+  LinearLayout accent=option(controls,R.drawable.ic_palette,secondaryUi.paper||secondaryUi.glass?"经典强调色":"强调色",Appearance.ACCENT_NAMES[Appearance.accent(this)],()->accentChoices(root.findViewWithTag("accent-setting")));accent.setTag("accent-setting");TextView label=(TextView)accent.getChildAt(2);GradientDrawable dot=bg(Appearance.swatch(this,Appearance.accent(this)),6);dot.setBounds(0,0,dp(12),dp(12));label.setCompoundDrawables(dot,null,null,null);label.setCompoundDrawablePadding(dp(8));
  }
+ private final View.AccessibilityDelegate radioChoice=new View.AccessibilityDelegate(){
+    @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
+     super.onInitializeAccessibilityNodeInfo(host,info);
+     info.setClassName(RadioButton.class.getName());
+     info.setCheckable(true);
+     info.setChecked(host.isSelected());
+    }
+   };
  private void pageStyleChoices(LinearLayout body){
   LinearLayout group=settingsGroup(body,"页面风格");
   group.setOrientation(LinearLayout.HORIZONTAL);
@@ -779,16 +844,9 @@ public class MainActivity extends Activity {
    choice.setSelected(selected);
    choice.setFocusable(true);
    choice.setContentDescription(style.label);
-   choice.setAccessibilityDelegate(new View.AccessibilityDelegate(){
-    @Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){
-     super.onInitializeAccessibilityNodeInfo(host,info);
-     info.setClassName(RadioButton.class.getName());
-     info.setCheckable(true);
-     info.setChecked(host.isSelected());
-    }
-   });
+   choice.setAccessibilityDelegate(radioChoice);
    GradientDrawable frame=bg(SURFACE,16);
-   frame.setStroke(dp(1),selected?INK:DIVIDER);
+   frame.setStroke(dp(selected?2:1),selected?PRIMARY:DIVIDER);
    choice.setBackground(frame);
    choice.setOnClickListener(v->choosePageStyle(style));
    focusOutline(choice);
@@ -803,7 +861,7 @@ public class MainActivity extends Activity {
    ImageView mark=new ImageView(this);
    mark.setImageResource(R.drawable.ic_check);
    mark.setColorFilter(INK);
-   mark.setVisibility(selected?View.VISIBLE:View.INVISIBLE);
+   mark.setVisibility(selected?View.VISIBLE:View.GONE);
    caption.addView(mark,new LinearLayout.LayoutParams(dp(18),dp(18)));
    choice.addView(caption,new LinearLayout.LayoutParams(-1,-2));
    LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
@@ -812,34 +870,36 @@ public class MainActivity extends Activity {
   }
  }
  private void choosePageStyle(Appearance.PageStyle style){
-  if(switchingPageStyle||Appearance.pageStyle(this)==style)return;
-  if(busy){toast("请等待同步结束后再切换风格");return;}
-  if(aiSending){toast("请等待 AI 回复结束后再切换风格");return;}
-  Appearance.pageStyle(this,style);
-  switchingPageStyle=true;
-  recreate();
+  if(Appearance.pageStyle(this)!=style)changeAppearance(()->Appearance.pageStyle(this,style),true);
  }
+ private boolean changeAppearance(Runnable change,boolean fade){
+  if(switchingPageStyle)return false;
+  if(busy||aiSending){toast(busy?"请等待同步结束后再切换外观":"请等待 AI 回复结束后再切换外观");return false;}
+  if(fade&&secondaryUi.motion.enabled()&&"外观".equals(root.getTag()))appearanceFrame=AppearanceFade.capture(root);
+  switchingPageStyle=true;change.run();recreate();return true;
+ }
+ private AppearanceFade appearanceFrame;
  private boolean switchingPageStyle;
- private record PageStyleSession(AiChats temporaryChat,ArrayList<AiAttachment> attachments,String attachmentChat){}
+ private record PageStyleSession(AiChats temporaryChat,ArrayList<AiAttachment> attachments,String attachmentChat,AppearanceFade frame){}
  @Override public Object onRetainNonConfigurationInstance(){
-  if(!switchingPageStyle||(aiTemporaryStore==null&&aiPendingAttachments.isEmpty()))return super.onRetainNonConfigurationInstance();
+  if(!switchingPageStyle)return super.onRetainNonConfigurationInstance();
   // Temporary chats and attachments stay in memory during the style change.
-  return new PageStyleSession(aiTemporaryStore,new ArrayList<>(aiPendingAttachments),aiPendingChat);
+  return new PageStyleSession(aiTemporaryStore,new ArrayList<>(aiPendingAttachments),aiPendingChat,appearanceFrame);
  }
  private void restorePageStyleSession(){
   if(getLastNonConfigurationInstance() instanceof PageStyleSession restored){
    aiTemporaryStore=restored.temporaryChat();
    aiPendingAttachments.addAll(restored.attachments());
-   aiPendingChat=restored.attachmentChat();
+   aiPendingChat=restored.attachmentChat();appearanceFrame=restored.frame();
   }
  }
  private void accentChoices(View anchor){
   NavigationOverlay menu=new NavigationOverlay(true,"强调色",anchor);menu.menuWidth=208;
-  for(int i=0;i<Appearance.ACCENT_NAMES.length;i++){final int value=i;TextView row=secondaryUi.popupItem(menu.body,Appearance.ACCENT_NAMES[i],()->{menu.close(false);if(Appearance.accent(this)!=value){Appearance.accent(this,value);recreate();}});row.setTag("accent-"+i);row.setTextSize(17);boolean selected=i==Appearance.accent(this);row.setSelected(selected);GradientDrawable dot=bg(Appearance.ACCENT_SWATCHES[i],8);dot.setBounds(0,0,dp(16),dp(16));android.graphics.drawable.Drawable check=selected?getDrawable(R.drawable.ic_check).mutate():null;if(check!=null){check.setTint(INK);check.setBounds(0,0,dp(20),dp(20));}row.setCompoundDrawables(dot,null,check,null);row.setCompoundDrawablePadding(dp(16));}
+  for(int i=0;i<Appearance.ACCENT_NAMES.length;i++){final int value=i;TextView row=secondaryUi.popupItem(menu.body,Appearance.ACCENT_NAMES[i],()->{menu.close(false);if(Appearance.accent(this)!=value){changeAppearance(()->Appearance.accent(this,value),true);}});row.setTag("accent-"+i);row.setTextSize(17);boolean selected=i==Appearance.accent(this);row.setSelected(selected);GradientDrawable dot=bg(Appearance.swatch(this,i),8);dot.setBounds(0,0,dp(16),dp(16));android.graphics.drawable.Drawable check=selected?getDrawable(R.drawable.ic_check).mutate():null;if(check!=null){check.setTint(INK);check.setBounds(0,0,dp(20),dp(20));}row.setCompoundDrawables(dot,null,check,null);row.setCompoundDrawablePadding(dp(16));}
  }
  private void chooseAppearance(int mode){
-  if(Appearance.mode(this)==mode){toast("当前已是"+Appearance.label(this));return;}
-  Appearance.mode(this,mode);CourseWidget.updateAll(this);ParcelWidget.updateAll(this);recreate();
+  if(Appearance.mode(this)==mode)return;
+  changeAppearance(()->{Appearance.mode(this,mode);CourseWidget.updateAll(this);ParcelWidget.updateAll(this);},true);
  }
 
  private String appVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}}
@@ -857,7 +917,7 @@ public class MainActivity extends Activity {
 
  private void updateSettings(){
   LinearLayout body=secondary("软件更新","",this::about);LinearLayout automatic=settingsGroup(body,"");LinearLayout row=option(automatic,R.drawable.ic_sync,"自动检查更新","",()->{});row.removeViewAt(row.getChildCount()-1);row.removeViewAt(0);row.setPadding(dp(16),dp(4),dp(16),dp(4));row.setContentDescription(null);row.setFocusable(false);
-  Switch toggle=new Switch(this);toggle.setTag("auto-check-updates");toggle.setContentDescription("自动检查更新");toggle.setMinHeight(dp(48));toggle.setSwitchMinWidth(dp(52));toggle.setShowText(false);toggle.setSplitTrack(false);toggle.setThumbTintList(null);toggle.setTrackTintList(null);toggle.setThumbDrawable(getDrawable(R.drawable.settings_switch_thumb));toggle.setTrackDrawable(getDrawable(R.drawable.settings_switch_track));toggle.setChecked(autoCheckUpdates());row.addView(toggle);row.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));toggle.setOnCheckedChangeListener((button,enabled)->{getSharedPreferences("appSettings",0).edit().putBoolean("autoCheckUpdates",enabled).apply();scheduleRemoteNotice();});
+  Switch toggle=secondaryUi.toggle("auto-check-updates","自动检查更新",autoCheckUpdates());row.addView(toggle);row.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));toggle.setOnCheckedChangeListener((button,enabled)->{getSharedPreferences("appSettings",0).edit().putBoolean("autoCheckUpdates",enabled).apply();scheduleRemoteNotice();});
   TextView explanation=text("每次打开软件时检查新版本。关闭后，重大更新仍会提醒。",13,MUTED);explanation.setPadding(dp(16),0,dp(16),dp(16));explanation.setLineSpacing(dp(3),1);body.addView(explanation);
   LinearLayout manual=settingsGroup(body,"");option(manual,R.drawable.ic_sync,"立即检查更新",versionLabel(),this::checkRemoteUpdates).setTag("check-app-update");remoteStatus=text("",13,MUTED);remoteStatus.setTag("update-status");remoteStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);remoteStatus.setPadding(dp(16),0,dp(16),dp(12));body.addView(remoteStatus);refreshRemoteStatus();
  }
@@ -1067,7 +1127,12 @@ public class MainActivity extends Activity {
  }
  private void saveHeader(LinearLayout body,Button button){
   body.removeView(button);button.setText("保存");button.setContentDescription("保存");button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(48));button.setMinimumHeight(dp(48));button.setPadding(dp(12),0,dp(12),0);
-  LinearLayout bar=(LinearLayout)root.getChildAt(0);bar.removeView(bar.findViewWithTag("header-spacer"));bar.addView(new View(this),1,new LinearLayout.LayoutParams(dp(56),1));button.setSingleLine(true);bar.addView(button,new LinearLayout.LayoutParams(-2,-2));
+  LinearLayout bar=(LinearLayout)root.getChildAt(0);bar.removeView(bar.findViewWithTag("header-spacer"));button.setSingleLine(true);
+  // Reserve equal widths on both sides so titles stay centered at any font scale.
+  if(secondaryUi.paper){button.setBackground(bg(PRIMARY,24));button.setTextColor(ON_PRIMARY);}
+  int width=Math.max(dp(56),(int)Math.ceil(button.getPaint().measureText("保存"))+dp(24));
+  ((LinearLayout.LayoutParams)bar.getChildAt(0).getLayoutParams()).rightMargin=width-dp(48);
+  bar.addView(button,new LinearLayout.LayoutParams(width,-2));
   List<Object> original=new ArrayList<>();formValues(body,original);Runnable back=pageBack;
   Runnable discard=()->{returningPage=true;try{back.run();}finally{returningPage=false;}};
   pageBack=()->{
@@ -1091,7 +1156,7 @@ public class MainActivity extends Activity {
   Spinner selected;boolean open;int generation;final int formAccessibility=root.getImportantForAccessibility();
   CourseChoiceSheet(){
    super(MainActivity.this);setVisibility(INVISIBLE);setFocusableInTouchMode(true);setClickable(true);
-   shade=new View(MainActivity.this);shade.setBackgroundColor(0x26000000);shade.setTag("choice-shade");addView(shade,new FrameLayout.LayoutParams(-1,-1));shade.setOnClickListener(v->close(true));
+   shade=new View(MainActivity.this);shade.setBackgroundColor(SecondaryUi.scrim(MainActivity.this));shade.setTag("choice-shade");addView(shade,new FrameLayout.LayoutParams(-1,-1));shade.setOnClickListener(v->close(true));
    panel=new LinearLayout(MainActivity.this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(12),dp(16),dp(12));panel.setBackground(secondaryUi.sheetSurface());panel.setClipToOutline(true);panel.setClickable(true);FrameLayout.LayoutParams panelBounds=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);addView(panel,panelBounds);
    View handle=new View(MainActivity.this);handle.setBackground(bg(HANDLE,2));handle.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(dp(36),dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;grip.bottomMargin=dp(16);panel.addView(handle,grip);
    title=text("",18,NAVY);title.setTypeface(null,Typeface.BOLD);panel.addView(title);
@@ -1278,24 +1343,122 @@ public class MainActivity extends Activity {
   Button save=action(body,"保存课表名称",()->{try{Timetables.rename(this,id,name.getText().toString());back.run();}catch(Exception e){name.setError(e.getMessage());}});save.setTag("save-timetable-name");saveHeader(body,save);
  }
  private void timesForm(){
-  LinearLayout body=secondary("作息时间","点击时间调整上课和下课时刻；按节次顺序排列，最多 30 节。学校导入时会更新当前课表的作息。",this::menu);
-  LinearLayout card=panel(body);TextView summary=text("每天 "+START_TIMES.length+" 节",18,INK);summary.setTypeface(null,Typeface.BOLD);summary.setPadding(0,0,0,dp(12));card.addView(summary);
-  LinearLayout headings=new LinearLayout(this);headings.setPadding(0,0,0,dp(8));TextView periodHeading=text("节次",13,MUTED);periodHeading.setGravity(Gravity.CENTER);headings.addView(periodHeading,new LinearLayout.LayoutParams(dp(52),-2));for(String label:new String[]{"上课时间","下课时间"}){TextView heading=text(label,13,MUTED);heading.setGravity(Gravity.CENTER);headings.addView(heading,new LinearLayout.LayoutParams(0,-2,1));}card.addView(headings);
-  LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);rows.setTag("class-times");card.addView(rows);for(int i=0;i<START_TIMES.length;i++)addClassTimeRow(rows,START_TIMES[i],END_TIMES[i]);
-  TextView error=text("",13,DANGER);error.setTag("class-times-error");error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);card.addView(error,1);
-  LinearLayout actions=new LinearLayout(this);card.addView(actions);
-  Button add=action(actions,"新增一节",()->{try{int count=rows.getChildCount();if(count>=ClassTimes.MAX_PERIODS)throw new IllegalArgumentException("每天最多 30 节课。");LinearLayout last=(LinearLayout)rows.getChildAt(count-1);java.time.LocalTime end=java.time.LocalTime.parse(((EditText)last.getChildAt(2)).getText());if(end.isAfter(java.time.LocalTime.of(23,4)))throw new IllegalArgumentException("当天已没有足够时间，请先调整末节时间。");addClassTimeRow(rows,end.plusMinutes(10).toString(),end.plusMinutes(55).toString());error.setText("");}catch(Exception e){error.setText(e.getMessage());error.post(()->error.requestRectangleOnScreen(new Rect(0,0,error.getWidth(),error.getHeight()),false));}});add.setTag("add-class-time");
-  Button remove=action(actions,"移除末节",()->{rows.removeViewAt(rows.getChildCount()-1);error.setText("");});remove.setTag("remove-class-time");
-  for(Button control:new Button[]{add,remove}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(4),dp(12),dp(4),0);actions.updateViewLayout(control,lp);}
-  Runnable update=()->{int count=rows.getChildCount();summary.setText("每天 "+count+" 节");add.setEnabled(count<ClassTimes.MAX_PERIODS);remove.setEnabled(count>1);};update.run();rows.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener(){public void onChildViewAdded(View parent,View child){update.run();}public void onChildViewRemoved(View parent,View child){update.run();}});
-  Button button=action(body,"保存作息时间",()->{try{String[] starts=new String[rows.getChildCount()],ends=new String[starts.length];for(int i=0;i<starts.length;i++){LinearLayout row=(LinearLayout)rows.getChildAt(i);starts[i]=((EditText)row.getChildAt(1)).getText().toString();ends[i]=((EditText)row.getChildAt(2)).getText().toString();}ClassTimes next=new ClassTimes(starts,ends);next.validate(Course.parse(data));for(CourseAdjustment change:CourseAdjustment.parse(adjustments))if(change.replacement!=null)next.validate(Collections.singletonList(change.replacement));setTimes(next);homePage=null;save();menu();}catch(Exception e){error.setText(e.getMessage());error.post(()->error.requestRectangleOnScreen(new Rect(0,0,error.getWidth(),error.getHeight()),false));}});button.setTag("save-class-times");saveHeader(body,button);
+  LinearLayout body=secondary("作息时间","",this::menu);
+  LinearLayout card=panel(body);
+  TextView summary=text("",18,INK);summary.setTag("period-summary");summary.setTypeface(null,Typeface.BOLD);
+  secondaryUi.paperTitle(summary,20);summary.setPadding(0,0,0,dp(12));card.addView(summary);
+  LinearLayout headings=new LinearLayout(this);headings.setPadding(0,0,0,dp(8));TextView periodHeading=text("节次",13,MUTED);periodHeading.setGravity(Gravity.CENTER);headings.addView(periodHeading,new LinearLayout.LayoutParams(dp(52),-2));for(String label:new String[]{"上课","下课"}){TextView heading=text(label,13,MUTED);heading.setGravity(Gravity.CENTER);headings.addView(heading,new LinearLayout.LayoutParams(0,-2,1));}card.addView(headings);
+  LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);rows.setTag("class-times");card.addView(rows);
+  for(int i=0;i<START_TIMES.length;i++)addClassTimeRow(rows,START_TIMES[i],END_TIMES[i]);
+  TextView error=text("",14,DANGER);error.setTag("class-times-error");error.setPadding(dp(20),dp(8),dp(20),dp(12));
+  error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);error.setVisibility(View.GONE);
+  root.addView(error,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout actions=secondaryUi.actionRow(card);
+  Button remove=action(actions,"移除末节",()->{
+   if(rows.getChildCount()<=1)return;
+   if(secondaryUi.motion.enabled())android.transition.TransitionManager.beginDelayedTransition(card,secondaryUi.motion.resize(false));
+   rows.removeViewAt(rows.getChildCount()-1);
+  });
+  remove.setTag("remove-class-time");
+  remove.setBackgroundTintList(null);remove.setBackground(bg(SOFT,24));
+  remove.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{MUTED,DANGER}));
+  Button add=action(actions,"新增一节",()->{
+   int count=rows.getChildCount();if(count>=ClassTimes.MAX_PERIODS)return;
+   java.time.LocalTime end=java.time.LocalTime.parse(periodValue(rows,count-1,2));
+   if(end.isAfter(java.time.LocalTime.of(23,4))){periodError(rows,count-1,"当天时间不足，请先调整末节下课时间",true);return;}
+   if(secondaryUi.motion.enabled())android.transition.TransitionManager.beginDelayedTransition(card,secondaryUi.motion.resize(true));
+   addClassTimeRow(rows,end.plusMinutes(10).toString(),end.plusMinutes(55).toString());
+   actions.post(()->actions.requestRectangleOnScreen(new Rect(0,0,actions.getWidth(),actions.getHeight()),!secondaryUi.motion.enabled()));
+  });
+  add.setTag("add-class-time");
+  Runnable update=()->{
+   int count=rows.getChildCount();add.setEnabled(count<ClassTimes.MAX_PERIODS);remove.setEnabled(count>1);validatePeriods(rows,false);
+  };
+  update.run();rows.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener(){
+   public void onChildViewAdded(View parent,View child){update.run();}
+   public void onChildViewRemoved(View parent,View child){update.run();}
+  });
+  TextView note=text("每天最多 30 节。学校导入时可能会更新当前课表的作息。",13,MUTED);
+  note.setLineSpacing(dp(3),1);note.setPadding(dp(4),dp(8),dp(4),dp(16));body.addView(note);
+  Button button=action(body,"保存作息时间",()->{
+   if(!validatePeriods(rows,true))return;
+   try{
+    String[] starts=new String[rows.getChildCount()],ends=new String[starts.length];
+    for(int i=0;i<starts.length;i++){starts[i]=periodValue(rows,i,1);ends[i]=periodValue(rows,i,2);}
+    ClassTimes next=new ClassTimes(starts,ends);next.validate(Course.parse(data));
+    for(CourseAdjustment change:CourseAdjustment.parse(adjustments))if(change.replacement!=null)next.validate(Collections.singletonList(change.replacement));
+    setTimes(next);homePage=null;save();returningPage=true;try{menu();}finally{returningPage=false;}
+   }catch(Exception e){periodError(rows,-1,e.getMessage(),false);}
+  });
+  button.setTag("save-class-times");saveHeader(body,button);
+ }
+ private String periodValue(LinearLayout rows,int index,int column){
+  return ((EditText)((LinearLayout)rows.getChildAt(index)).getChildAt(column)).getText().toString();
+ }
+ private boolean validatePeriods(LinearLayout rows,boolean reveal){
+  int count=rows.getChildCount();
+  TextView summary=root.findViewWithTag("period-summary");
+  summary.setText(getString(R.string.period_summary,count,periodValue(rows,0,1),periodValue(rows,count-1,2)));
+  int invalid=-1;String message="";
+  for(int i=0;i<count;i++){
+   String start=periodValue(rows,i,1),end=periodValue(rows,i,2);
+   if(start.compareTo(end)>=0)message="第 "+(i+1)+" 节下课时间须晚于上课时间";
+   else if(i>0&&start.compareTo(periodValue(rows,i-1,2))<0)message="第 "+(i+1)+" 节与上一节重叠，请调整时间";
+   if(!message.isEmpty()){invalid=i;break;}
+  }
+  periodError(rows,invalid,message,reveal);
+  return invalid<0;
+ }
+ private void periodError(LinearLayout rows,int invalid,String message,boolean reveal){
+  TextView error=root.findViewWithTag("class-times-error");
+  error.setText(message);error.setVisibility(TextUtils.isEmpty(message)?View.GONE:View.VISIBLE);
+  for(int i=0;i<rows.getChildCount();i++){
+   LinearLayout row=(LinearLayout)rows.getChildAt(i);
+   ((TextView)row.getChildAt(0)).setTextColor(i==invalid?DANGER:MUTED);
+   for(int c=1;c<=2;c++)((EditText)row.getChildAt(c)).setTextColor(i==invalid?DANGER:INK);
+   if(reveal&&i==invalid)row.post(()->row.requestRectangleOnScreen(new Rect(0,0,row.getWidth(),row.getHeight()),!secondaryUi.motion.enabled()));
+  }
  }
  private void addClassTimeRow(LinearLayout rows,String start,String end){
   int number=rows.getChildCount()+1;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);TextView label=text(String.valueOf(number),13,MUTED);label.setGravity(Gravity.CENTER);label.setContentDescription("第 "+number+" 节");row.addView(label,new LinearLayout.LayoutParams(dp(52),-2));
-  for(int i=0;i<2;i++){EditText time=field("HH:mm",false);time.setText(i==0?start:end);time.setTag("class-time-"+number+(i==0?"-start":"-end"));time.setContentDescription("第 "+number+" 节"+(i==0?"上课时间":"下课时间"));time.setGravity(Gravity.CENTER);time.setPadding(dp(4),0,dp(4),0);time.setInputType(InputType.TYPE_NULL);time.setKeyListener(null);time.setFocusable(true);time.setShowSoftInputOnFocus(false);time.setCursorVisible(false);time.setOnClickListener(v->pickClassTime(time));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(52),1);lp.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(time,lp);}rows.addView(row);
+  for(int i=0;i<2;i++){EditText time=field("HH:mm",false);time.setText(i==0?start:end);time.setTag("class-time-"+number+(i==0?"-start":"-end"));time.setContentDescription("第 "+number+" 节"+(i==0?"上课时间":"下课时间"));time.setGravity(Gravity.CENTER);time.setPadding(dp(4),0,dp(4),0);time.setInputType(InputType.TYPE_NULL);time.setKeyListener(null);time.setFocusable(true);time.setShowSoftInputOnFocus(false);time.setCursorVisible(false);time.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));time.setFontFeatureSettings("tnum");
+   time.setOnClickListener(v->pickClassTime(time));
+   time.addTextChangedListener(new android.text.TextWatcher(){
+    public void beforeTextChanged(CharSequence text,int start,int count,int after){}
+    public void onTextChanged(CharSequence text,int start,int before,int count){}
+    public void afterTextChanged(android.text.Editable text){
+     time.setContentDescription("第 "+number+" 节"+(time==row.getChildAt(1)?"上课":"下课")+" "+text);
+     if(rows.isAttachedToWindow())validatePeriods(rows,false);
+    }
+   });
+   time.setContentDescription(time.getContentDescription()+" "+time.getText());
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(time,lp);}rows.addView(row);
  }
+ private TimePickerDialog classPicker;
  private TimePickerDialog pickClassTime(EditText value){
-  java.time.LocalTime current=java.time.LocalTime.parse(value.getText());TimePickerDialog dialog=new TimePickerDialog(this,R.style.SecondaryDialog,(picker,hour,minute)->value.setText(String.format(Locale.ROOT,"%02d:%02d",hour,minute)),current.getHour(),current.getMinute(),true);dialog.setTitle(value.getContentDescription());dialog.show();styleDialog(dialog,false);return dialog;
+  if(classPicker!=null&&classPicker.isShowing())return classPicker;
+  java.time.LocalTime current=java.time.LocalTime.parse(value.getText());
+  TimePickerDialog dialog=new TimePickerDialog(this,R.style.TaskTimePickerTheme,null,current.getHour(),current.getMinute(),true);
+  classPicker=dialog;dialog.setOnDismissListener(d->{if(classPicker==dialog)classPicker=null;});
+  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setGravity(Gravity.CENTER_HORIZONTAL);
+  TextView title=text(value.getTag().toString().endsWith("-start")?"上课时间":"下课时间",18,INK);
+  title.setTypeface(null,Typeface.BOLD);secondaryUi.paperTitle(title,21);
+  View row=(View)value.getParent();
+  title.setText(getString(R.string.period_picker_title,((ViewGroup)row.getParent()).indexOfChild(row)+1,title.getText()));
+  title.setPadding(dp(16),dp(20),dp(16),dp(4));box.addView(title);
+  TimePicker time=new TimePicker(new ContextThemeWrapper(this,R.style.TaskTimePickerTheme));
+  time.setIs24HourView(true);time.setHour(current.getHour());time.setMinute(current.getMinute());box.addView(time);
+  MinuteSteps.add(box,secondaryUi,time,null);
+  ScrollView scroll=new ScrollView(this);scroll.addView(box);dialog.setView(scroll);
+  dialog.setButton(DialogInterface.BUTTON_NEGATIVE,"取消",(DialogInterface.OnClickListener)null);
+  dialog.setButton(DialogInterface.BUTTON_POSITIVE,"确定",(DialogInterface.OnClickListener)null);
+  dialog.getWindow().setWindowAnimations(secondaryUi.motion.dialog());dialog.show();styleDialog(dialog,false);
+  dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v->dialog.cancel());
+  dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+   time.clearFocus();value.setText(String.format(Locale.ROOT,"%02d:%02d",time.getHour(),time.getMinute()));
+   dialog.dismiss();
+  });
+  return dialog;
  }
  private EditText field(String hint,boolean secret){EditText e=new EditText(this);e.setSingleLine();e.setTextSize(16);e.setHint(hint);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setPadding(dp(16),dp(8),dp(16),dp(8));e.setMinHeight(dp(SecondaryUi.CONTROL_HEIGHT));e.setBackgroundResource(R.drawable.form_field);e.setInputType(secret?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT);e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);if(secret)e.setSaveEnabled(false);return e;}
  private void login(){login(this::home);}
@@ -1323,7 +1486,7 @@ public class MainActivity extends Activity {
   }catch(RuntimeException e){home();toast("请检查课表及开学日期设置");}
  }
   @Override public void onBackPressed(){if(sideNavigation!=null&&sideNavigation.close(true))return;if(pageMotion.isRunning()){if(pageMotion.isReturning())return;pageMotion.reverse(()->{skipPageMotion=true;try{onBackPressed();}finally{skipPageMotion=false;}});return;}if(overlayExitBlocksBack())return;if(navigationOverlay!=null){navigationOverlay.requestClose();return;}if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE){choiceSheet.close(true);return;}if(busy){toast("正在同步，请稍候");return;}if(pageBack!=null){cancelBackMotion();backPage();return;}if(tasksVisible||parcelsVisible){home();return;}super.onBackPressed();}
- @Override protected void onDestroy(){if(backupUi!=null)backupUi.close();if(aiAttachmentMenu!=null)aiAttachmentMenu.close(true);if(aiStrengthDialog!=null)aiStrengthDialog.dismiss();if(aiCall!=null)aiCall.cancel();if(sideNavigation!=null)sideNavigation.close(false);if(taskPage!=null)taskPage.close();if(parcelPage!=null)parcelPage.close();remoteResumed=false;if(remote!=null)remote.unlisten(remoteListener);if(remoteDialog!=null)remoteDialog.dismiss();remoteHandler.removeCallbacksAndMessages(null);if(getWindow().getDecorView().getViewTreeObserver().isAlive())getWindow().getDecorView().getViewTreeObserver().removeOnScrollChangedListener(remoteScroll);if(unsavedDialog!=null)unsavedDialog.dismiss();if(widgetDialog!=null)widgetDialog.dismiss();screen++;if(webTimetableSync!=null)webTimetableSync.cancel();pageMotion.cancel();while(navigationOverlay!=null)navigationOverlay.close(false);if(Build.VERSION.SDK_INT>=33&&backRegistered)MotionBack.unregister(getWindow(),systemBack);if(stage!=null)for(int i=0;i<stage.getChildCount();i++)stage.getChildAt(i).animate().cancel();worker.shutdownNow();homePage=null;if(password!=null)password.getText().clear();super.onDestroy();}
+ @Override protected void onDestroy(){if(classPicker!=null)classPicker.dismiss();if(backupUi!=null)backupUi.close();if(aiAttachmentMenu!=null)aiAttachmentMenu.close(true);if(aiStrengthDialog!=null)aiStrengthDialog.dismiss();if(aiCall!=null)aiCall.cancel();if(sideNavigation!=null)sideNavigation.close(false);if(taskPage!=null)taskPage.close();if(parcelPage!=null)parcelPage.close();remoteResumed=false;if(remote!=null)remote.unlisten(remoteListener);if(remoteDialog!=null)remoteDialog.dismiss();remoteHandler.removeCallbacksAndMessages(null);if(getWindow().getDecorView().getViewTreeObserver().isAlive())getWindow().getDecorView().getViewTreeObserver().removeOnScrollChangedListener(remoteScroll);if(unsavedDialog!=null)unsavedDialog.dismiss();if(widgetDialog!=null)widgetDialog.dismiss();screen++;if(webTimetableSync!=null)webTimetableSync.cancel();pageMotion.cancel();while(navigationOverlay!=null)navigationOverlay.close(false);if(Build.VERSION.SDK_INT>=33&&backRegistered)MotionBack.unregister(getWindow(),systemBack);if(stage!=null)for(int i=0;i<stage.getChildCount();i++)stage.getChildAt(i).animate().cancel();worker.shutdownNow();homePage=null;if(password!=null)password.getText().clear();super.onDestroy();}
  // Retain one Activity-owned home only; data/term/notes/choices changes replace it.
  private class HomePage {
   final LinearLayout view=root;final ViewPager pages=pager;final ScrollView scroll=timetableScroll;final FrameLayout days=daysBar;

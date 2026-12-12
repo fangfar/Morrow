@@ -79,7 +79,7 @@ final class TaskPage extends LinearLayout {
  private final class TaskRow extends LinearLayout {
   final ChaoxingClient.Work work;View content,actions,divider;boolean open;
   final Motion.Progress expansion=new Motion.Progress(0,p->{if(actions==null)return;actions.setAlpha(p);actions.setVisibility(p==0?GONE:VISIBLE);requestLayout();});
-  TaskRow(ChaoxingClient.Work work){super(TaskPage.this.getContext());this.work=work;setOrientation(VERTICAL);}
+  TaskRow(ChaoxingClient.Work work){super(TaskPage.this.getContext());this.work=work;expansion.themed(ui.motion);setOrientation(VERTICAL);}
   void expanded(boolean open){expanded(open,false);}
   void expanded(boolean open,boolean animate){this.open=open;content.setContentDescription(work.title+(open?"，点击收起操作":"，点击展开编辑与删除"));if(android.os.Build.VERSION.SDK_INT>=30)content.setStateDescription(open?"已展开":"已收起");if(animate)expansion.to(open?1:0,open?Motion.EXPAND:Motion.COLLAPSE,false,()->{});else expansion.set(open?1:0);}
   @Override protected void onMeasure(int width,int height){
@@ -88,7 +88,7 @@ final class TaskPage extends LinearLayout {
   @Override protected void onDetachedFromWindow(){expansion.set(open?1:0);super.onDetachedFromWindow();}
  }
  private android.transition.Transition taskTransition(boolean opening){
-  return new android.transition.TransitionSet().setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER).addTransition(new android.transition.ChangeBounds()).addTransition(new android.transition.Fade()).setDuration(opening?Motion.EXPAND:Motion.COLLAPSE).setInterpolator(Motion.ENTER);
+  return ui.motion.resize(opening);
  }
  private void toggleTask(TaskRow row){
   boolean open=expandedRow!=row;
@@ -129,7 +129,7 @@ final class TaskPage extends LinearLayout {
  private void pickDeadline(EditText field){pickDeadline(field,()->{});}
  private void pickDeadline(EditText field,Runnable selected){
   java.time.LocalDateTime old=TaskDeadline.parse(field.getText().toString());java.time.LocalDateTime date=old==null?java.time.LocalDateTime.now():old;
-  LinearLayout box=new LinearLayout(getContext());box.setOrientation(VERTICAL);DatePicker picker=new DatePicker(new android.view.ContextThemeWrapper(activity,R.style.SecondaryPicker));picker.init(date.getYear(),date.getMonthValue()-1,date.getDayOfMonth(),null);picker.setTag("task-date-picker");box.addView(picker);TimePicker time=new TimePicker(new android.view.ContextThemeWrapper(activity,R.style.TaskTimePickerTheme));time.setTag("task-time-picker");time.setIs24HourView(true);time.setHour(date.getHour());time.setMinute(date.getMinute());box.addView(time);ScrollView scroll=new ScrollView(getContext());scroll.addView(box);
+  LinearLayout box=new LinearLayout(getContext());box.setOrientation(VERTICAL);DatePicker picker=new DatePicker(new android.view.ContextThemeWrapper(activity,R.style.SecondaryPicker));picker.init(date.getYear(),date.getMonthValue()-1,date.getDayOfMonth(),null);picker.setTag("task-date-picker");box.addView(picker);TimePicker time=new TimePicker(new android.view.ContextThemeWrapper(activity,R.style.TaskTimePickerTheme));time.setTag("task-time-picker");time.setIs24HourView(true);time.setHour(date.getHour());time.setMinute(date.getMinute());box.addView(time);MinuteSteps.add(box,ui,time,picker);ScrollView scroll=new ScrollView(getContext());scroll.addView(box);
   AlertDialog dialog=new AlertDialog.Builder(activity,R.style.SecondaryDialog).setTitle("截止日期与时间").setView(scroll).setNegativeButton("取消",null).setPositiveButton("确定",(d,w)->{picker.clearFocus();time.clearFocus();field.setText(String.format(Locale.ROOT,"%04d-%02d-%02d %02d:%02d",picker.getYear(),picker.getMonth()+1,picker.getDayOfMonth(),time.getHour(),time.getMinute()));selected.run();}).create();deadlineDialog=dialog;dialog.setOnDismissListener(d->{if(deadlineDialog==dialog)deadlineDialog=null;});dialog.show();ui.styleDialog(dialog,false);
  }
  private void render(){
@@ -364,7 +364,7 @@ final class TaskPage extends LinearLayout {
  }
  private void removeTask(ChaoxingClient.Work work){
   LinearLayout list=lists[0];TaskRow removed=null;for(int i=0;i<list.getChildCount();i++)if(list.getChildAt(i) instanceof LinearLayout){LinearLayout group=(LinearLayout)list.getChildAt(i);for(int j=0;j<group.getChildCount();j++)if(group.getChildAt(j) instanceof TaskRow){TaskRow row=(TaskRow)group.getChildAt(j);if(ChaoxingCache.find(Collections.singletonList(row.work),work)!=null)removed=row;}}
-  if(removed==null||!list.isLaidOut()||!android.animation.ValueAnimator.areAnimatorsEnabled()){render();return;}
+  if(removed==null||!list.isLaidOut()||!ui.motion.enabled()){render();return;}
   // A pending expansion on this root would otherwise swallow the removal listener.
   android.transition.TransitionManager.endTransitions(list);
   int token=renderGeneration;android.transition.Transition transition=taskTransition(false);transition.addListener(new android.transition.Transition.TransitionListener(){public void onTransitionStart(android.transition.Transition t){}public void onTransitionEnd(android.transition.Transition t){if(!closed&&token==renderGeneration)render();}public void onTransitionCancel(android.transition.Transition t){}public void onTransitionPause(android.transition.Transition t){}public void onTransitionResume(android.transition.Transition t){}});
@@ -400,7 +400,10 @@ final class TaskPage extends LinearLayout {
   Map<String,Integer> names=new HashMap<>();for(ChaoxingClient.Subject course:snapshot.courses)names.put(course.name,names.getOrDefault(course.name,0)+1);
   for(ChaoxingClient.Subject course:snapshot.courses){
    if(list.getChildCount()>0)ui.popupDivider(list);
-   Switch choice=new Switch(getContext());choice.setText(course.name+(names.get(course.name)>1?"（"+course.key()+"）":""));choice.setTextColor(ui.INK);choice.setTextSize(15);choice.setMinHeight(ui.dp(56));choice.setPadding(ui.dp(16),ui.dp(12),ui.dp(16),ui.dp(12));choice.setSwitchPadding(ui.dp(16));choice.setSwitchMinWidth(ui.dp(52));choice.setShowText(false);choice.setSplitTrack(false);choice.setThumbTintList(null);choice.setTrackTintList(null);choice.setThumbDrawable(activity.getDrawable(R.drawable.settings_switch_thumb));choice.setTrackDrawable(activity.getDrawable(R.drawable.settings_switch_track));choice.setTag("task-course-"+course.key());choice.setChecked(!disabled.contains(course.key()));choice.setOnCheckedChangeListener((button,checked)->{if(checked)disabled.remove(course.key());else disabled.add(course.key());updateCount.run();});list.addView(choice,new LayoutParams(-1,-2));
+   Switch choice=ui.toggle("task-course-"+course.key(),null,!disabled.contains(course.key()));
+   choice.setText(course.name+(names.get(course.name)>1?"（"+course.key()+"）":""));choice.setTextColor(ui.INK);choice.setTextSize(15);
+   choice.setMinHeight(ui.dp(56));choice.setPadding(ui.dp(16),ui.dp(12),ui.dp(16),ui.dp(12));choice.setSwitchPadding(ui.dp(16));
+   choice.setOnCheckedChangeListener((button,checked)->{if(checked)disabled.remove(course.key());else disabled.add(course.key());updateCount.run();});list.addView(choice,new LayoutParams(-1,-2));
   }
   LinearLayout footer=new LinearLayout(getContext());footer.setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8));sheet.panel.addView(footer);
   Button save=taskButton(footer,"保存",()->{if(busy)return;Set<String> selected=new LinkedHashSet<>(disabled);saveChange(next->{next.disabledCourses.clear();next.disabledCourses.addAll(selected);},"课程加载设置已保存。",false,()->sheet.close(true));});save.setTag("task-courses-save");LayoutParams saveSize=new LayoutParams(-1,-2);saveSize.topMargin=ui.dp(8);saveSize.bottomMargin=ui.dp(12);save.setLayoutParams(saveSize);
@@ -421,7 +424,7 @@ final class TaskPage extends LinearLayout {
   TextView label=ui.text("课程 / 分类",13,ui.MUTED);label.setTypeface(null,Typeface.BOLD);label.setPadding(0,ui.dp(16),0,ui.dp(8));body.addView(label);
   LinearLayout field=new LinearLayout(getContext());field.setGravity(Gravity.CENTER_VERTICAL);android.graphics.drawable.GradientDrawable surface=ui.bg(ui.SURFACE,14);surface.setStroke(ui.dp(1),ui.DIVIDER);field.setBackground(surface);body.addView(field,new LayoutParams(-1,-2));
   EditText input=new EditText(getContext());input.setHint("选择课程或输入分类");input.setTextSize(16);input.setTextColor(ui.INK);input.setHintTextColor(ui.MUTED);input.setBackground(null);input.setPadding(ui.dp(16),ui.dp(12),0,ui.dp(12));input.setSingleLine(true);input.setMinHeight(ui.dp(SecondaryUi.CONTROL_HEIGHT));input.setContentDescription("课程 / 分类");field.addView(input,new LayoutParams(0,-2,1));
-  ImageButton arrow=new ImageButton(getContext());arrow.setImageResource(R.drawable.ic_expand);arrow.setImageTintList(android.content.res.ColorStateList.valueOf(ui.MUTED));arrow.setBackground(null);arrow.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));arrow.setScaleType(ImageView.ScaleType.CENTER);arrow.setContentDescription("选择课程分类");arrow.setTag("task-category-open");arrow.setFocusable(true);field.addView(arrow,new LayoutParams(ui.dp(48),ui.dp(48)));
+  ImageButton arrow=new ImageButton(getContext());arrow.setImageResource(R.drawable.ic_expand);arrow.setImageTintList(android.content.res.ColorStateList.valueOf(ui.MUTED));arrow.setBackground(null);arrow.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));arrow.setScaleType(ImageView.ScaleType.CENTER);arrow.setContentDescription("选择课程分类");arrow.setTag("task-category-open");arrow.setFocusable(true);ui.focusOutline(arrow);field.addView(arrow,new LayoutParams(ui.dp(48),ui.dp(48)));
   arrow.setOnClickListener(v->{
    MainActivity.NavigationOverlay picker=activity.new NavigationOverlay(true,"选择课程 / 分类",arrow);picker.menuWidth=264;picker.body.setTag("task-category-selection");picker.returnFocus=input;input.requestFocus();
    Set<String> names=new LinkedHashSet<>();if(snapshot!=null)for(ChaoxingClient.Subject course:snapshot.courses)names.add(course.name);for(ChaoxingClient.Work work:allTasks())if(!work.course.isEmpty())names.add(work.course);names.add("手动任务");

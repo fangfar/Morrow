@@ -8,6 +8,8 @@
         <item name="android:timePickerDialogTheme">@style/SecondaryDialog</item>
         <item name="android:colorAccent">?attr/appAccent</item>
         <item name="android:colorControlHighlight">@android:color/transparent</item>
+        <item name="fieldFill">@color/app_field</item>
+        <item name="fieldEdge">@color/app_divider</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowBackground">@color/app_surface</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
@@ -36,6 +38,7 @@
         <item name="android:textColorPrimary">@color/app_ink</item>
         <item name="android:textColorSecondary">@color/app_muted</item>
         <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.16</item>
         <item name="android:windowAnimationStyle">@style/CenterPopupMotion</item>
@@ -46,5 +49,23 @@
     </style>
     <style name="TaskSpinnerTimePicker" parent="android:style/Widget.Material.TimePicker">
         <item name="android:timePickerMode">spinner</item>
+    </style>
+    <style name="GlassControls">
+        <item name="appAccent">#111114</item>
+        <item name="appOnAccent">#FFFFFF</item>
+        <item name="appSelection">#E2E4EA</item>
+        <item name="fieldFill">#FEFEFF</item>
+        <item name="fieldEdge">#D8DCE4</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
+        <item name="android:colorControlActivated">?attr/appAccent</item>
+    </style>
+    <style name="PaperControls">
+        <item name="appAccent">#141413</item>
+        <item name="appOnAccent">#FAF9F5</item>
+        <item name="appSelection">#F0EEE6</item>
+        <item name="fieldFill">#FFFFFF</item>
+        <item name="fieldEdge">#DDD9CE</item>
+        <item name="android:colorAccent">?attr/appAccent</item>
+        <item name="android:colorControlActivated">?attr/appAccent</item>
     </style>
 </resources>

@@ -1,3 +1,4 @@
-<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="0dp" android:insetTop="2dp" android:insetRight="0dp" android:insetBottom="2dp">
-    <shape><solid android:color="@color/app_switch_thumb" /><corners android:radius="10dp" /><size android:width="26dp" android:height="20dp" /></shape>
-</inset>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true"><shape><solid android:color="?attr/appOnAccent" /><corners android:radius="10dp" /><size android:width="26dp" android:height="20dp" /></shape></item>
+    <item><shape><solid android:color="@color/app_switch_thumb" /><corners android:radius="10dp" /><size android:width="26dp" android:height="20dp" /></shape></item>
+</selector>

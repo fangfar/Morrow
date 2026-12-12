@@ -76,6 +76,7 @@ final class LiquidGlassChecks {
  static void run(NativeChecks runner){
   Bundle result=new Bundle();
   int status=Activity.RESULT_CANCELED;
+  Field remote=null;Object previousClient=null;
   try{
    Context context=runner.getTargetContext();
    check(context.getPackageName().equals("cn.courselens.qa"),"Run against the QA package");
@@ -85,11 +86,19 @@ final class LiquidGlassChecks {
    Appearance.pageStyle(context,Appearance.PageStyle.CLASSIC);
    Appearance.mode(context,Appearance.LIGHT);
    seed(context);
+   // Keep live announcements out of synthetic screenshots and interaction checks.
+   remote=RemoteConfigClient.class.getDeclaredField("instance");remote.setAccessible(true);previousClient=remote.get(null);
+   remote.set(null,new RemoteConfigClient(context,"qa-style-checks",()->{throw new java.io.IOException("offline fixture");}));
    MainActivity classic=NativeChecks.startQaActivity(runner);
    settled(runner);
    main(runner,()->{call(classic,"menu");tap(classic,"dark-mode-setting");});
    settled(runner);
-   MainActivity glass=change(runner,classic,"page-style-liquid-glass");
+   capture(runner,classic,"classic-light");
+   MainActivity quiet=change(runner,classic,"reduce-motion-row");
+   main(runner,()->check(Appearance.reduced(quiet)&&!Motion.of(quiet).enabled(),"Reduce motion ignored"));
+   MainActivity enabled=change(runner,quiet,"reduce-motion-row");
+   main(runner,()->check(!Appearance.reduced(enabled),"Motion setting stuck"));
+   MainActivity glass=change(runner,enabled,"page-style-liquid-glass");
    main(runner,()->{
     check(Appearance.glass(glass)&&find(glass,"page-style-liquid-glass").isSelected(),"Style selection did not persist");
     check(find(glass,"appearance-1").isSelected(),"Style switch changed display mode");
@@ -119,6 +128,7 @@ final class LiquidGlassChecks {
     });
     settled(runner);
     capture(runner,glass,page);
+    if(page.equals("tasks")||page.equals("parcels"))verifyDatedPicker(runner,glass,page);
    }
    main(runner,()->tap(glass,"nav-timetable"));
    settled(runner);
@@ -130,9 +140,26 @@ final class LiquidGlassChecks {
    capture(runner,dark,"dark-appearance");
    MainActivity restored=change(runner,dark,"page-style-classic");
    main(runner,()->check(!Appearance.glass(restored)&&find(restored,"page-style-classic").isSelected(),"Classic style did not restore"));
+   capture(runner,restored,"classic-dark");
    MainActivity paper=change(runner,restored,"page-style-paper");
    main(runner,()->check(Appearance.dark(paper)&&find(paper,"page-style-paper").isSelected(),"Paper did not preserve dark mode"));
    capture(runner,paper,"paper-dark");
+   main(runner,paper::onBackPressed);
+   settled(runner);
+   main(runner,()->tap(paper,"settings-times"));
+   settled(runner);
+   capture(runner,paper,"paper-dark-times");
+   main(runner,()->tap(paper,"class-time-1-start"));
+   settled(runner);
+   capture(runner,paper,"paper-dark-picker");
+   main(runner,()->{
+    android.app.TimePickerDialog picker=(android.app.TimePickerDialog)get(paper,"classPicker");
+    picker.getWindow().getDecorView().findViewWithTag("minute-step-15").performClick();
+    picker.getButton(-2).performClick();
+    check(((TextView)find(paper,"class-time-1-start")).getText().toString().equals("08:00"),"Cancel changed the draft");
+    paper.onBackPressed();
+   });
+   settled(runner);main(runner,()->tap(paper,"dark-mode-setting"));settled(runner);
    MainActivity lightPaper=change(runner,paper,"appearance-1");
    main(runner,()->check(Appearance.pageStyle(lightPaper)==Appearance.PageStyle.PAPER,"Display mode reset Paper"));
    capture(runner,lightPaper,"paper-appearance");
@@ -157,13 +184,38 @@ final class LiquidGlassChecks {
     });
     capture(runner,lightPaper,"paper-"+page);
    }
-   result.putString("stream","PASS: three styles, four synthetic pages per new style, dark mode, Paper font and reply actions. Dock: "+optical);
+   result.putString("stream","PASS: three styles in both modes, reduced motion, four synthetic pages per new style, class time cancel, deadline/reminder midnight rollover, Paper font and reply actions. Dock: "+optical);
    status=Activity.RESULT_OK;
   }catch(Throwable failure){
    result.putString("stream","FAIL: "+android.util.Log.getStackTraceString(failure));
-  }finally{runner.finish(status,result);}
+  }finally{
+   if(remote!=null)try{remote.set(null,previousClient);}catch(IllegalAccessException e){throw new AssertionError(e);}
+   runner.finish(status,result);
+  }
  }
 
+ private static void verifyDatedPicker(Instrumentation runner,MainActivity activity,String page)throws Exception{
+  boolean task=page.equals("tasks");
+  AtomicReference<android.app.AlertDialog> dialog=new AtomicReference<>();
+  main(runner,()->{
+   Object host=get(activity,task?"taskPage":"parcelPage");
+   Method open=host.getClass().getDeclaredMethod(task?"pickDeadline":"pickReminder",task?android.widget.EditText.class:ParcelRecord.class);
+   open.setAccessible(true);open.invoke(host,task?new android.widget.EditText(activity):new ParcelRecord());
+   dialog.set((android.app.AlertDialog)get(host,task?"deadlineDialog":"reminderDialog"));
+  });
+  settled(runner);
+  capture(runner,activity,page+"-picker");
+  main(runner,()->{
+   View decor=dialog.get().getWindow().getDecorView();
+   android.widget.TimePicker time=decor.findViewWithTag(task?"task-time-picker":"parcel-reminder-time");
+   android.widget.DatePicker date=decor.findViewWithTag(task?"task-date-picker":"parcel-reminder-date");
+   date.updateDate(2026,11,31);time.setHour(23);time.setMinute(55);
+   decor.findViewWithTag("minute-step-5").performClick();
+   check(time.getHour()==0&&time.getMinute()==0&&date.getYear()==2027&&date.getMonth()==0&&date.getDayOfMonth()==1,"Midnight rollover failed");
+   dialog.get().getButton(-2).performClick();
+  });
+  settled(runner);
+ }
  private static void seed(Context context)throws Exception{
   LocalDate monday=LocalDate.now(ZoneId.of("Asia/Shanghai")).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
   String courses=String.join("\n",

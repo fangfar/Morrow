@@ -21,7 +21,7 @@ final class PageStylePreview extends View {
   dark=Appearance.dark(context);
   glass=style==Appearance.PageStyle.LIQUID_GLASS;
   paper=style==Appearance.PageStyle.PAPER;
-  accent=Appearance.ACCENT_SWATCHES[Appearance.accent(context)];
+  accent=Appearance.swatch(context,Appearance.accent(context));
   air=new LinearGradient(0,0,WIDTH,HEIGHT,dark?0xff202833:0xffe4ecf4,
    dark?0xff182923:0xffe3f0ea,Shader.TileMode.CLAMP);
   setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

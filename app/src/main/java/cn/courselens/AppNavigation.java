@@ -26,6 +26,8 @@ final class AppNavigation extends LinearLayout {
  private final ImageButton[] tabs=new ImageButton[LABELS.length];
  private final int ink,glassMuted;
  private final boolean paper;
+ private final Motion.Profile profile;
+ private final android.graphics.Paint indicator=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
  private int muted;
  private final FrameLayout track;
  private final View lens;
@@ -39,6 +41,9 @@ final class AppNavigation extends LinearLayout {
  AppNavigation(Context context,int surface,int ink,int muted,int selected,IntConsumer onSelected){
   super(context);
   this.ink=ink;
+  profile=Motion.of(context);
+  lensProgress.themed(profile);
+  indicator.setColor(ink);
   paper=Appearance.pageStyle(context)==Appearance.PageStyle.PAPER;
   setTag("bottom-navigation");
   setOrientation(VERTICAL);
@@ -89,7 +94,7 @@ final class AppNavigation extends LinearLayout {
    tab.setMinimumHeight(dp(48));
    tab.setScaleType(ImageView.ScaleType.CENTER);
    tab.setBackground(null);
-   Motion.press(tab);
+   Motion.press(tab,profile);
    tab.setOnClickListener(v->onSelected.accept(index));
    tabs[i]=tab;
    if(track==null){
@@ -168,12 +173,12 @@ final class AppNavigation extends LinearLayout {
     captions[i].setTextColor(tint);
    }
   }
-  if(track==null||selected==previous)return;
+  if(selected==previous)return;
   lensStart=lensPosition;
   startStretch=lensStretch;
   if(previous>=0&&isLaidOut()&&isShown()){
    lensProgress.set(0f);
-   lensProgress.to(1f,LENS_DURATION,false,()->{});
+   lensProgress.to(1f,track==null?185:LENS_DURATION,false,()->{});
   }else lensProgress.set(1f);
  }
 
@@ -183,7 +188,20 @@ final class AppNavigation extends LinearLayout {
   return ((View)segment.getParent()).getLeft()+segment.getLeft()+segment.getWidth()*.5f;
  }
 
+ @Override protected void dispatchDraw(android.graphics.Canvas canvas){
+  super.dispatchDraw(canvas);
+  if(track!=null||selected<0)return;
+  float x=((View)tabs[0].getParent()).getLeft()+tabs[0].getLeft()+tabs[0].getWidth()*.5f
+    +lensPosition*(tabs[1].getLeft()-tabs[0].getLeft());
+  float y=paper?dp(1):getHeight()-getPaddingBottom()-dp(4);
+  float half=dp(paper?14:4),radius=Math.max(1,dp(1));
+  canvas.drawRoundRect(x-half,y-radius,x+half,y+radius,radius,radius,indicator);
+ }
  private void renderLens(float progress){
+  if(track==null){
+   lensPosition=lensStart+(selected-lensStart)*progress;
+   invalidate();return;
+  }
   lensPosition=lensStart+(selected-lensStart)*LENS_TRAVEL.getInterpolation(progress);
   int left=Math.max(0,Math.min(tabs.length-2,(int)Math.floor(lensPosition)));
   float offset=lensPosition-left;
@@ -221,7 +239,7 @@ final class AppNavigation extends LinearLayout {
  }
 
  @Override protected void onDetachedFromWindow(){
-  if(track!=null)lensProgress.set(1f);
+  lensProgress.set(1f);
   super.onDetachedFromWindow();
  }
 }

@@ -1,7 +1,5 @@
 package cn.courselens;
 
-import android.animation.ObjectAnimator;
-import android.animation.StateListAnimator;
 import android.app.*;
 import android.content.res.ColorStateList;
 import android.graphics.*;
@@ -15,37 +13,43 @@ final class SecondaryUi {
  static final int SPACE=8, CONTROL_HEIGHT=56, ICON_SIZE=48, CARD_RADIUS=16, MENU_WIDTH=168, MENU_VERTICAL_PADDING=SPACE;
  final int INK,MUTED,SURFACE,CARD,PRIMARY,AQUA,SOFT,NAVY,BLUE,DIVIDER,DANGER,DISABLED,ON_PRIMARY,HANDLE,COURSE_BORDER,NAV_MUTED,WARNING,CHIP;
  final boolean dark,glass,paper;
+ final Motion.Profile motion;
+ final float dim;
+ static int scrim(android.content.Context context){
+  return Appearance.dark(context)?0x69000000:Appearance.pageStyle(context)==Appearance.PageStyle.PAPER?0x36221c11:0x30000000;
+ }
  private final Activity activity;
  SecondaryUi(Activity activity){
-  this.activity=activity;activity.getTheme().applyStyle(Appearance.accentStyle(activity),true);
+  this.activity=activity;motion=Motion.of(activity);dim=Color.alpha(scrim(activity))/255f;
   dark=Appearance.dark(activity);Appearance.PageStyle style=Appearance.pageStyle(activity);
   glass=style==Appearance.PageStyle.LIQUID_GLASS;paper=style==Appearance.PageStyle.PAPER;
+  activity.getTheme().applyStyle(glass?R.style.GlassControls:paper?R.style.PaperControls:Appearance.accentStyle(activity),true);
   INK=color(R.color.app_ink);MUTED=color(R.color.app_muted);SURFACE=color(R.color.app_surface);CARD=color(R.color.app_card);PRIMARY=color(R.color.app_primary);AQUA=color(R.color.app_selected);SOFT=color(R.color.app_soft);NAVY=INK;BLUE=color(R.color.app_blue);DIVIDER=color(R.color.app_divider);DANGER=color(R.color.app_danger);DISABLED=color(R.color.app_disabled);ON_PRIMARY=color(R.color.app_on_primary);HANDLE=color(R.color.app_handle);COURSE_BORDER=color(R.color.app_course_border);NAV_MUTED=color(R.color.app_nav_muted);WARNING=color(R.color.app_warning);CHIP=color(R.color.app_chip);
  }
  private int color(int resource){
+  if(resource==R.color.app_primary)return Appearance.themeColor(activity,R.attr.appAccent);
+  if(resource==R.color.app_on_primary)return Appearance.themeColor(activity,R.attr.appOnAccent);
+  if(resource==R.color.app_selected)return Appearance.themeColor(activity,R.attr.appSelection);
   if(paper){
    if(resource==R.color.app_surface)return dark?0xff211f1b:0xfffaf9f5;
+   if(resource==R.color.app_handle)return dark?0xff746c60:0xffc3bfb5;
+   if(resource==R.color.app_danger)return dark?0xffffa98e:0xffa33f24;
    if(resource==R.color.app_card||resource==R.color.app_chip)return dark?0xff292620:Color.WHITE;
-   if(resource==R.color.app_ink||resource==R.color.app_primary||resource==R.color.app_blue)return dark?0xfff6f1e8:0xff141413;
+   if(resource==R.color.app_ink||resource==R.color.app_blue)return dark?0xfff6f1e8:0xff141413;
    if(resource==R.color.app_muted||resource==R.color.app_nav_muted)return dark?0xffc4bdb2:0xff5e5d59;
-   if(resource==R.color.app_on_primary)return dark?0xff211f1b:0xfffaf9f5;
-   if(resource==R.color.app_soft||resource==R.color.app_selected)return dark?0xff36312a:0xfff0eee6;
+   if(resource==R.color.app_soft)return dark?0xff36312a:0xfff0eee6;
    if(resource==R.color.app_divider||resource==R.color.app_course_border)return dark?0xff494238:0xffe6e3da;
   }
   if(glass){
    if(resource==R.color.app_surface)return LiquidGlassStyle.airBase(dark);
+   if(resource==R.color.app_handle)return dark?0xff777b87:0xffb2b6c0;
    if(resource==R.color.app_card||resource==R.color.app_chip)return dark?0xff25272f:0xfffefeff;
-   if(resource==R.color.app_ink||resource==R.color.app_primary||resource==R.color.app_blue)return dark?0xfff1f2f6:0xff111114;
+   if(resource==R.color.app_ink||resource==R.color.app_blue)return dark?0xfff1f2f6:0xff111114;
    if(resource==R.color.app_muted||resource==R.color.app_nav_muted)return dark?0xffbec0c9:0xff63636a;
-   if(resource==R.color.app_on_primary)return dark?0xff111114:Color.WHITE;
    if(resource==R.color.app_soft)return dark?0xff30323b:0xffeeeef2;
-   if(resource==R.color.app_selected)return dark?0xff3a3d48:0xffe2e4ea;
    if(resource==R.color.app_divider)return dark?0xff3b3d46:0xffe0e1e6;
    if(resource==R.color.app_danger)return dark?0xffffa985:0xffb23b17;
   }
-  if(resource==R.color.app_primary)return Appearance.themeColor(activity,R.attr.appAccent);
-  if(resource==R.color.app_on_primary)return Appearance.themeColor(activity,R.attr.appOnAccent);
-  if(resource==R.color.app_selected)return Appearance.themeColor(activity,R.attr.appSelection);
   return activity.getColor(resource);
  }
  int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
@@ -104,7 +108,7 @@ final class SecondaryUi {
  TextView popupItem(LinearLayout body,String label,Runnable run){TextView item=text(label,14,INK);item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(dp(16),dp(SPACE),dp(16),dp(SPACE));item.setMinHeight(dp(ICON_SIZE));item.setFocusable(true);item.setOnClickListener(v->run.run());popupChecked(item,false);focusOutline(item);body.addView(item,new LinearLayout.LayoutParams(-1,-2));return item;}
  void popupChecked(TextView item,boolean selected){android.graphics.drawable.Drawable mark=selected?activity.getDrawable(R.drawable.ic_check).mutate():new ColorDrawable(Color.TRANSPARENT);mark.setTint(INK);mark.setBounds(0,0,dp(18),dp(18));item.setCompoundDrawables(mark,null,null,null);item.setCompoundDrawablePadding(dp(8));item.setSelected(selected);}
  void popupDivider(LinearLayout body){View line=new View(activity);line.setBackgroundColor(DIVIDER);LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,dp(1));bounds.setMargins(dp(8),dp(2),dp(8),dp(2));body.addView(line,bounds);}
- void focusOutline(View view){outline(view,8,PRIMARY);Motion.press(view);}
+ void focusOutline(View view){outline(view,8,PRIMARY);Motion.press(view,motion);}
  private void outline(View view,int radius,int color){StateListDrawable states=new StateListDrawable();GradientDrawable outline=bg(Color.TRANSPARENT,radius);outline.setStroke(dp(2),color);states.addState(new int[]{android.R.attr.state_focused},outline);states.addState(new int[]{},new ColorDrawable(Color.TRANSPARENT));view.setForeground(states);}
  void glassControl(View view,boolean primary){
   view.setBackgroundTintList(null);
@@ -113,18 +117,7 @@ final class SecondaryUi {
  }
  private void glassFocus(View view,int color){
   outline(view,24,color);
-  StateListAnimator feedback=new StateListAnimator();
-  ObjectAnimator press=ObjectAnimator.ofPropertyValuesHolder(view,
-    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X,.97f),
-    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y,.97f));
-  ObjectAnimator release=ObjectAnimator.ofPropertyValuesHolder(view,
-    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X,1f),
-    android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y,1f));
-  press.setDuration(85);release.setDuration(Motion.PRESS);
-  press.setInterpolator(Motion.ENTER);release.setInterpolator(Motion.ENTER);
-  feedback.addState(new int[]{android.R.attr.state_pressed,android.R.attr.state_enabled},press);
-  feedback.addState(new int[]{},release);
-  view.setStateListAnimator(feedback);
+  Motion.press(view,motion);
  }
 
  static void buttonTextSize(Button button,int size){
@@ -132,6 +125,14 @@ final class SecondaryUi {
   button.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);button.setTextSize(size);
  }
 
+ Switch toggle(String tag,String label,boolean checked){
+  Switch toggle=new Switch(activity);toggle.setTag(tag);toggle.setContentDescription(label);
+  toggle.setMinHeight(dp(48));toggle.setSwitchMinWidth(dp(52));toggle.setShowText(false);toggle.setSplitTrack(false);
+  toggle.setThumbTintList(null);toggle.setTrackTintList(null);
+  toggle.setThumbDrawable(activity.getDrawable(R.drawable.settings_switch_thumb));
+  toggle.setTrackDrawable(activity.getDrawable(R.drawable.settings_switch_track));toggle.setChecked(checked);
+  return toggle;
+ }
  Button action(LinearLayout body,String label,Runnable run){
   Button button=new Button(activity);button.setText(label);buttonTextSize(button,15);button.setAllCaps(false);button.setTextColor(ON_PRIMARY);
   if(glass)glassControl(button,true);
@@ -178,12 +179,15 @@ final class SecondaryUi {
   };shell.setOrientation(LinearLayout.VERTICAL);shell.addView(row,new LinearLayout.LayoutParams(-1,-2));parent.addView(shell,index,original);
  }
  void styleDialog(AlertDialog dialog,boolean destructive){
-  Window window=dialog.getWindow();window.setLayout(Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(40),dp(440)),-2);window.setDimAmount(.16f);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(android.animation.ValueAnimator.areAnimatorsEnabled()?R.style.CenterPopupMotion:0);window.setBackgroundDrawable(popupSurface());
+  Window window=dialog.getWindow();window.setLayout(Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(40),dp(440)),-2);window.setDimAmount(dim);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(motion.dialog());window.setBackgroundDrawable(glass?bg(CARD,26):popupSurface());
+  // Match system icons to the page underneath the floating dialog.
+  androidx.core.view.WindowInsetsControllerCompat bars=new androidx.core.view.WindowInsetsControllerCompat(window,window.getDecorView());
+  bars.setAppearanceLightStatusBars(!dark);bars.setAppearanceLightNavigationBars(!dark);
   TextView message=dialog.findViewById(android.R.id.message);if(message==null||!message.isShown())message=window.getDecorView().findViewWithTag("remote-message");
   if(message!=null){message.setTextSize(15);message.setTextColor(MUTED);message.setLineSpacing(dp(4),1);message.setPadding(message.getPaddingLeft(),message.getPaddingTop(),message.getPaddingRight(),dp(16));}
   int dangerButton=dark?(glass?0xffa63712:0xffa83f56):DANGER;
   List<Button> buttons=new ArrayList<>();for(int which:new int[]{AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_POSITIVE}){Button button=dialog.getButton(which);if(button==null||button.getVisibility()!=View.VISIBLE)continue;boolean primary=which==AlertDialog.BUTTON_POSITIVE;button.setAllCaps(false);buttonTextSize(button,14);button.setTypeface(null,Typeface.NORMAL);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(48));button.setMinimumHeight(Math.max(dp(48),(int)Math.ceil(button.getTextSize()*1.4f)+dp(20)));button.setPadding(dp(16),dp(10),dp(16),dp(10));button.setSingleLine(false);button.setMaxLines(Integer.MAX_VALUE);
-   boolean danger=primary&&destructive;button.setTextColor(primary?(glass&&danger?Color.WHITE:ON_PRIMARY):INK);
+   boolean danger=primary&&destructive;button.setTextColor(primary?(danger?Color.WHITE:ON_PRIMARY):INK);
    if(glass&&!danger)glassControl(button,primary);
    else{button.setBackgroundTintList(null);button.setBackground(bg(primary?(danger?dangerButton:PRIMARY):SOFT,24));button.setStateListAnimator(null);focusOutline(button);}
    buttons.add(button);

@@ -11,7 +11,7 @@ final class MotionSheetDialog extends AlertDialog {
  MotionSheetDialog(Activity activity,View panel,boolean menu,View anchor){
   super(activity,R.style.MotionSurfaceDialog);this.panel=panel;this.menu=menu;
   overlay=new MotionOverlay(activity){@Override protected void onMeasure(int width,int height){FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();int available=MeasureSpec.getSize(height)-getPaddingBottom();if(menu){size.width=dp(SecondaryUi.MENU_WIDTH);placeMenu(MeasureSpec.getSize(width),available,anchor==null?null:anchorBounds(anchor));}else{size.height=-2;size.topMargin=Math.max(dp(24),safeTop());}super.onMeasure(width,height);}};
-  View shade=new View(activity);shade.setBackgroundColor(menu?android.graphics.Color.TRANSPARENT:0x26000000);shade.setOnClickListener(v->cancel());overlay.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+  View shade=new View(activity);shade.setBackgroundColor(menu?android.graphics.Color.TRANSPARENT:SecondaryUi.scrim(activity));shade.setOnClickListener(v->cancel());overlay.addView(shade,new FrameLayout.LayoutParams(-1,-1));
   FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(menu?dp(SecondaryUi.MENU_WIDTH):-1,-2,menu?Gravity.TOP|Gravity.END:Gravity.BOTTOM);overlay.addView(panel,size);panel.setClickable(true);overlay.bindMotion(panel,shade,menu,this::cancel);setView(overlay,0,0,0,0);getWindow().setWindowAnimations(0);
  }
  private int dp(int value){return Math.round(value*getContext().getResources().getDisplayMetrics().density);}

@@ -12,9 +12,9 @@ class MotionOverlay extends FrameLayout {
  boolean imeAnimating,overlapsAnchor;private VelocityTracker velocity;private ViewTreeObserver.OnPreDrawListener pending;
  private MotionOverlay parentSurface;
  private float menuPivotX=Float.NaN,menuPivotY=Float.NaN;
- private final boolean glass;
+ private final Motion.Profile profile;
  private Runnable dismiss=()->{};final Motion.Progress motion=new Motion.Progress(0f,this::renderMotion);
- MotionOverlay(Context context){super(context);glass=Appearance.glass(context);setClickable(true);}
+ MotionOverlay(Context context){super(context);profile=Motion.of(context);motion.themed(profile);setClickable(true);}
  void bindMotion(View panel,View shade,boolean menu,Runnable dismiss){
   this.panel=panel;this.shade=shade;this.menu=menu;this.dismiss=dismiss;panelPaddingBottom=panel.getPaddingBottom();
   ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=insets.getInsets(WindowInsetsCompat.Type.systemBars());safeTop=bars.top;setPadding(bars.left,0,bars.right,menu?Math.max(ime.bottom,bars.bottom):ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(menu||ime.bottom>0?0:bars.bottom));return insets;});
@@ -43,7 +43,7 @@ class MotionOverlay extends FrameLayout {
   size.topMargin=bottomOrigin?aboveBottom-size.height:Math.min(belowTop,bottomLimit-size.height);
   panel.setPivotY(bottomOrigin?size.height:0);size.gravity=Gravity.TOP|Gravity.LEFT;
   size.leftMargin=Math.max(gap,Math.min(anchor.right-getPaddingLeft()-size.width,available-size.width-gap));size.rightMargin=0;
-  if(glass){menuPivotX=Math.max(0,Math.min(size.width,anchor.exactCenterX()-getPaddingLeft()-size.leftMargin));menuPivotY=bottomOrigin?size.height:0;}
+  if(profile==Motion.Profile.GLASS){menuPivotX=Math.max(0,Math.min(size.width,anchor.exactCenterX()-getPaddingLeft()-size.leftMargin));menuPivotY=bottomOrigin?size.height:0;}
  }
  void placeMenuOverAnchor(int width,int height,Rect anchor){
   FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();int gap=Math.round(12*getResources().getDisplayMetrics().density),topLimit=safeTop+gap;
@@ -53,26 +53,26 @@ class MotionOverlay extends FrameLayout {
   bottomOrigin=true;menuPivotX=anchor.exactCenterX()-getPaddingLeft()-size.leftMargin;menuPivotY=anchor.exactCenterY()-size.topMargin;
  }
  void above(MotionOverlay parent){parentSurface=parent;renderMotion(motion.value);}
- private float distance(){return menu?getResources().getDisplayMetrics().density*6:Math.max(1,panel.getHeight());}
+ private float distance(){return menu?getResources().getDisplayMetrics().density*(profile==Motion.Profile.PAPER?3:6):Math.max(1,panel.getHeight());}
  private float baseTranslation(){return (menu&&!bottomOrigin?-1:1)*distance()*(1-motion.value);}
  private void renderMotion(float progress){
   if(panel==null)return;
   panel.setTranslationY(baseTranslation()+imeTranslation);panel.setAlpha(menu?progress:1f);
   float remaining=1f-progress;
-  float classicScale=.96f+.04f*progress;
-  panel.setScaleX(menu?(glass?1f-.23f*remaining:classicScale):1f);
-  panel.setScaleY(menu?(glass?1f-.36f*remaining:classicScale):1f);
+  float classicScale=profile==Motion.Profile.PAPER?1f:.96f+.04f*progress;
+  panel.setScaleX(menu?(profile==Motion.Profile.GLASS?1f-.13f*remaining:classicScale):1f);
+  panel.setScaleY(menu?(profile==Motion.Profile.GLASS?1f-.19f*remaining:classicScale):1f);
   shade.setAlpha(parentSurface!=null&&!parentSurface.menu?0:progress);
  }
  void showMotion(){
   removePending();closing=false;
-  pending=()->{removePending();if(!closing&&isAttachedToWindow()){panel.setPivotX(Float.isNaN(menuPivotX)?panel.getWidth():menuPivotX);panel.setPivotY(Float.isNaN(menuPivotY)?(bottomOrigin?panel.getHeight():0):menuPivotY);motion.to(1,menu?Motion.MENU_IN:Motion.SHEET_IN,false,()->{});}return true;};getViewTreeObserver().addOnPreDrawListener(pending);requestApplyInsets();
+  pending=()->{removePending();if(!closing&&isAttachedToWindow()){panel.setPivotX(Float.isNaN(menuPivotX)?panel.getWidth():menuPivotX);panel.setPivotY(Float.isNaN(menuPivotY)?(bottomOrigin?panel.getHeight():0):menuPivotY);motion.to(1,menu?Motion.MENU_IN:Motion.SHEET_IN,profile==Motion.Profile.GLASS&&!menu,()->{});}return true;};getViewTreeObserver().addOnPreDrawListener(pending);requestApplyInsets();
  }
  void hideMotion(boolean animate,Runnable end){closing=true;removePending();if(animate&&isAttachedToWindow())motion.to(0,menu?Motion.MENU_OUT:Motion.SHEET_OUT,false,end);else{motion.set(0);end.run();}}
  void cancelMotion(){removePending();motion.stop();recycleVelocity();parentSurface=null;}
  void beginBack(){removePending();backStart=motion.value;motion.stop();}
  void backProgress(float progress){removePending();motion.set(backStart*(1-progress));}
- void cancelBack(){closing=false;motion.to(1,Motion.SHEET_IN,true,()->{});}
+ void cancelBack(){closing=false;motion.to(1,menu?Motion.MENU_IN:Motion.SHEET_IN,true,()->{});}
  private void removePending(){if(pending!=null){if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnPreDrawListener(pending);pending=null;}}
  @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);renderMotion(motion.value);}
  private boolean scrollingAt(View view,float x,float y){
