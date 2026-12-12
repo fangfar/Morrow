@@ -43,7 +43,7 @@ final class SideNavigation extends FrameLayout {
  void setExtra(View extra){while(items.getChildCount()>destinations.length)items.removeViewAt(destinations.length);if(extra!=null)items.addView(extra);}
  void setChatTools(Runnable newChat){
   footer.removeAllViews();footer.setGravity(Gravity.CENTER_VERTICAL);
-  Button fresh=ui.action(footer,"聊天",()->choose(newChat));fresh.setTag("ai-history-new-chat");fresh.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_new_chat,0,0,0);fresh.getCompoundDrawables()[0].setTint(ui.ON_PRIMARY);fresh.setCompoundDrawablePadding(ui.dp(8));fresh.setLayoutParams(new LinearLayout.LayoutParams(-2,ui.dp(48)));
+  Button fresh=ui.action(footer,"聊天",()->choose(newChat));fresh.setTag("ai-history-new-chat");fresh.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_new_chat,0,0,0);fresh.getCompoundDrawables()[0].setTint(fresh.getCurrentTextColor());fresh.setCompoundDrawablePadding(ui.dp(8));fresh.setLayoutParams(new LinearLayout.LayoutParams(-2,ui.dp(48)));
   footer.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
   Button avatar=ui.iconAction(footer,R.drawable.ic_person,"设置",()->choose(settings));avatar.setTag("drawer-settings");
 

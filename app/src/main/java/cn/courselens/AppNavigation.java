@@ -117,7 +117,7 @@ final class AppNavigation extends LinearLayout {
     segment.addView(caption,labelSize);
     LayoutParams segmentSize=new LayoutParams(0,Math.max(dp(48),dp(30)+caption.getLineHeight()),1);
     items.addView(segment,segmentSize);
-    lens.getLayoutParams().height=segmentSize.height-dp(4);
+    lens.getLayoutParams().height=segmentSize.height;
    }
   }
   select(selected,muted);
@@ -211,9 +211,9 @@ final class AppNavigation extends LinearLayout {
   lensStretch=Math.min(.30f,lensStretch);
   float fraction=Math.max(0f,Math.min(1f,offset));
   float segmentWidth=segment(left).getWidth()+(segment(left+1).getWidth()-segment(left).getWidth())*fraction;
-  float scale=Math.min(1f,(segmentWidth-dp(4))/Math.max(1f,lens.getWidth()))*(1f+lensStretch);
+  float scale=segmentWidth/Math.max(1f,lens.getWidth())*(1f+lensStretch);
   scale=Math.max(.35f,scale);
-  float halfWidth=Math.min(track.getWidth()*.5f,lens.getWidth()*scale*.5f+dp(2));
+  float halfWidth=Math.min(track.getWidth()*.5f,lens.getWidth()*scale*.5f+dp(4));
   center=Math.max(halfWidth,Math.min(track.getWidth()-halfWidth,center));
   lens.setTranslationX(center-lens.getLeft()-lens.getWidth()*.5f);
   lens.setScaleX(scale);
@@ -229,6 +229,8 @@ final class AppNavigation extends LinearLayout {
    size.leftMargin=margin;
    size.rightMargin=margin;
    size.width=Math.min(dp(432),Math.max(0,available-2*margin));
+   // One cell at rest. The shader, fallback and touch area use the same bounds.
+   lens.getLayoutParams().width=Math.max(1,Math.round((size.width-2*dp(4))/(float)tabs.length));
   }
   super.onMeasure(width,height);
  }

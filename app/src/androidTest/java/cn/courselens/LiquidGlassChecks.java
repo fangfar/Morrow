@@ -96,6 +96,7 @@ final class LiquidGlassChecks {
    capture(runner,classic,"classic-light");
    MainActivity quiet=change(runner,classic,"reduce-motion-row");
    main(runner,()->check(Appearance.reduced(quiet)&&!Motion.of(quiet).enabled(),"Reduce motion ignored"));
+   capture(runner,quiet,"classic-toggle-on");
    MainActivity enabled=change(runner,quiet,"reduce-motion-row");
    main(runner,()->check(!Appearance.reduced(enabled),"Motion setting stuck"));
    MainActivity glass=change(runner,enabled,"page-style-liquid-glass");
@@ -128,7 +129,10 @@ final class LiquidGlassChecks {
     });
     settled(runner);
     capture(runner,glass,page);
-    if(page.equals("tasks")||page.equals("parcels"))verifyDatedPicker(runner,glass,page);
+    if(page.equals("ai"))verifyStrength(runner,glass,"glass");
+    if(page.equals("tasks")||page.equals("parcels")){
+     verifyDatedPicker(runner,glass,page);verifyEditor(runner,glass,page,"glass");
+    }
    }
    main(runner,()->tap(glass,"nav-timetable"));
    settled(runner);
@@ -183,8 +187,10 @@ final class LiquidGlassChecks {
      }
     });
     capture(runner,lightPaper,"paper-"+page);
+    if(page.equals("ai"))verifyStrength(runner,lightPaper,"paper");
+    if(page.equals("tasks")||page.equals("parcels"))verifyEditor(runner,lightPaper,page,"paper");
    }
-   result.putString("stream","PASS: three styles in both modes, reduced motion, four synthetic pages per new style, class time cancel, deadline/reminder midnight rollover, Paper font and reply actions. Dock: "+optical);
+   result.putString("stream","PASS: three styles in both modes, reduced motion, editor alignment, visible strength fill and popup, four synthetic pages per new style, class time cancel, deadline/reminder midnight rollover, Paper font and reply actions. Dock: "+optical);
    status=Activity.RESULT_OK;
   }catch(Throwable failure){
    result.putString("stream","FAIL: "+android.util.Log.getStackTraceString(failure));
@@ -194,6 +200,67 @@ final class LiquidGlassChecks {
   }
  }
 
+ private static void verifyEditor(Instrumentation runner,MainActivity activity,String page,String style)throws Exception{
+  boolean task=page.equals("tasks");
+  main(runner,()->tap(activity,task?"task-add":"parcel-manual-add"));
+  settled(runner);
+  capture(runner,activity,style+"-"+page+"-editor");
+  main(runner,()->{
+   View container=task?activity.findViewById(android.R.id.content):
+    ((android.app.Dialog)get(get(activity,"parcelPage"),"currentSheet")).getWindow().getDecorView();
+   View save=container.findViewWithTag(task?"task-editor-save":"parcel-editor-save");
+   ViewGroup row=(ViewGroup)save.getParent();
+   TextView cancel=(TextView)row.getChildAt(0);
+   check(cancel.getText().toString().equals("取消")&&row.getChildAt(1)==save,"Inconsistent action order");
+   check(Math.abs(save.getWidth()-cancel.getWidth())<=1&&save.getHeight()==cancel.getHeight(),"Unequal editor buttons");
+   check(cancel.getRight()<=save.getLeft()||cancel.getBottom()<=save.getTop(),"Editor buttons overlap");
+   View field=container.findViewWithTag(task?"task-editor-title":"parcel-editor-code");
+   int[] contentStart=new int[2],buttonStart=new int[2],buttonEnd=new int[2];
+   field.getLocationOnScreen(contentStart);cancel.getLocationOnScreen(buttonStart);save.getLocationOnScreen(buttonEnd);
+   check(Math.abs(contentStart[0]-buttonStart[0])<=1&&Math.abs(contentStart[0]+field.getWidth()-buttonEnd[0]-save.getWidth())<=1,
+    "Footer edges differ from input field");
+   android.graphics.Rect visible=new android.graphics.Rect();
+   check(save.getGlobalVisibleRect(visible)&&visible.height()>=save.getHeight()-1,"Editor action clipped");
+   cancel.performClick();
+  });
+  settled(runner);
+ }
+ private static void verifyStrength(Instrumentation runner,MainActivity activity,String style)throws Exception{
+  View message=find(activity,"ai-message");
+  android.view.inputmethod.InputMethodManager ime=activity.getSystemService(android.view.inputmethod.InputMethodManager.class);
+  main(runner,()->{message.requestFocus();ime.showSoftInput(message,0);});
+  settled(runner);settled(runner);
+  main(runner,()->tap(activity,"ai-strength"));
+  settled(runner);
+  android.app.Dialog dialog=(android.app.Dialog)get(activity,"aiStrengthDialog");
+  View content=dialog.findViewById(android.R.id.content);
+  AiStrengthSlider slider=content.findViewWithTag("ai-strength-slider");
+  for(int level:new int[]{1,3,0}){
+   View item=content.findViewWithTag("strength-level-"+level);
+   main(runner,()->check(item.performClick(),"Strength option not clickable"));
+   settled(runner);
+   main(runner,()->{
+    check(item.isSelected()&&slider.level()==level&&slider.getProgress()==level*1000,"Strength failed to settle");
+    int[] label=new int[2],bar=new int[2],anchor=new int[2];
+    item.getLocationOnScreen(label);slider.getLocationOnScreen(bar);find(activity,"ai-composer").getLocationOnScreen(anchor);
+    check(Math.abs(label[0]+item.getWidth()/2f-bar[0]-slider.getWidth()*(1+2*level)/8f)<2,"Detent label is off center");
+    check(label[1]+item.getHeight()<=anchor[1],"Strength popup overlaps trigger");
+   });
+   if(level!=0)capture(runner,activity,style+"-strength-"+level);
+   int[] position=new int[2];main(runner,()->slider.getLocationOnScreen(position));
+   Bitmap frame=runner.getUiAutomation().takeScreenshot();
+   try{
+    int active=(int)get(activity,"PRIMARY");
+    for(int gap=1;gap<=3;gap++){
+     int pixel=frame.getPixel(position[0]+slider.getWidth()*gap/4,position[1]+slider.getHeight()/2);
+     int delta=Math.abs(Color.red(pixel)-Color.red(active))+Math.abs(Color.green(pixel)-Color.green(active))+Math.abs(Color.blue(pixel)-Color.blue(active));
+     check((delta<12)==(gap<=level),"Wrong visible fill at level "+level+", gap "+gap);
+    }
+   }finally{frame.recycle();}
+  }
+  main(runner,()->{dialog.dismiss();message.clearFocus();ime.hideSoftInputFromWindow(message.getWindowToken(),0);});
+  settled(runner);
+ }
  private static void verifyDatedPicker(Instrumentation runner,MainActivity activity,String page)throws Exception{
   boolean task=page.equals("tasks");
   AtomicReference<android.app.AlertDialog> dialog=new AtomicReference<>();

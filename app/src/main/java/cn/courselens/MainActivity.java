@@ -338,7 +338,7 @@ public class MainActivity extends Activity {
   }
   base(false);LinearLayout header=new LinearLayout(this);header.setTag("home-header");header.setOrientation(LinearLayout.VERTICAL);LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(dp(16),dp(8),dp(16),dp(6));header.addView(toolbar);secondaryUi.menuAction(toolbar,this::openSideMenu);toolbar.addView(new View(this),new LinearLayout.LayoutParams(0,1));
   LinearLayout dates=new LinearLayout(this);dates.setOrientation(LinearLayout.VERTICAL);dates.setGravity(Gravity.CENTER);Calendar today=date();String monthDay=(today.get(Calendar.MONTH)+1)+(secondaryUi.glass||secondaryUi.paper?" 月 ":"月")+today.get(Calendar.DAY_OF_MONTH)+(secondaryUi.glass||secondaryUi.paper?" 日":"日");TextView title=text(monthDay,secondaryUi.glass?30:24,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setTag("primary-page-title");secondaryUi.paperTitle(title,32);dates.addView(title);TextView sub=text(weekCaption(),14,MUTED);sub.setGravity(Gravity.CENTER);sub.setSingleLine(true);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);weekLabel=sub;LinearLayout.LayoutParams subp=new LinearLayout.LayoutParams(-1,-2);subp.topMargin=dp(4);dates.addView(sub,subp);dates.setTag("home-date");dates.setMinimumHeight(dp(48));dates.setFocusable(true);dates.setContentDescription(title.getText()+"，"+sub.getText()+"，点击回到本周");dates.setTooltipText("回到本周");dates.setOnClickListener(v->changeWeek(currentWeek()));focusOutline(dates);toolbar.addView(dates,new LinearLayout.LayoutParams(0,-2,1));
-  TextView moduleSettings=icon(R.drawable.ic_more,"课表设置",this::timetableSettings);moduleSettings.setTag("timetable-settings");LinearLayout.LayoutParams settingsSize=new LinearLayout.LayoutParams(dp(48),dp(48));settingsSize.leftMargin=dp(8);toolbar.addView(moduleSettings,settingsSize);secondaryUi.headerStyle(toolbar);
+  TextView moduleSettings=icon(R.drawable.ic_more,"课表设置",this::timetableSettings);moduleSettings.setTag("timetable-settings");LinearLayout.LayoutParams settingsSize=new LinearLayout.LayoutParams(dp(48),dp(48));settingsSize.leftMargin=dp(8);toolbar.addView(moduleSettings,settingsSize);secondaryUi.headerStyle(toolbar);secondaryUi.fitHeader(toolbar,dates,title);
   daysBar=new FrameLayout(this);daysBar.setTag("week-days-viewport");header.addView(daysBar,new LinearLayout.LayoutParams(-1,dp(55)));
   TimetableScrollView scroll=new TimetableScrollView(this);timetableScroll=scroll;scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);
    pager=scroll.new WeekPager(this);pager.setOffscreenPageLimit(1);pager.setAdapter(new PagerAdapter(){public int getCount(){return 30;}public boolean isViewFromObject(View v,Object o){return v==o;}public Object instantiateItem(ViewGroup container,int position){WeekGrid grid=new WeekGrid();grid.shownWeek=position+1;grid.setTag("week-grid-"+grid.shownWeek);grid.days=weekDays(grid.shownWeek);daysBar.addView(grid.days,new FrameLayout.LayoutParams(-1,dp(55)));daysBar.post(daysBar::requestLayout);grid.addOnLayoutChangeListener((v,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->syncWeekDays());container.addView(grid);syncWeekDays();return grid;}public void destroyItem(ViewGroup container,int position,Object object){daysBar.removeView(((WeekGrid)object).days);container.removeView((View)object);}});pager.setCurrentItem(week-1,false);pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener(){public void onPageScrolled(int position,float offset,int pixels){syncWeekDays();}public void onPageSelected(int position){week=position+1;saveWeek();updateHeader();}public void onPageScrollStateChanged(int state){pagerState=state;scheduleRemoteNotice();}});content.addView(pager,new LinearLayout.LayoutParams(-1,timetableGridHeight(week)));
@@ -643,13 +643,60 @@ public class MainActivity extends Activity {
  private void loadAiChatSafely(){try{loadAiChat();}catch(Exception e){toast("聊天记录无法读取，原数据已保留。");}}
  private void aiScroll(ScrollView scroll){View content=scroll.getChildAt(0);if(content!=null&&content.getHeight()-scroll.getHeight()-scroll.getScrollY()<dp(160))scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
  private void aiMemory(){if("设置".equals(root.getTag()))aiMemoryFromMenu=true;else if(root==aiPage)aiMemoryFromMenu=false;if(aiSending){toast("请等待本次回复结束");return;}try{AiChats store=aiStore();LinearLayout body=secondary("项目记忆","该项目的聊天会使用这些记忆。",aiMemoryFromMenu?this::menu:this::showAiTab);EditText memory=field("输入项目记忆",false);memory.setTag("ai-memory-editor");memory.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);memory.setSingleLine(false);memory.setGravity(Gravity.TOP|Gravity.START);memory.setPadding(dp(16),dp(16),dp(16),dp(16));memory.setLineSpacing(dp(4),1);memory.setMinLines(8);memory.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8000)});memory.setText(store.project().getString("memory"));body.addView(memory);LinearLayout actions=secondaryUi.actionRow(body);body.removeView(actions);actions.setPadding(dp(16),dp(8),dp(16),dp(16));root.addView(actions,new LinearLayout.LayoutParams(-1,-2));if(store.project().has("memory_previous"))action(actions,"撤销上次记忆修改",()->{try{store.undoMemory();aiMemory();}catch(Exception e){toast("记忆未能撤销，请重试。");}});action(actions,"保存",()->{try{store.memory(memory.getText().toString());backPage();}catch(Exception e){toast("记忆未能保存，内容最多8000字。");}});}catch(Exception e){toast("项目记忆无法读取。");}}
- private void aiStrengthState(TextView button,int level){AiStrengthIcon icon=new AiStrengthIcon(level,PRIMARY);icon.setBounds(0,0,dp(24),dp(24));button.setCompoundDrawables(icon,null,null,null);button.setContentDescription("推理强度："+new String[]{"即时","轻度","深入","最高"}[Math.max(0,Math.min(3,level))]);}
+ private void aiStrengthState(TextView button,int level){AiStrengthIcon icon=new AiStrengthIcon(level,PRIMARY);int size=dp(secondaryUi.glass?20:24);icon.setBounds(0,0,size,size);button.setCompoundDrawables(icon,null,null,null);button.setContentDescription("推理强度："+new String[]{"即时","轻度","深入","最高"}[Math.max(0,Math.min(3,level))]);}
  private void aiStrength(TextView label){
-  if(aiStrengthDialog!=null)aiStrengthDialog.dismiss();Dialog dialog=new Dialog(this,R.style.SecondaryDialog);aiStrengthDialog=dialog;dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);FrameLayout mask=new FrameLayout(this);mask.setBackgroundColor((SURFACE&0xffffff)|0xe0000000);mask.setOnClickListener(v->dialog.dismiss());LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(24),dp(16),dp(24),dp(16));body.setClickable(true);mask.addView(body,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));String[] levels={"即时","轻度","深入","最高"};TextView title=text("",20,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);title.setPadding(0,0,0,dp(20));body.addView(title);
-  int selected;try{selected=aiStore().chat().optInt("strength",0);}catch(Exception e){toast("强度无法读取。");dialog.dismiss();return;}LinearLayout capsule=new LinearLayout(this);capsule.setGravity(Gravity.CENTER_VERTICAL);capsule.setBackground(bg(CARD,36));body.addView(capsule,new LinearLayout.LayoutParams(-1,dp(72)));
-  java.util.function.IntConsumer describe=level->{android.text.SpannableString value=new android.text.SpannableString(levels[level]+"推理强度");value.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY),0,levels[level].length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);title.setText(value);};describe.accept(selected);
-  AiStrengthSlider slider=new AiStrengthSlider(this,selected,PRIMARY,CARD,MUTED,level->{try{aiStore().strength(level);aiStrengthState(label,level);describe.accept(level);return true;}catch(Exception e){toast("强度未能保存。");return false;}});slider.setTag("ai-strength-slider");slider.setContentDescription("选择思考强度，当前"+levels[selected]);capsule.addView(slider,new LinearLayout.LayoutParams(-1,dp(64)));
-  dialog.setContentView(mask);dialog.setOnDismissListener(d->{if(aiStrengthDialog==dialog)aiStrengthDialog=null;});Window window=dialog.getWindow();window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);window.setWindowAnimations(secondaryUi.motion.dialog());dialog.show();window.setLayout(-1,-1);window.setGravity(Gravity.TOP);body.setVisibility(View.INVISIBLE);mask.post(()->{int[] anchor=new int[2],origin=new int[2];label.getLocationOnScreen(anchor);mask.getLocationOnScreen(origin);FrameLayout.LayoutParams position=(FrameLayout.LayoutParams)body.getLayoutParams();position.gravity=Gravity.TOP;position.topMargin=Math.max(dp(16),Math.min(mask.getHeight()-body.getHeight()-dp(16),anchor[1]+label.getHeight()/2-origin[1]-body.getHeight()+body.getPaddingBottom()+dp(36)));body.setLayoutParams(position);body.setVisibility(View.VISIBLE);});
+  if(aiStrengthDialog!=null&&aiStrengthDialog.isShowing())return;
+  int selected;
+  try{selected=Math.max(0,Math.min(3,aiStore().chat().optInt("strength",0)));}
+  catch(Exception e){toast("强度无法读取。");return;}
+  Dialog dialog=new Dialog(this,R.style.SecondaryDialog);aiStrengthDialog=dialog;
+  dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+  View composer=root.findViewWithTag("ai-composer");
+  LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+  body.setBackground(secondaryUi.cardSurface(24));body.setPadding(dp(8),dp(16),dp(8),dp(8));body.setClickable(true);
+  FrameLayout.LayoutParams bounds=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+  FrameLayout mask=new FrameLayout(this){
+   private final int[] anchor=new int[2],origin=new int[2];
+   @Override protected void onMeasure(int width,int height){
+    bounds.width=Math.min(dp(432),Math.max(1,MeasureSpec.getSize(width)-dp(32)));
+    super.onMeasure(width,height);
+   }
+   @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
+    super.onLayout(changed,left,top,right,bottom);
+    // Position before the first frame. Leave the draft and keyboard visible.
+    (composer==null?label:composer).getLocationOnScreen(anchor);getLocationOnScreen(origin);
+    int y=Math.min(getHeight()-body.getHeight()-dp(8),anchor[1]-origin[1]-body.getHeight()-dp(12));
+    body.offsetTopAndBottom(Math.max(dp(8),y)-body.getTop());
+   }
+  };
+  mask.setBackgroundColor(SecondaryUi.scrim(this));mask.setOnClickListener(v->dialog.dismiss());mask.addView(body,bounds);
+  TextView title=text("思考强度",18,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);
+  secondaryUi.paperTitle(title,21);title.setPadding(0,0,0,dp(10));body.addView(title);
+  String[] names={"即时","轻度","深入","最高"};
+  LinearLayout levels=new LinearLayout(this);levels.setBaselineAligned(false);
+  java.util.function.IntConsumer active=index->{
+   for(int i=0;i<names.length;i++){
+    TextView item=(TextView)levels.getChildAt(i);item.setSelected(i==index);
+    item.setTextColor(i==index?PRIMARY:MUTED);item.setTypeface(null,i==index?Typeface.BOLD:Typeface.NORMAL);
+   }
+  };
+  AiStrengthSlider slider=new AiStrengthSlider(this,selected,secondaryUi,level->{
+   try{aiStore().strength(level);aiStrengthState(label,level);active.accept(level);return true;}
+   catch(Exception e){toast("强度未能保存。");return false;}
+  });
+  slider.setTag("ai-strength-slider");slider.setContentDescription("选择思考强度，当前"+names[selected]);
+  body.addView(slider,new LinearLayout.LayoutParams(-1,dp(56)));
+  for(int i=0;i<names.length;i++){
+   int value=i;TextView item=text(names[i],14,INK);item.setTag("strength-level-"+i);
+   item.setGravity(Gravity.CENTER);item.setMinHeight(dp(48));item.setFocusable(true);
+   item.setAccessibilityDelegate(radioChoice);item.setOnClickListener(v->slider.commit(value));focusOutline(item);
+   levels.addView(item,new LinearLayout.LayoutParams(0,-1,1));
+  }
+  active.accept(selected);body.addView(levels,new LinearLayout.LayoutParams(-1,-2));
+  dialog.setContentView(mask);dialog.setOnDismissListener(d->{if(aiStrengthDialog==dialog)aiStrengthDialog=null;});
+  Window window=dialog.getWindow();window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+  window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+  window.setWindowAnimations(secondaryUi.motion.dialog());dialog.show();window.setLayout(-1,-1);window.setGravity(Gravity.TOP);
  }
  private void aiSetupGuide(LinearLayout history){
   View previous=history.findViewWithTag("ai-setup-guide");if(previous!=null)history.removeView(previous);
@@ -658,7 +705,10 @@ public class MainActivity extends Activity {
   LinearLayout guide=new LinearLayout(this);guide.setTag("ai-setup-guide");guide.setOrientation(LinearLayout.VERTICAL);guide.setGravity(Gravity.CENTER);guide.setPadding(dp(16),dp(aiChat.length()==0?64:16),dp(16),dp(24));
   TextView title=text(issue==null?"先配置 AI，再开始聊天":"检查 API 配置",20,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);guide.addView(title);
   TextView hint=text(issue==null?"添加供应商、模型和 API 密钥后即可使用。对话会发送到所选供应商，并可能产生 API 费用。":issue,14,MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(16),0,dp(16));guide.addView(hint);
-  action(guide,"前往配置",this::aiSettings).setTag("ai-setup-open");history.addView(guide,0,new LinearLayout.LayoutParams(-1,-2));
+  Button setup=action(guide,"前往配置",this::aiSettings);setup.setTag("ai-setup-open");if(secondaryUi.paper)secondaryUi.primaryAction(setup);
+  LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-2);
+  position.gravity=Gravity.CENTER_HORIZONTAL;setup.setLayoutParams(position);
+  history.addView(guide,0,new LinearLayout.LayoutParams(-1,-2));
  }
  private void aiWelcome(LinearLayout history){LinearLayout welcome=new LinearLayout(this);welcome.setTag("ai-welcome");welcome.setOrientation(LinearLayout.VERTICAL);welcome.setGravity(Gravity.CENTER);welcome.setPadding(dp(16),dp(96),dp(16),dp(32));TextView title=text("有什么可以帮你？",secondaryUi.glass?32:24,INK);title.setGravity(Gravity.CENTER);title.setTypeface(null,Typeface.BOLD);
   if(secondaryUi.paper){
@@ -694,7 +744,11 @@ public class MainActivity extends Activity {
  }
  private void aiChatChrome(LinearLayout page,ScrollView scroll,LinearLayout composer){
   View header=page.getChildAt(0);header.setTag("ai-top-bar");page.removeView(header);page.removeView(scroll);page.removeView(composer);FrameLayout viewport=new FrameLayout(this);viewport.setTag("ai-chat-viewport");page.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));scroll.setTag("ai-conversation-scroll");scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
-  View top=new View(this),bottom=new View(this);top.setTag("ai-top-fade");bottom.setTag("ai-bottom-fade");for(View fade:new View[]{top,bottom}){fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);fade.setFocusable(false);fade.setClickable(false);}if(secondaryUi.paper)bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{SURFACE,SURFACE,SURFACE&0x00ffffff}));top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(SURFACE&0x00ffffff)|0xf5000000,(SURFACE&0x00ffffff)|0xe6000000,SURFACE&0x00ffffff}));if(!secondaryUi.paper)bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{(SURFACE&0x00ffffff)|0xeb000000,(SURFACE&0x00ffffff)|0x80000000,SURFACE&0x00ffffff}));viewport.addView(top,new FrameLayout.LayoutParams(-1,dp(96),Gravity.TOP));viewport.addView(bottom,new FrameLayout.LayoutParams(-1,dp(88),Gravity.BOTTOM));viewport.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));FrameLayout.LayoutParams input=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);input.setMargins(dp(16),0,dp(16),dp(12));viewport.addView(composer,input);
+  View top=new View(this),bottom=new View(this);top.setTag("ai-top-fade");bottom.setTag("ai-bottom-fade");for(View fade:new View[]{top,bottom}){fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);fade.setFocusable(false);fade.setClickable(false);}
+  top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(SURFACE&0x00ffffff)|0xf5000000,(SURFACE&0x00ffffff)|0xe6000000,SURFACE&0x00ffffff}));
+  // The transition ends above the input. No history text should show through a multiline draft.
+  bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{SURFACE,SURFACE,SURFACE,SURFACE,SURFACE,SURFACE,SURFACE,SURFACE&0x00ffffff}));
+  viewport.addView(top,new FrameLayout.LayoutParams(-1,dp(96),Gravity.TOP));viewport.addView(bottom,new FrameLayout.LayoutParams(-1,dp(88),Gravity.BOTTOM));viewport.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));FrameLayout.LayoutParams input=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);input.setMargins(dp(16),0,dp(16),dp(12));viewport.addView(composer,input);
   View.OnLayoutChangeListener fit=(v,l,t,r,b,ol,ot,or,ob)->fitAiChatChrome(page);
   header.addOnLayoutChangeListener(fit);composer.addOnLayoutChangeListener(fit);aiComposerExpanded(false);fitAiChatChrome(page);
  }
@@ -711,7 +765,7 @@ public class MainActivity extends Activity {
   int start=header.getHeight()+dp(8),end=composer.getHeight()+dp(32)+dockOverlap;
   if(scroll.getPaddingTop()!=start||scroll.getPaddingBottom()!=end)scroll.setPadding(0,start,0,end);
   if(top.getLayoutParams().height!=start+dp(32)){top.getLayoutParams().height=start+dp(32);top.requestLayout();}
-  if(bottom.getLayoutParams().height!=end+dp(24)){bottom.getLayoutParams().height=end+dp(24);bottom.requestLayout();}
+  if(bottom.getLayoutParams().height!=end+dp(12)){bottom.getLayoutParams().height=end+dp(12);bottom.requestLayout();}
  }
 
  private void aiAttachments(View anchor,TextView strength){
@@ -850,20 +904,18 @@ public class MainActivity extends Activity {
    choice.setBackground(frame);
    choice.setOnClickListener(v->choosePageStyle(style));
    focusOutline(choice);
-   choice.addView(new PageStylePreview(this,style),new LinearLayout.LayoutParams(-1,dp(92)));
-   LinearLayout caption=new LinearLayout(this);
-   caption.setGravity(Gravity.CENTER_VERTICAL);
-   caption.setMinimumHeight(dp(32));
-   caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-   TextView label=text(style.label,14,INK);
-   label.setTypeface(null,Typeface.BOLD);
-   caption.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-   ImageView mark=new ImageView(this);
-   mark.setImageResource(R.drawable.ic_check);
-   mark.setColorFilter(INK);
-   mark.setVisibility(selected?View.VISIBLE:View.GONE);
-   caption.addView(mark,new LinearLayout.LayoutParams(dp(18),dp(18)));
-   choice.addView(caption,new LinearLayout.LayoutParams(-1,-2));
+   FrameLayout preview=new FrameLayout(this);
+   preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+   preview.addView(new PageStylePreview(this,style),new FrameLayout.LayoutParams(-1,-1));
+   if(selected){
+    ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_check);mark.setColorFilter(secondaryUi.ON_PRIMARY);
+    mark.setBackground(bg(PRIMARY,12));mark.setPadding(dp(3),dp(3),dp(3),dp(3));
+    preview.addView(mark,new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END));
+   }
+   choice.addView(preview,new LinearLayout.LayoutParams(-1,dp(92)));
+   TextView label=text(style.label,14,INK);label.setGravity(Gravity.CENTER);label.setMinHeight(dp(32));
+   label.setTypeface(null,Typeface.BOLD);label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+   choice.addView(label,new LinearLayout.LayoutParams(-1,-2));
    LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
    if(group.getChildCount()>0)size.leftMargin=dp(8);
    group.addView(choice,size);
@@ -1056,7 +1108,7 @@ public class MainActivity extends Activity {
   widgetDialog=guide.show();styleDialog(widgetDialog,false);
  }
  private void edit(Runnable back){
-  LinearLayout body=secondary("课程管理","",back);LinearLayout bar=(LinearLayout)root.getChildAt(0);bar.removeView(bar.findViewWithTag("header-spacer"));bar.addView(new View(this),1,new LinearLayout.LayoutParams(dp(56),1));TextView add=icon(R.drawable.ic_add,"添加课程",()->courseForm(null,-1,()->edit(back)));add.setTag("manage-add-course");bar.addView(add,new LinearLayout.LayoutParams(dp(48),dp(48)));
+  LinearLayout body=secondary("课程管理","",back);LinearLayout bar=(LinearLayout)root.getChildAt(0);bar.removeView(bar.findViewWithTag("header-spacer"));TextView add=icon(R.drawable.ic_add,"添加课程",()->courseForm(null,-1,()->edit(back)));add.setTag("manage-add-course");bar.addView(add,new LinearLayout.LayoutParams(dp(48),dp(48)));
   List<Course> courses=Course.parse(data);Map<String,List<Course>> groups=new LinkedHashMap<>();for(Course c:courses)groups.computeIfAbsent(c.name,key->new ArrayList<>()).add(c);
   if(courses.isEmpty()){body.setGravity(Gravity.CENTER);TextView empty=text("暂无课程",18,INK);empty.setGravity(Gravity.CENTER);body.addView(empty);action(body,"添加课程",()->courseForm(null,-1,()->edit(back))).setTag("manage-empty-add");return;}
   LinearLayout list=settingsGroup(body,"");for(List<Course> group:groups.values()){Course first=group.get(0);option(list,R.drawable.ic_notes,SchoolParser.clean(first.name),group.size()>1?group.size()+" 个上课时段":"",()->courseForm(first,courses.indexOf(first),()->edit(back))).setTag("manage-course-"+courses.indexOf(first));}
@@ -1165,7 +1217,7 @@ public class MainActivity extends Activity {
    for(int i=0;i<options.length;i++){
     final int position=i;RadioButton option=new RadioButton(MainActivity.this);options[i]=option;option.setButtonDrawable(null);option.setGravity(Gravity.CENTER);SecondaryUi.buttonTextSize(option,15);option.setPadding(dp(8),dp(10),dp(8),dp(10));option.setTag("choice-option-"+i);option.setTextColor(NAVY);option.setLineSpacing(dp(3),1);option.setOnClickListener(v->{if(!open)return;selected.setSelection(position);close(true);});
    }
-   Button cancel=action(panel,"取消",()->close(true));cancel.setTag("choice-cancel");cancel.setTextColor(NAVY);cancel.setBackgroundTintList(android.content.res.ColorStateList.valueOf(SURFACE));LinearLayout.LayoutParams footer=(LinearLayout.LayoutParams)cancel.getLayoutParams();footer.topMargin=dp(16);footer.bottomMargin=0;
+   Button cancel=action(panel,"取消",()->close(true));cancel.setTag("choice-cancel");secondaryUi.neutralAction(cancel);LinearLayout.LayoutParams footer=(LinearLayout.LayoutParams)cancel.getLayoutParams();footer.topMargin=dp(16);footer.bottomMargin=0;
    bindMotion(panel,shade,false,()->close(true));
   }
   @Override protected void onMeasure(int widthSpec,int heightSpec){
@@ -1204,7 +1256,7 @@ public class MainActivity extends Activity {
    day=courseChoice(card,"星期",new String[]{"星期一","星期二","星期三","星期四","星期五","星期六","星期日"},initial==null?0:initial.day-1,"course-day"+suffix);
    String[] units=new String[START_TIMES.length];for(int i=0;i<units.length;i++)units[i]="第 "+(i+1)+" 节";
    start=courseChoice(card,"开始节次",units,initial==null?0:initial.start-1,"course-start"+suffix);end=courseChoice(card,"结束节次",units,initial==null?1:initial.end-1,"course-end"+suffix);
-   LinearLayout weeks=card;weeks.addView(text("具体周次 · 可多选",18,INK));TextView summary=text("",13,MUTED);summary.setTag("course-weeks-summary"+suffix);summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);summary.setPadding(0,dp(12),0,dp(8));weeks.addView(summary);Runnable update=()->{StringBuilder value=new StringBuilder();for(int w=1;w<=30;w++)if(selected[w-1]!=null&&selected[w-1].isChecked()){if(value.length()>0)value.append(",");value.append(w);}summary.setText(value.length()==0?"请选择至少一个教学周":CourseDisplay.prettyWeeks(new Course(1,1,1,"","",value.toString())));summary.setTextColor(value.length()==0?DANGER:MUTED);};LinearLayout quick=new LinearLayout(MainActivity.this);weeks.addView(quick);String[] shortcuts={"全选","单周","双周","清空"};for(int i=0;i<4;i++){final int mode=i;Button button=new Button(MainActivity.this);button.setText(shortcuts[i]);button.setStateListAnimator(null);button.setElevation(0);button.setTranslationZ(0);button.setBackgroundTintList(null);SecondaryUi.buttonTextSize(button,12);button.setAllCaps(false);button.setPadding(0,0,0,0);button.setMinWidth(0);button.setTextColor(PRIMARY);button.setBackgroundResource(R.drawable.form_field);button.setTag("course-weeks-"+i+suffix);button.setOnClickListener(v->{for(int w=1;w<=30;w++)selected[w-1].setChecked(mode==0||(mode==1&&w%2==1)||(mode==2&&w%2==0));update.run();});LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(0,dp(48),1);if(i>0)qp.leftMargin=dp(6);quick.addView(button,qp);}for(int first=1;first<=30;first+=5){LinearLayout row=new LinearLayout(MainActivity.this);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);weeks.addView(row,rp);for(int w=first;w<first+5;w++){ToggleButton button=new ToggleButton(MainActivity.this);selected[w-1]=button;button.setStateListAnimator(null);button.setElevation(0);button.setTranslationZ(0);button.setBackgroundTintList(null);button.setTextOn(""+w);button.setTextOff(""+w);button.setTextColor(INK);SecondaryUi.buttonTextSize(button,14);button.setMinWidth(0);button.setPadding(0,0,0,0);button.setTag("course-week-"+w+suffix);button.setContentDescription("第"+w+"周");button.setBackgroundResource(R.drawable.form_field);button.setOnCheckedChangeListener((v,on)->{if(on)button.setBackground(bg(PRIMARY,10));else button.setBackgroundResource(R.drawable.form_field);button.setTextColor(on?ON_PRIMARY:INK);update.run();});button.setChecked(initial==null?w==week:initial.active(w));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(48),1);if(w>first)bp.leftMargin=dp(6);row.addView(button,bp);}}update.run();
+   LinearLayout weeks=card;weeks.addView(text("具体周次 · 可多选",18,INK));TextView summary=text("",13,MUTED);summary.setTag("course-weeks-summary"+suffix);summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);summary.setPadding(0,dp(12),0,dp(8));weeks.addView(summary);Runnable update=()->{StringBuilder value=new StringBuilder();for(int w=1;w<=30;w++)if(selected[w-1]!=null&&selected[w-1].isChecked()){if(value.length()>0)value.append(",");value.append(w);}summary.setText(value.length()==0?"请选择至少一个教学周":CourseDisplay.prettyWeeks(new Course(1,1,1,"","",value.toString())));summary.setTextColor(value.length()==0?DANGER:MUTED);};LinearLayout quick=new LinearLayout(MainActivity.this);weeks.addView(quick);String[] shortcuts={"全选","单周","双周","清空"};for(int i=0;i<4;i++){final int mode=i;Button button=new Button(MainActivity.this);button.setText(shortcuts[i]);button.setStateListAnimator(null);button.setElevation(0);button.setTranslationZ(0);button.setBackgroundTintList(null);SecondaryUi.buttonTextSize(button,12);button.setAllCaps(false);button.setGravity(Gravity.CENTER);button.setPadding(0,0,0,0);button.setMinWidth(0);button.setTextColor(PRIMARY);button.setBackgroundResource(R.drawable.form_field);button.setTag("course-weeks-"+i+suffix);button.setOnClickListener(v->{for(int w=1;w<=30;w++)selected[w-1].setChecked(mode==0||(mode==1&&w%2==1)||(mode==2&&w%2==0));update.run();});LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(0,dp(48),1);if(i>0)qp.leftMargin=dp(6);quick.addView(button,qp);}for(int first=1;first<=30;first+=5){LinearLayout row=new LinearLayout(MainActivity.this);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);weeks.addView(row,rp);for(int w=first;w<first+5;w++){ToggleButton button=new ToggleButton(MainActivity.this);selected[w-1]=button;button.setStateListAnimator(null);button.setElevation(0);button.setTranslationZ(0);button.setBackgroundTintList(null);button.setTextOn(""+w);button.setTextOff(""+w);button.setTextColor(INK);SecondaryUi.buttonTextSize(button,14);button.setMinWidth(0);button.setPadding(0,0,0,0);button.setGravity(Gravity.CENTER);button.setTag("course-week-"+w+suffix);button.setContentDescription("第"+w+"周");button.setBackgroundResource(R.drawable.form_field);button.setOnCheckedChangeListener((v,on)->{if(on)button.setBackground(bg(PRIMARY,16));else button.setBackgroundResource(R.drawable.form_field);button.setTextColor(on?ON_PRIMARY:INK);update.run();});button.setChecked(initial==null?w==week:initial.active(w));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,dp(48),1);if(w>first)bp.leftMargin=dp(6);row.addView(button,bp);}}update.run();
   }
   Course value(String name){
    if(end.getSelectedItemPosition()<start.getSelectedItemPosition())throw new IllegalArgumentException("结束节次不能早于开始节次");

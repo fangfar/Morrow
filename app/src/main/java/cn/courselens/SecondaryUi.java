@@ -87,10 +87,10 @@ final class SecondaryUi {
   return states;
  }
  private GradientDrawable glassSurface(boolean primary,boolean pressed){
-  int color=primary?(dark?0xfff1f2f6:0xff111114):(dark?0xff454952:0xffffffff);
+  int color=primary?(dark?0xfff1f2f6:0xff111114):(dark?0xff454952:0xffeeeff4);
   int alpha=primary?(pressed?0xff:0xeb):(pressed?0xf2:0xb8);
   GradientDrawable shape=bg((color&0x00ffffff)|(alpha<<24),24);
-  int rim=primary?(dark?0xfffefeff:0xff555661):(dark?0xff737884:0xfffefeff);
+  int rim=primary?(dark?0xfffefeff:0xff555661):(dark?0xff737884:0xffdfe1e8);
   shape.setStroke(Math.max(1,dp(1)),rim);
   return shape;
  }
@@ -126,31 +126,73 @@ final class SecondaryUi {
  }
 
  Switch toggle(String tag,String label,boolean checked){
-  Switch toggle=new Switch(activity);toggle.setTag(tag);toggle.setContentDescription(label);
+  Switch toggle=new Switch(activity){
+   @Override public void setChecked(boolean value){
+    super.setChecked(value);
+    if(!motion.enabled())jumpDrawablesToCurrentState();
+   }
+  };
+  toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+  toggle.setTag(tag);toggle.setContentDescription(label);
   toggle.setMinHeight(dp(48));toggle.setSwitchMinWidth(dp(52));toggle.setShowText(false);toggle.setSplitTrack(false);
   toggle.setThumbTintList(null);toggle.setTrackTintList(null);
   toggle.setThumbDrawable(activity.getDrawable(R.drawable.settings_switch_thumb));
   toggle.setTrackDrawable(activity.getDrawable(R.drawable.settings_switch_track));toggle.setChecked(checked);
   return toggle;
  }
- Button action(LinearLayout body,String label,Runnable run){
-  Button button=new Button(activity);button.setText(label);buttonTextSize(button,15);button.setAllCaps(false);button.setTextColor(ON_PRIMARY);
+ void neutralAction(Button button){
+  button.setTextColor(INK);button.setBackgroundTintList(null);
+  if(glass)glassControl(button,false);
+  else button.setBackground(paper?paperSurface(SOFT,24):bg(SOFT,24));
+ }
+ void primaryAction(Button button){
+  button.setTextColor(ON_PRIMARY);button.setBackgroundTintList(null);
   if(glass)glassControl(button,true);
-  else if(paper){
-   button.setTextColor(INK);button.setBackgroundTintList(null);
-   button.setBackground(paperSurface(SOFT,24));focusOutline(button);
-  }else{
-   button.setBackground(bg(PRIMARY,24));button.setStateListAnimator(null);
+  else{
+   button.setBackground(bg(PRIMARY,24));
    button.setBackgroundTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,PRIMARY}));
    focusOutline(button);
   }
-  button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(ICON_SIZE));button.setMinimumHeight(dp(ICON_SIZE));button.setPadding(dp(16),dp(SPACE),dp(16),dp(SPACE));button.setOnClickListener(v->run.run());
-  boolean row="secondary-actions".equals(body.getTag());
-  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:!glass&&!paper&&body.getOrientation()==LinearLayout.VERTICAL?-1:-2,row?-1:-2,row?1:0);
-  if((glass||paper)&&!row&&body.getOrientation()==LinearLayout.VERTICAL)lp.gravity=Gravity.END;
-  lp.topMargin=row?0:dp(8);lp.bottomMargin=row?0:dp(12);if(row&&body.getChildCount()>0)lp.leftMargin=dp(8);body.addView(button,lp);return button;
  }
- LinearLayout actionRow(LinearLayout body){LinearLayout row=new LinearLayout(activity);row.setTag("secondary-actions");row.setGravity(Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);bounds.setMargins(0,dp(16),0,dp(12));body.addView(row,bounds);return row;}
+ Button action(LinearLayout body,String label,Runnable run){
+  Button button=new Button(activity);button.setText(label);buttonTextSize(button,15);button.setAllCaps(false);
+  boolean row="secondary-actions".equals(body.getTag());
+  if(paper&&!row){neutralAction(button);focusOutline(button);}else primaryAction(button);
+  button.setGravity(Gravity.CENTER);button.setMinWidth(0);button.setMinimumWidth(0);button.setMinHeight(dp(ICON_SIZE));button.setMinimumHeight(dp(ICON_SIZE));
+  button.setPadding(dp(16),dp(SPACE),dp(16),dp(SPACE));button.setOnClickListener(v->run.run());
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:body.getOrientation()==LinearLayout.VERTICAL?-1:-2,row?-1:-2,row?1:0);
+  lp.topMargin=row?0:dp(8);lp.bottomMargin=row?0:dp(12);body.addView(button,lp);return button;
+ }
+ // Use actual text metrics, including font scaling. Re-evaluate on rotation and when actions change.
+ LinearLayout actionStrip(){
+  LinearLayout row=new LinearLayout(activity){
+   @Override protected void onMeasure(int width,int height){
+    int count=0,widest=0;
+    for(int i=0;i<getChildCount();i++){
+     TextView child=(TextView)getChildAt(i);if(child.getVisibility()==GONE)continue;
+     int text=(int)Math.ceil(android.text.Layout.getDesiredWidth(child.getText(),child.getPaint()));
+     widest=Math.max(widest,text+child.getCompoundPaddingLeft()+child.getCompoundPaddingRight());count++;
+    }
+    int available=MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight();
+    boolean stack=count>1&&MeasureSpec.getMode(width)!=MeasureSpec.UNSPECIFIED&&widest*count+dp(SPACE)*(count-1)>available;
+    setOrientation(stack?VERTICAL:HORIZONTAL);
+    int gap=0;
+    for(int i=0;i<getChildCount();i++){
+     View child=getChildAt(i);if(child.getVisibility()==GONE)continue;
+     LayoutParams lp=(LayoutParams)child.getLayoutParams();
+     lp.width=stack?-1:0;lp.height=stack?-2:-1;lp.weight=stack?0:1;
+     lp.setMargins(stack?0:gap,stack?gap:0,0,0);gap=dp(SPACE);
+    }
+    super.onMeasure(width,height);
+   }
+  };
+  row.setTag("secondary-actions");row.setBaselineAligned(false);row.setGravity(Gravity.CENTER_VERTICAL);
+  return row;
+ }
+ LinearLayout actionRow(LinearLayout body){
+  LinearLayout row=actionStrip();LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,-2);
+  bounds.setMargins(0,dp(16),0,dp(12));body.addView(row,bounds);return row;
+ }
  void styleIcon(TextView view,int drawable){
   view.setTextColor(INK);view.setBackgroundTintList(null);
   if(glass)glassControl(view,false);
@@ -160,18 +202,24 @@ final class SecondaryUi {
   view.setClipToOutline(true);
   Drawable icon=activity.getDrawable(drawable).mutate();
   icon.setTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{DISABLED,INK}));
-  int size=dp(glass?20:24),padding=dp(glass?14:12);
-  icon.setBounds(0,0,size,size);view.setCompoundDrawables(icon,null,null,null);view.setPadding(padding,0,padding,0);
+  int size=dp(glass?20:24),space=dp(ICON_SIZE)-size;
+  icon.setBounds(0,0,size,size);view.setCompoundDrawables(icon,null,null,null);
+  view.setPadding(space/2,0,space-space/2,0);
  }
  Button iconAction(LinearLayout body,int drawable,String label,Runnable run){Button button=action(body,"",run);button.setContentDescription(label);button.setTooltipText(label);styleIcon(button,drawable);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(ICON_SIZE),dp(ICON_SIZE));lp.leftMargin=dp(8);body.updateViewLayout(button,lp);return button;}
  Button menuAction(LinearLayout body,Runnable run){Button button=iconAction(body,R.drawable.ic_menu,"打开导航菜单",run);button.setTag("side-menu-button");LinearLayout.LayoutParams size=(LinearLayout.LayoutParams)button.getLayoutParams();size.leftMargin=0;size.rightMargin=dp(8);return button;}
  void headerStyle(LinearLayout row){row.setBaselineAligned(false);row.setPadding(dp(16),dp(8),dp(16),dp(6));for(int i=0;i<row.getChildCount();i++){View child=row.getChildAt(i);if(child.getLayoutParams() instanceof LinearLayout.LayoutParams&&child.getLayoutParams().height==dp(48))((LinearLayout.LayoutParams)child.getLayoutParams()).gravity=Gravity.TOP;}}
- void fitHeader(LinearLayout row,View title){
+ void fitHeader(LinearLayout row,View title){fitHeader(row,title,title);}
+ // A subtitle can ellipsize. Only the non-truncatable heading determines whether the row must split.
+ void fitHeader(LinearLayout row,View title,View heading){
   ViewGroup parent=(ViewGroup)row.getParent();int index=parent.indexOfChild(row);ViewGroup.LayoutParams original=row.getLayoutParams();View spacer=row.getChildAt(1);int spacerWidth=spacer.getLayoutParams().width;final int controlsWidth=dp(112)+spacerWidth*2;parent.removeView(row);
   LinearLayout.LayoutParams inlineTitle=new LinearLayout.LayoutParams(0,-2,1),stackedTitle=new LinearLayout.LayoutParams(-1,-2),inlineSpacer=new LinearLayout.LayoutParams(spacerWidth,1),stackedSpacer=new LinearLayout.LayoutParams(0,1,1);stackedTitle.setMargins(dp(16),dp(8),dp(16),0);
   LinearLayout shell=new LinearLayout(activity){
    @Override protected void onMeasure(int width,int height){
-    title.measure(View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));int needed=title.getMeasuredWidth()+controlsWidth+row.getPaddingLeft()+row.getPaddingRight();boolean stacked=View.MeasureSpec.getSize(width)<needed;
+    int unconstrained=View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED);
+    heading.measure(unconstrained,unconstrained);
+    int needed=heading.getMeasuredWidth()+controlsWidth+row.getPaddingLeft()+row.getPaddingRight();
+    boolean stacked=View.MeasureSpec.getMode(width)!=View.MeasureSpec.UNSPECIFIED&&View.MeasureSpec.getSize(width)<needed;
     if(stacked&&title.getParent()==row){row.removeView(title);addView(title,stackedTitle);spacer.setLayoutParams(stackedSpacer);}
     else if(!stacked&&title.getParent()==this){removeView(title);row.addView(title,2,inlineTitle);spacer.setLayoutParams(inlineSpacer);}
     super.onMeasure(width,height);
