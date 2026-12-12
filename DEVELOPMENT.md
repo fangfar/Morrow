@@ -28,7 +28,8 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 | 外观与动效 | `Appearance`、`SecondaryUi`、`Motion` | `ThemeMotionTest`、`MotionSystemTest`、`AccentAndProviderTest` |
 | 课程、调课与周视图 | `Course`、`CourseAdjustment`、`CourseDisplay`、`ClassTimes`、`TimetableAxis` | `run_checks.py`、`TimetableAxisTest`、`TimetableOpenTest` |
 | 考试记录与周内排布 | `ExamRecords`、`TimetableExams`、`TimetableWeek` | `ExamRecordsTest`、`TimetableExamsTest`、`TimetableExamTest`、`ManualExamAndControlsTest` |
-| 课表来源与读取 | `Timetables`、`SchoolClient`、`WebCourseParser`、`WebTimetableSync` | `GenericWebCourseTest`、`WebTimetableSyncTest` |
+| 多课表、编辑与清空 | `Timetables`、`TimetableStore`、`TimetableWrite` | `TimetableEditsTest`、`TimetableStoreTest`、`DataManagementTest` |
+| 学校与网页来源 | `SchoolAccount`、`SchoolClient`、`WebCourseParser`、`WebTimetableSync` | `GenericWebCourseTest`、`WebTimetableSyncTest`、`TimetableSyncIntegrationTest` |
 | 课表合并与写入 | `TimetableSnapshot`、`TimetableSync`、`TimetableSyncStore` | `TimetableSyncTest`、`TimetableSyncStoreTest`、`TimetableSyncIntegrationTest` |
 | 聊天请求与回复 | `AiChats`、`AiTurn`、`DeepSeekClient` | `AiTurnTest`、`AiChatsTest`、`DeepSeekStreamTest`、`DeepSeekAssistantTest` |
 | AI 供应商与操作确认 | `AiProviders`、`DeepSeekClient`、`DeepSeekPlan`、`AiModulePlan`、`JsonFields` | `AiProvidersTest`、`DeepSeekPlanTest`、`AiModulesIntegrationTest` |
@@ -64,7 +65,7 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 ### 上下文与操作
 
 - `AiTurn` 负责单次请求的消息范围、回复校验和建议操作。只有校验未通过时才追加一次纠正请求，纠正消息不写入聊天记录。网络错误直接返回，取消后丢弃迟到的建议。`AiTurnTest` 通过模拟响应验证这些行为，不联网。
-- `MainActivity` 负责更新界面与确认操作。聊天请求和确认窗口共用 `AiTurn.Baseline`，包含 `TimetableSnapshot` 和原始考试记录。完成回调核对请求和聊天页面，执行建议前再次检查课表与考试数据。`TimetableSnapshot.matchesStored` 同时核对页面内容和本地记录，避免旧页面确认操作时覆盖其他入口的编辑。
+- `MainActivity` 负责更新界面与确认操作。聊天请求和确认窗口共用 `AiTurn.Baseline`，包含 `TimetableSnapshot` 和原始考试记录。完成回调核对请求和聊天页面，执行建议前再次检查课表与考试数据。`TimetableStore` 通过 `TimetableSnapshot.matchesStored` 核对页面内容和本地记录，避免旧页面确认操作时覆盖其他入口的编辑。
 
 - 普通对话使用流式文本，应用变更通过工具调用单独解析和确认；DeepSeek 强度分别对应关闭思考与 low/high/max，兼容协议仅在配置声明支持时传递 none/low/medium/high。聊天、项目和项目记忆保存在私有 `ai_chats` 偏好中，跨重启保留；每次请求使用最近32条消息及当前项目记忆，并由设备时钟即时提供日期、时间、星期、时区与偏移量。手机上下文另含机型、Android 版本、电量；日历与通知分别启用并取得系统授权后才在发送时读取，日历范围为昨天起未来 30 天 / 最多 100 条，通知仅当前最多 20 条且屏蔽验证码正文。独立 AI 通知监听器不复用或改变快递监听行为。MediaProjection 屏幕共享每次由系统授权，使用前台服务、持续通知和停止入口；只在内存保存最近外部画面，返回 Morrow 时暂停更新，发送问题时上传该快照并附捕获时间，停止共享清空帧，不自动重启或持久化投屏令牌。项目记忆可编辑、清空，模型可按用户授权自主追加、去重、替换和清空项目记忆，显示保存状态并提供一次撤销；写入前比较项目及记忆快照，临时聊天不保存长期记忆，凭据和验证码不得自动记忆。网络响应与工具参数仍在本机校验，不直接执行模型返回的文本。
 - 底部 AI 与课表、任务、快递并列；跨模块请求提供当前本机任务和快递快照。任务操作沿用 TaskPage 的串行保存、账号隔离与恢复历史；快递沿用 ParcelRepository 的校验、去重、恢复、通知和组件更新。目标变化时拒绝写入。平台任务只变更本机记录，不代表向学习通提交作业。缺少手机读取授权时直接请求系统日历、通知或屏幕共享权限，返回后继续原问题，不跳转 Morrow 权限页。手机操作经确认后使用原生 Intent 打开已安装应用、设置、拨号器、闹钟、计时器，或调整媒体音量；不直接拨出电话，闹钟与计时器保留系统确认界面，不支持任意第三方界面点击，不让模型接触密码或密钥。
@@ -157,6 +158,11 @@ adb -s SERIAL shell am instrument -w -e parcelOnly true cn.courselens.qa.test/cn
 每个可用 Android 13 / 14 / 15 / 16 及以上的 QA 设备还需检查：首次拒绝/允许通知、频道关闭、通知访问授权/撤销与重新绑定、后台识别关闭后无写入；不同来源/重复通知/敏感通知过滤；文字分享、多码确认；深色及 2 倍字体；Doze / 重启 / 强行停止后的提醒延迟和提醒开关；真实启动器固定请求、尺寸、取件后刷新和隐藏码值。无设备时只能交付构建及模拟结果，不能宣称这些端到端检查通过。64 位原生库的 16 KiB ELF / APK 对齐检查也不能代替 Android 15+ 16 KiB 页设备运行。
 
 ## 多份课表与学校适配
+
+- `TimetableStore` 绑定打开时的课表 ID。`MainActivity` 启动、切换课表和 `CourseWidget` 渲染共用 `read()`，组件点击携带读取时的 ID。首次启动按当天日期确定教学周，切换课表时恢复该课表的显示周次。
+- 手动编辑课程、开学日期、作息或调课时，表单打开后保留 `TimetableSnapshot`。保存前核对当前课表和本地记录，只写入本次编辑的字段。写入失败保留草稿。清空前再次核对课表、备注和学校，保存成功后再退出学校账号。清空保留考试、学期、作息和显示周次。
+- `TimetableWrite` 将同一偏好文件的相关字段一起提交。提交失败时只回退本次写入的键，原先不存在的键恢复为缺失。回退失败要提示用户核对数据。学校和网页首次导入一起保存课程与来源基线，旧版导入标记由 `Timetables.imported` 统一识别。网页重新绑定后若课程合并失败，`SchoolAccount` 尝试恢复原加密地址。两个文件之间的回退无法覆盖进程突然退出的情况。
+- 仪器测试用 `NativeChecks.saveTimetableFixture` 预置合成课表。验证保存行为时通过表单提交并检查存储结果。`TimetableEditsTest` 复现跨页面编辑与课表切换，`TimetableStoreTest` 和 `TimetableSyncStoreTest` 覆盖保存故障及重试。
 
 - 当前课表 ID 和名称列表放在 `timetables` SharedPreferences；原有课表继续使用 Activity 原偏好文件，不复制或改写已有课程格式。课表右上角菜单顶部显示当前课表名称与绑定来源，提供切换课表入口；切换列表和课表管理以副文案显示来源，并标记当前项。已适配学校显示校名，已知学校的网页来源保留校名及网页导入标记，其他网页只显示站点域名，不根据用户自定义课表名猜测学校；未导入或未绑定的本地课表明确显示未绑定来源。设置中的当前课表与切换列表支持长按名称改名，名称校验沿用 1–40 个字；只更新索引，不搬移课程数据。从设置进入新增页，取消或手动创建后返回设置；首页入口返回课表页。新增课表使用独立偏好文件，课程、学期、备注、冲突选择、调课与 `classTimes` 随课表切换。小组件读取同一当前 ID，旧课表的小组件点击不会误匹配新课表。学习通账号和作业仍使用原有独立存储。
 - `ClassTimes` 以每行 `HH:mm-HH:mm` 保存作息，1–30 节，检查顺序、重叠与课程节次上界。作息页按节次显示上课 / 下课时间，使用 24 小时选择器，支持新增一节与移除末节，并沿用保存 / 放弃草稿提示。未保存该字段的旧课表沿用宿迁学院 12 节作息。新增可手动创建或选择学校导入；徐州工程学院通过个人课表接口读取已选课程及各校区日节次，支持分段周次、单双周、单周调课与无时间实践备注。不同校区作息不一致时明确拒绝合并，保留旧课表。
