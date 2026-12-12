@@ -2,6 +2,7 @@
   const film = document.querySelector('#film');
   const video = film.querySelector('video');
   const cover = film.querySelector('.film-cover');
+  const replay = film.querySelector('.film-replay');
   const source = cover.querySelector('source');
   const phone = matchMedia(source.media);
   const [wide, tall] = film.querySelectorAll('[data-poster]');
@@ -13,6 +14,8 @@
   function showPoster(show) {
     cover.hidden = !show;
     video.hidden = show;
+    video.controls = true;
+    replay.hidden = true;
   }
 
   function start() {
@@ -69,6 +72,19 @@
       fitPlayer();
     });
   }
+  // Leave the closing QR code visible once inline playback ends.
+  video.addEventListener('ended', () => {
+    if (document.fullscreenElement || video.webkitDisplayingFullscreen || document.pictureInPictureElement === video) return;
+    const focused = document.activeElement === video;
+    video.controls = false;
+    replay.hidden = false;
+    if (focused) replay.focus({ preventScroll: true });
+  });
+  replay.addEventListener('click', () => {
+    start();
+    video.focus({ preventScroll: true });
+  });
+  video.addEventListener('play', () => showPoster(false));
   video.addEventListener('loadedmetadata', () => {
     if (resumeAt) video.currentTime = resumeAt;
     resumeAt = 0;
