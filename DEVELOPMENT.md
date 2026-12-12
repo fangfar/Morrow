@@ -31,6 +31,7 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 | 多课表、编辑与清空 | `Timetables`、`TimetableStore`、`TimetableWrite` | `TimetableEditsTest`、`TimetableStoreTest`、`DataManagementTest` |
 | 学校与网页来源 | `SchoolAccount`、`SchoolClient`、`WebCourseParser`、`WebTimetableSync` | `GenericWebCourseTest`、`WebTimetableSyncTest`、`TimetableSyncIntegrationTest` |
 | 课表合并与写入 | `TimetableSnapshot`、`TimetableSync`、`TimetableSyncStore` | `TimetableSyncTest`、`TimetableSyncStoreTest`、`TimetableSyncIntegrationTest` |
+| 聊天历史与长列表 | `AiHistory`、`AiChats`、`TaskList`、`TaskPage` | `AiHistoryTest`、`AiChatsTest`、`LongListChecks` |
 | 聊天请求与回复 | `AiChats`、`AiTurn`、`DeepSeekClient` | `AiTurnTest`、`AiChatsTest`、`DeepSeekStreamTest`、`DeepSeekAssistantTest` |
 | AI 供应商与操作确认 | `AiProviders`、`DeepSeekClient`、`DeepSeekPlan`、`AiModulePlan`、`JsonFields` | `AiProvidersTest`、`DeepSeekPlanTest`、`AiModulesIntegrationTest` |
 | AI 任务与快递操作 | `AiModulePlan`、`AiTaskPlan`、`AiParcelPlan` | `AiModulePlanTest`、`AiModulesIntegrationTest`、`TaskMutationTest` |
@@ -60,6 +61,8 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 
 - AI 主页面返回直接退出。侧栏与底栏共用四项导航，侧栏还展示项目聊天、新聊天和设置。项目菜单进入项目列表与新建页。切换底栏保留聊天草稿、滚动和生成状态，从侧栏设置返回时恢复原聊天和选区。
 - 临时聊天仅存内存，不读项目记忆、不写历史，切回普通聊天或结束进程后清除。普通聊天长按确认后可删除，保留项目记忆，最后一个聊天删除后补空聊天。
+- `AiHistory` 初次打开只排版最近 32 条消息。向前翻阅时另显示一组最多 32 条的历史消息，保留当前回复与输入框，回到最新消息后释放旧控件。连续发送时按批次重建最近的对话视图。显示范围不影响本地记录和 `AiTurn` 的请求范围。
+- `AiChats` 保存时复制可变 JSON 容器，附件字符串直接复用。正常情况下正文和推理内容一起保存，超出容量时尝试仅保存正文。
 - 输入框随键盘展开工具区，切换保留草稿与选区。发送和停止共用按钮，取消后不执行工具建议。强度滑杆使用主题强调色并同步轮盘。加号菜单复用 `MotionOverlay`，提供拍照、照片、文件与强度入口，保留焦点、键盘与输入框行数，再次点击或收起键盘时关闭。不申请 `RECORD_AUDIO`。
 - 用户消息使用主题气泡，助手正文无背景框，标题、加粗与等宽代码分层排版。流式和历史消息共用排版。对话可滚入顶部按钮和输入框后方，保留透明渐变与首尾阅读空间。向上阅读时不强制滚到末尾。
 - 图片在发送时按所选协议处理。DeepSeek 文件上传失败可重试，按服务器返回的 `expires_at` 判断文件 ID 有效期，未返回时本地按 30 天估算。单图限 8 MB / 3200 万像素，文件读取限 10 MB。UTF-8 文本和 DOCX 最多提取 64000 字，PDF 最多渲染 4 页，每次最多选择 4 个附件或页面，独立于 2000 字输入框。
@@ -93,6 +96,7 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - `TaskChange` 让表单和 AI 共用字段校验、记录匹配和保存逻辑。修改、删除、恢复和重新打开任务时核对最新记录，包括截止时间编辑标记与删除时间。过期表单保留草稿。`ChaoxingCache.update` 和 `mergeAndSave` 在同一进程内串行完成读取、更新与保存，缓存已清空时不从旧页面重建任务列表。
 - `TaskMatches` 为每门课程建立作业标识和原始标题索引，标识重复时不靠标题猜测。合并时，只有至少一方缺少标识且新旧两边标题均唯一，才按标题匹配。刷新计数与单条编辑沿用相同的课程匹配规则。
 - `TaskList` 在任务工作线程上筛选、解析截止时间、排序和分组，最近截止卡片与每行共用同一份结果。已交给界面的缓存快照只替换、不原地编辑。主线程分帧创建控件，切换列表时读取当前滚动位置，刷新或关闭页面后忽略过期回调。
+- 待交任务超过 48 项时按课程分组后的顺序分页，页面上下均可翻页，点页码可跳转。跨页课程显示本页数量，最近截止卡片保留在第一页。重建时恢复页码和滚动位置，任务减少后回到有效页。隐藏页面只保留最后一次布局恢复回调。
 - 缓存沿用 schema 1 兼容旧数据，并使用 AtomicFile 保存。按课程 / 作业标识合并；失败、分页未读和无法唯一对应的数据不删除，用户明确编辑或清除的截止时间不被覆盖。
 - 按课程分组展示未完成任务，删除支持撤销和恢复，不改变平台提交状态。无年份的有效截止日期按当前年份计算倒计时，不修改原始数据；未知截止时间不显示时间行，开始时间不能充当截止时间。
 - 修改任务功能时检查 `TaskDeadlineTest`、`TaskPageDesignTest`、`ChaoxingDeadlineTest` 和相关缓存、刷新测试；第三方平台适配还需实际账号验证，本地测试不代表平台端到端通过。
@@ -197,11 +201,13 @@ adb -s SERIAL install -r app/build/outputs/apk/androidTest/lite/debug/app-lite-d
 adb -s SERIAL shell am instrument -w -e saveOnly true cn.courselens.qa.test/cn.courselens.NativeChecks
 ```
 
-`SERIAL` 替换为已核验序列号，手机保持解锁和 App 前台。参数可换为 `manualExamOnly`（考试详情手动删除、取消、记录与课程保留）、`chatMotionOnly`（合成聊天草稿、真实键盘升降、输入框连续高度、附件菜单与设置权限入口）、`tabStartupOnly`（冷进程下 54 份合成缓存作业的首次 / 后续底栏点击、首帧及主线程停顿）、`capsuleOnly`（冷启动恢复非零筛选、加载布局变化后的首次滑动、反向取消、点击动画及底栏无水波纹）、`chaoxingOnly`（学习通只读客户端、课程开关、删除恢复与刷新保留的合成检查）、`navigationOnly`（任务页导航、紧凑操作及普通 / 大字体布局）、`choiceOnly`（课程与调课选择器、取消和草稿保留）、`dialogLayoutOnly`（普通与大字体弹窗正文、按钮分区）、`courseSlotsOnly`、`scrollOnly`、`conflictOnly`、`adjustmentOnly`、`widgetOnly`、`widgetGuideOnly`、`widgetPinOnly`、`motionOnly`、`gestureOnly`、`performanceOnly` 或 `remoteOnly`；不指定专项参数运行全量入口。`nextClassOnly` 是历史名称，首页已无下一节提示。
+`SERIAL` 替换为已核验序列号，手机保持解锁和 App 前台。参数可换为 `longListsOnly`（240 条手动任务和 480 条临时对话，检查视图数量、双向翻页和切页后的 Java 堆采样）、`manualExamOnly`（考试详情手动删除、取消、记录与课程保留）、`chatMotionOnly`（合成聊天草稿、真实键盘升降、输入框连续高度、附件菜单与设置权限入口）、`tabStartupOnly`（冷进程下 54 份合成缓存作业的首次 / 后续底栏点击、首帧及主线程停顿）、`capsuleOnly`（冷启动恢复非零筛选、加载布局变化后的首次滑动、反向取消、点击动画及底栏无水波纹）、`chaoxingOnly`（学习通只读客户端、课程开关、删除恢复与刷新保留的合成检查）、`navigationOnly`（任务页导航、紧凑操作及普通 / 大字体布局）、`choiceOnly`（课程与调课选择器、取消和草稿保留）、`dialogLayoutOnly`（普通与大字体弹窗正文、按钮分区）、`courseSlotsOnly`、`scrollOnly`、`conflictOnly`、`adjustmentOnly`、`widgetOnly`、`widgetGuideOnly`、`widgetPinOnly`、`motionOnly`、`gestureOnly`、`performanceOnly` 或 `remoteOnly`；不指定专项参数运行全量入口。`nextClassOnly` 是历史名称，首页已无下一节提示。
 
 `navigationOnly`、`choiceOnly`、`dialogLayoutOnly` 可追加 `-e normalFontOnly true`，只检查设备当前字号，不临时放大字体；未指定时仍覆盖普通与大字体。
 
 `-e glassStyleOnly true` 在新建的独立 QA 模拟器上运行。测试使用合成课表、任务、快递和聊天，覆盖设置内切换、减少动态效果、四个主页面、深色与恢复经典、时间取消和跨年微调。Android 13 及以上使用硬件渲染时验证底栏对移动内容的实际折射。验收截图保存在 QA 应用内，导出至仓库外。
+
+`longListsOnly` 在空白 QA 环境中使用内存里的合成任务和临时聊天。检查当前页控件上限及完整数据，分别在首次渲染、第 8 次和第 16 次切换后请求 GC，记录 Java 堆占用。采样仅用于同一环境的多次对比，受 GC 和页面动效影响，不能代替进程总内存或长时间泄漏测试。
 
 测试使用合成数据；正式 Activity 与 QA Activity 的偏好文件名不同，按实际包与文件核实。测试结束或中断后恢复并比较备份，不能仅凭测试的 PASS 推断用户数据未变化。小组件添加、尺寸和点击另在真实启动器验收，测试宿主不能替代它。
 
