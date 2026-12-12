@@ -34,8 +34,9 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 | 聊天请求与回复 | `AiChats`、`AiTurn`、`DeepSeekClient` | `AiTurnTest`、`AiChatsTest`、`DeepSeekStreamTest`、`DeepSeekAssistantTest` |
 | AI 供应商与操作确认 | `AiProviders`、`DeepSeekClient`、`DeepSeekPlan`、`AiModulePlan`、`JsonFields` | `AiProvidersTest`、`DeepSeekPlanTest`、`AiModulesIntegrationTest` |
 | AI 任务与快递操作 | `AiModulePlan`、`AiTaskPlan`、`AiParcelPlan` | `AiModulePlanTest`、`AiModulesIntegrationTest`、`TaskMutationTest` |
+| 任务列表与截止时间 | `TaskList`、`TaskDeadline`、`TaskPage` | `TaskListTest`、`TaskDeadlineTest`、`TaskPageDesignTest`、`TabStartupChecks` |
 | 任务编辑、删除与恢复 | `TaskPage`、`TaskChange` | `TaskChangeTest`、`TaskMutationTest`、`TaskPageDesignTest`、`DataManagementTest` |
-| 学习通刷新与缓存 | `TaskRefresh`、`ChaoxingClient`、`ChaoxingCache` | `TaskRefreshTest`、`TaskDeadlineTest`、`ChaoxingDeadlineTest` |
+| 学习通刷新与缓存 | `TaskRefresh`、`ChaoxingClient`、`ChaoxingCache`、`TaskMatches` | `TaskRefreshTest`、`TaskMatchesTest`、`ChaoxingDeadlineTest` |
 | 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`ParcelWidget`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
 | 备份与启动恢复 | `BackupCrypto`、`LocalBackup`、`MorrowApplication` | `LocalBackupTest`、`DataManagementTest` |
 
@@ -90,6 +91,8 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - 账号验证成功后才使用 Android Keystore 加密保存凭据；密码不回填、不记录日志或导出。学习通接口只信任指定域名和标准端口，禁止跨域转发凭据；错误信息不暴露响应、地址、Cookie 或签名。
 - 学习通支持主动刷新、课程名称与作业展示、按账号离线保存。先读取本机缓存，刷新失败保留任务；网络响应须与最新本地数据合并，不能覆盖用户编辑、删除、恢复或设置。手动任务独立保存，切换账号不影响；课程关闭时隐藏其任务，重新开启可恢复。
 - `TaskChange` 让表单和 AI 共用字段校验、记录匹配和保存逻辑。修改、删除、恢复和重新打开任务时核对最新记录，包括截止时间编辑标记与删除时间。过期表单保留草稿。`ChaoxingCache.update` 和 `mergeAndSave` 在同一进程内串行完成读取、更新与保存，缓存已清空时不从旧页面重建任务列表。
+- `TaskMatches` 为每门课程建立作业标识和原始标题索引，标识重复时不靠标题猜测。合并时，只有至少一方缺少标识且新旧两边标题均唯一，才按标题匹配。刷新计数与单条编辑沿用相同的课程匹配规则。
+- `TaskList` 在任务工作线程上筛选、解析截止时间、排序和分组，最近截止卡片与每行共用同一份结果。已交给界面的缓存快照只替换、不原地编辑。主线程分帧创建控件，切换列表时读取当前滚动位置，刷新或关闭页面后忽略过期回调。
 - 缓存沿用 schema 1 兼容旧数据，并使用 AtomicFile 保存。按课程 / 作业标识合并；失败、分页未读和无法唯一对应的数据不删除，用户明确编辑或清除的截止时间不被覆盖。
 - 按课程分组展示未完成任务，删除支持撤销和恢复，不改变平台提交状态。无年份的有效截止日期按当前年份计算倒计时，不修改原始数据；未知截止时间不显示时间行，开始时间不能充当截止时间。
 - 修改任务功能时检查 `TaskDeadlineTest`、`TaskPageDesignTest`、`ChaoxingDeadlineTest` 和相关缓存、刷新测试；第三方平台适配还需实际账号验证，本地测试不代表平台端到端通过。
