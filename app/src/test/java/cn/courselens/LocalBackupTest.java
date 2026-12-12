@@ -49,6 +49,15 @@ public class LocalBackupTest {
   assertEquals(1,data.getJSONObject("tasks").length());assertEquals(1,data.getJSONArray("parcels").length());
   byte[] encrypted=LocalBackup.export(context,password);assertEquals(data.getJSONArray("parcels").toString(),LocalBackup.open(context,new ByteArrayInputStream(encrypted),password).getJSONArray("parcels").toString());
  }
+ @Test public void validatesLegacyExamsBeforeReplacingTimetableData()throws Exception{
+  JSONObject data=snapshot();
+  JSONObject table=data.getJSONObject("preferences").getJSONObject(LocalBackup.timetableName(context,""));
+  table.put("aiExams","[{\"name\":\"合成考试\",\"date\":\"2026-09-01\"}]");
+  LocalBackup.validate(context,data);
+  table.put("aiExams","[{\"name\":\"合成考试\",\"date\":\"2026-09-01\",\"time\":\"09:00\",\"end_time\":\"08:00\"}]");
+  assertThrows(IllegalArgumentException.class,()->LocalBackup.validate(context,data));
+  assertFalse(Timetables.preferences(context).contains("aiExams"));
+ }
  @Test public void invalidDataAndPathsNeverModifyCurrentData()throws Exception{
   JSONObject data=snapshot();data.getJSONObject("tasks").put("../outside.json","{}");JSONObject invalid=data;assertThrows(Exception.class,()->LocalBackup.validate(context,invalid));
   data=snapshot();data.put("schema",2);archive("restore-pending",data);assertTrue(LocalBackup.recover(context,password).contains("未更改"));assertFalse(file("restore-journal").exists());assertTrue(Timetables.preferences(context).getString("courses","").contains("合成课程"));

@@ -12,6 +12,7 @@ import android.widget.*;
 import android.content.*;
 import androidx.viewpager.widget.ViewPager;
 import androidx.viewpager.widget.PagerAdapter;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -32,6 +33,7 @@ public class MainActivity extends Activity {
  private Map<String,CourseAdjustment> cachedMoves=Collections.emptyMap();
  private Map<Course,String> cachedCardText=new HashMap<>();
  private HomePage homePage;
+ private TimetableExams cachedExams;
  private TaskPage taskPage;private Bundle taskState;private ParcelPage parcelPage;private Bundle parcelState;private boolean tasksVisible,parcelsVisible,switchingPrimaryTab,pageBackwards;
  private FrameLayout windowContent;private AppNavigation bottomNavigation;private SideNavigation sideNavigation;
  private int dockOverlap;
@@ -359,36 +361,159 @@ public class MainActivity extends Activity {
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);if(request==909){if(grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED&&aiAttachmentPage==aiPage&&aiPage==root)aiOpenCamera();else toast("未允许相机，可改用照片或文件添加。");return;}if(request==910){if(grants.length==0||grants[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED){aiPendingPhoneQuestion=null;aiPendingPhoneSource=null;toast("没有日历权限，AI 不会读取日历。");}else getWindow().getDecorView().postDelayed(this::aiResumePhoneQuestion,300);if("手机信息与权限".equals(root.getTag()))aiPhoneSettings();return;}if(parcelPage!=null)parcelPage.onRequestPermissionsResult(request,permissions,grants);}
  @Override public boolean dispatchTouchEvent(MotionEvent event){if(event.getActionMasked()==MotionEvent.ACTION_DOWN)touching=true;interactionAt=SystemClock.uptimeMillis();try{return super.dispatchTouchEvent(event);}finally{if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL){touching=false;scheduleRemoteNotice();}}}
  private String weekCaption(){String name=Timetables.names(this).get(Timetables.active(this));return "第 "+week+" 周"+(week==currentWeek()?"":" · 本周第 "+currentWeek()+" 周")+(Timetables.names(this).size()>1?" · "+name:"");}
- private void updateHeader(){if(pager.getLayoutParams()!=null&&pager.getLayoutParams().height!=timetableGridHeight(week)){pager.getLayoutParams().height=timetableGridHeight(week);pager.requestLayout();}Calendar today=date();((TextView)((LinearLayout)weekLabel.getParent()).getChildAt(0)).setText(String.format(Locale.ROOT,"%d月%d日",today.get(Calendar.MONTH)+1,today.get(Calendar.DAY_OF_MONTH)));weekLabel.setText(weekCaption());((View)weekLabel.getParent()).setContentDescription(((TextView)((LinearLayout)weekLabel.getParent()).getChildAt(0)).getText()+"，"+weekLabel.getText()+"，点击回到本周");for(int i=0;i<pager.getChildCount();i++)if(pager.getChildAt(i) instanceof WeekGrid){WeekGrid grid=(WeekGrid)pager.getChildAt(i);updateDays(grid.days,grid.shownWeek);}syncWeekDays();}
+ private void updateHeader(){int height=timetableGridHeight(week);if(pager.getLayoutParams()!=null&&pager.getLayoutParams().height!=height){pager.getLayoutParams().height=height;pager.requestLayout();}Calendar today=date();((TextView)((LinearLayout)weekLabel.getParent()).getChildAt(0)).setText(String.format(Locale.ROOT,"%d月%d日",today.get(Calendar.MONTH)+1,today.get(Calendar.DAY_OF_MONTH)));weekLabel.setText(weekCaption());((View)weekLabel.getParent()).setContentDescription(((TextView)((LinearLayout)weekLabel.getParent()).getChildAt(0)).getText()+"，"+weekLabel.getText()+"，点击回到本周");for(int i=0;i<pager.getChildCount();i++)if(pager.getChildAt(i) instanceof WeekGrid){WeekGrid grid=(WeekGrid)pager.getChildAt(i);updateDays(grid.days,grid.shownWeek);}syncWeekDays();}
  private LinearLayout weekDays(int shownWeek){
   LinearLayout days=new LinearLayout(this);days.setTag("week-days-"+shownWeek);days.setPadding(0,dp(3),0,dp(10));
   for(int i=0;i<8;i++){TextView cell=text("",i==0?14:12,i==0?INK:MUTED);cell.setGravity(Gravity.CENTER);if(i==0)cell.setTypeface(null,Typeface.BOLD);else cell.setLineSpacing(dp(5),1);days.addView(cell,i==0?new LinearLayout.LayoutParams(dp(34),dp(42)):new LinearLayout.LayoutParams(0,dp(42),1));}
   updateDays(days,shownWeek);return days;
  }
- private void updateDays(LinearLayout days,int shownWeek){Calendar start=monday(),today=date();start.add(Calendar.DATE,(shownWeek-1)*7);((TextView)days.getChildAt(0)).setText((start.get(Calendar.MONTH)+1)+"\n月");String[] labels={"一","二","三","四","五","六","日"};for(int i=0;i<7;i++){TextView d=(TextView)days.getChildAt(i+1);d.setText(labels[i]+"\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));boolean isToday=start.get(Calendar.YEAR)==today.get(Calendar.YEAR)&&start.get(Calendar.DAY_OF_YEAR)==today.get(Calendar.DAY_OF_YEAR);d.setTextColor(isToday?(secondaryUi.glass?INK:BLUE):MUTED);d.setBackground(isToday?bg(AQUA,12):null);d.setTypeface(null,isToday?Typeface.BOLD:Typeface.NORMAL);String day=String.format(Locale.ROOT,"%04d-%02d-%02d",start.get(Calendar.YEAR),start.get(Calendar.MONTH)+1,start.get(Calendar.DAY_OF_MONTH));StringBuilder exams=new StringBuilder();try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int n=0;n<records.length();n++){org.json.JSONObject exam=records.getJSONObject(n);if(day.equals(exam.getString("date"))){if(exams.length()>0)exams.append("\n");exams.append(DeepSeekPlan.examText(exam));}}}catch(Exception ignored){}if(exams.length()>0){android.text.SpannableString caption=new android.text.SpannableString(labels[i]+"考\n"+(start.get(Calendar.MONTH)+1)+"/"+start.get(Calendar.DAY_OF_MONTH));caption.setSpan(new android.text.style.RelativeSizeSpan(.55f),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.SuperscriptSpan(),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);caption.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY),1,2,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);d.setText(caption);d.setContentDescription(day+"有考试，点击查看");d.setOnClickListener(v->examDayDetails(day));}else{d.setOnClickListener(null);d.setContentDescription(null);}start.add(Calendar.DATE,1);}}
- private void syncWeekDays(){if(pager==null)return;for(int i=0;i<pager.getChildCount();i++)if(pager.getChildAt(i) instanceof WeekGrid){WeekGrid grid=(WeekGrid)pager.getChildAt(i);grid.days.setTranslationX(grid.getLeft()-pager.getScrollX());}}
- private List<org.json.JSONObject> weekExams(int shownWeek){
-  List<org.json.JSONObject> result=new ArrayList<>();java.time.LocalDate start=java.time.LocalDate.parse(term).plusWeeks(shownWeek-1);try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int i=0;i<records.length();i++){org.json.JSONObject exam=records.getJSONObject(i);long day=java.time.temporal.ChronoUnit.DAYS.between(start,java.time.LocalDate.parse(exam.getString("date")));if(day>=0&&day<7)result.add(exam);}}catch(Exception ignored){}return result;
+ private TimetableExams exams() {
+  if (cachedExams == null || !cachedExams.isCurrent(this)) cachedExams = new TimetableExams(this);
+  return cachedExams;
  }
- private int examDay(org.json.JSONObject exam,int shownWeek){return (int)java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(term).plusWeeks(shownWeek-1),java.time.LocalDate.parse(exam.optString("date")));}
- private TimetableAxis timetableAxis(int shownWeek){List<TimetableAxis.Exam> exams=new ArrayList<>();for(org.json.JSONObject exam:weekExams(shownWeek))if(!exam.optString("time").trim().isEmpty())exams.add(new TimetableAxis.Exam(exam.optString("time"),exam.optString("end_time")));return new TimetableAxis(START_TIMES,END_TIMES,exams);}
- private int timetableGridHeight(int shownWeek){return Math.round(timetableAxis(shownWeek).height*dp(66));}
- private void examDayDetails(String day){try{ArrayList<org.json.JSONObject> matches=new ArrayList<>();org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));for(int n=0;n<records.length();n++)if(day.equals(records.getJSONObject(n).getString("date")))matches.add(records.getJSONObject(n));if(matches.size()==1){examDetails(matches.get(0));return;}if(matches.isEmpty()){toast("考试记录已变化，请重新查看。");return;}String[] titles=new String[matches.size()];for(int n=0;n<titles.length;n++)titles[n]=DeepSeekPlan.examText(matches.get(n));AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("考试安排").setItems(titles,(d,index)->examDetails(matches.get(index))).setNegativeButton("取消",null).create();dialog.show();styleDialog(dialog,false);}catch(Exception e){toast("考试记录无法读取。");}}
- private void examDetails(org.json.JSONObject exam){try{String timetable=Timetables.active(this),baseline=getPreferences(0).getString("aiExams","[]");AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("考试安排").setMessage(DeepSeekPlan.examText(exam)).setPositiveButton("知道了",null).setNeutralButton("删除考试",(d,w)->confirmDeleteExam(exam,timetable,baseline)).create();dialog.show();styleDialog(dialog,false);dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(DANGER);}catch(org.json.JSONException invalid){toast("考试记录格式异常，请检查数据。");}}
- private void confirmDeleteExam(org.json.JSONObject exam,String timetable,String baseline){AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("删除这条考试？").setMessage(exam.optString("name")+" · "+exam.optString("date")+"\n删除后无法撤销。").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->{if(!timetable.equals(Timetables.active(this))||!baseline.equals(getPreferences(0).getString("aiExams","[]"))){toast("考试记录已变化，请重新打开后删除。");return;}try{org.json.JSONArray records=DeepSeekPlan.examList(baseline);int index=-1;for(int n=0;n<records.length();n++)if(records.getJSONObject(n).toString().equals(exam.toString())){index=n;break;}if(index<0){toast("考试记录已不存在。");return;}records.remove(index);if(!getPreferences(0).edit().putString("aiExams",records.toString()).commit()){getPreferences(0).edit().putString("aiExams",baseline).commit();toast("删除失败，请重试。");return;}homePage=null;if("考试记录".equals(root.getTag()))aiExams();else if(primaryTab()==0)home();CourseWidget.updateAll(this);toast("考试已删除。");}catch(Exception e){toast("删除失败，原记录已保留。");}}).create();dialog.show();styleDialog(dialog,true);}
+
+ private LocalDate firstDay(int shownWeek) {
+  return LocalDate.parse(term).plusWeeks(shownWeek - 1L);
+ }
+
+ private void updateDays(LinearLayout days, int shownWeek) {
+  LocalDate first = firstDay(shownWeek);
+  Calendar today = date();
+  ExamRecords records = exams().forDisplay();
+  ((TextView) days.getChildAt(0)).setText(first.getMonthValue() + "\n月");
+  String[] labels = {"一", "二", "三", "四", "五", "六", "日"};
+  for (int i = 0; i < 7; i++) {
+   LocalDate day = first.plusDays(i);
+   TextView cell = (TextView) days.getChildAt(i + 1);
+   String suffix = "\n" + day.getMonthValue() + "/" + day.getDayOfMonth();
+   boolean isToday = day.getYear() == today.get(Calendar.YEAR) && day.getDayOfYear() == today.get(Calendar.DAY_OF_YEAR);
+   cell.setTextColor(isToday ? (secondaryUi.glass ? INK : BLUE) : MUTED);
+   cell.setBackground(isToday ? bg(AQUA, 12) : null);
+   cell.setTypeface(null, isToday ? Typeface.BOLD : Typeface.NORMAL);
+   if (records.on(day).isEmpty()) {
+    cell.setText(labels[i] + suffix);
+    cell.setOnClickListener(null);
+    cell.setContentDescription(null);
+    continue;
+   }
+   android.text.SpannableString caption = new android.text.SpannableString(labels[i] + "考" + suffix);
+   int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+   caption.setSpan(new android.text.style.RelativeSizeSpan(.55f), 1, 2, flags);
+   caption.setSpan(new android.text.style.SuperscriptSpan(), 1, 2, flags);
+   caption.setSpan(new android.text.style.ForegroundColorSpan(PRIMARY), 1, 2, flags);
+   cell.setText(caption);
+   cell.setContentDescription(day + "有考试，点击查看");
+   cell.setOnClickListener(v -> examDayDetails(day.toString()));
+  }
+ }
+ private void syncWeekDays(){if(pager==null)return;for(int i=0;i<pager.getChildCount();i++)if(pager.getChildAt(i) instanceof WeekGrid){WeekGrid grid=(WeekGrid)pager.getChildAt(i);grid.days.setTranslationX(grid.getLeft()-pager.getScrollX());}}
+ private TimetableWeek timetableWeek(int shownWeek) {
+  return new TimetableWeek(firstDay(shownWeek), classTimes, exams().forDisplay());
+ }
+
+ private int timetableGridHeight(int shownWeek) {
+  return Math.round(timetableWeek(shownWeek).axis.height * dp(66));
+ }
+
+ private void examDayDetails(String day) {
+  List<ExamRecords.Exam> matches;
+  try {
+   matches = exams().records().on(LocalDate.parse(day));
+  } catch (Exception invalid) {
+   toast("考试记录无法读取。");
+   return;
+  }
+  if (matches.isEmpty()) {
+   toast("考试记录已变化，请重新查看。");
+   return;
+  }
+  if (matches.size() == 1) {
+   examDetails(matches.get(0));
+   return;
+  }
+  String[] titles = new String[matches.size()];
+  for (int i = 0; i < titles.length; i++) titles[i] = matches.get(i).description();
+  AlertDialog dialog = new AlertDialog.Builder(this, R.style.SecondaryDialog).setTitle("考试安排")
+    .setItems(titles, (d, index) -> examDetails(matches.get(index)))
+    .setNegativeButton("取消", null).create();
+  dialog.show();
+  styleDialog(dialog, false);
+ }
+
+ private void examDetails(ExamRecords.Exam exam) {
+  TimetableExams snapshot = exams();
+  if (!snapshot.forDisplay().all.contains(exam)) {
+   toast("考试记录已变化，请重新查看。");
+   return;
+  }
+  AlertDialog dialog = new AlertDialog.Builder(this, R.style.SecondaryDialog).setTitle("考试安排")
+    .setMessage(exam.description()).setPositiveButton("知道了", null)
+    .setNeutralButton("删除考试", (d, w) -> confirmDeleteExam(exam, snapshot)).create();
+  dialog.show();
+  styleDialog(dialog, false);
+  dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(DANGER);
+ }
+
+ private void confirmDeleteExam(ExamRecords.Exam exam, TimetableExams snapshot) {
+  AlertDialog dialog = new AlertDialog.Builder(this, R.style.SecondaryDialog).setTitle("删除这条考试？")
+    .setMessage(exam.name + " · " + exam.date + "\n删除后无法撤销。").setNegativeButton("取消", null)
+    .setPositiveButton("删除", (d, w) -> {
+     TimetableExams.Result result = snapshot.delete(this, exam);
+     if (result == TimetableExams.Result.STALE) {
+      toast("考试记录已变化，请重新打开后删除。");
+      return;
+     }
+     if (result != TimetableExams.Result.SAVED) {
+      toast(result == TimetableExams.Result.ROLLBACK_FAILED ? "保存和回退均失败，请重新打开核对考试记录。" : "删除失败，请重试。");
+      return;
+     }
+     homePage = null;
+     if ("考试记录".equals(root.getTag())) aiExams();
+     else if (primaryTab() == 0) home();
+     CourseWidget.updateAll(this);
+     toast("考试已删除。");
+    }).create();
+  dialog.show();
+  styleDialog(dialog, true);
+ }
 
  private static final class GridEvent {final View view;final int day,top,height;int lane;GridEvent(View view,int day,int top,int height){this.view=view;this.day=day;this.top=top;this.height=height;}}
- private void buildExamCards(int shownWeek,TimetableAxis timeline,List<GridEvent> events){
-  for(org.json.JSONObject exam:weekExams(shownWeek)){String time=exam.optString("time"),end=exam.optString("end_time"),room=exam.optString("room");if(time.trim().isEmpty())continue;LinearLayout tile=new LinearLayout(this);tile.setOrientation(LinearLayout.VERTICAL);tile.setTag("exam-card");GradientDrawable background=bg(timetableCardColor(exam.optString("name")),secondaryUi.glass||secondaryUi.paper?8:5);background.setStroke(dp(1.5f),PRIMARY);tile.setBackground(background);String details=time+(end.isEmpty()?"\n结束待定":"–"+end)+(room.isEmpty()?"":"\n@"+room);addCourseBadge(tile,"考",exam.optString("name"),"exam-badge");TextView badge=text(exam.optString("name")+"\n"+details,12,timetableCardInk());badge.setPadding(dp(3),dp(4),dp(2),dp(3));badge.setLineSpacing(dp(1),1);badge.setEllipsize(TextUtils.TruncateAt.END);badge.setTypeface(null,Typeface.BOLD);badge.setTag("exam-content");tile.addView(badge,new LinearLayout.LayoutParams(-1,0,1));tile.setContentDescription("考试，"+exam.optString("name")+"，"+exam.optString("date")+"，"+details);tile.setFocusable(true);focusOutline(tile);tile.setOnClickListener(v->examDetails(exam));float top=timeline.y(TimetableAxis.minute(time)),bottom=end.isEmpty()?top:timeline.y(TimetableAxis.minute(end));events.add(new GridEvent(tile,examDay(exam,shownWeek),Math.round(top*dp(66))+dp(2),Math.round(Math.max(1,bottom-top)*dp(66))-dp(4)));}
+ private void buildExamCards(TimetableWeek schedule, List<GridEvent> events) {
+  for (TimetableWeek.Card card : schedule.cards) {
+   ExamRecords.Exam exam = card.exam;
+   LinearLayout tile = new LinearLayout(this);
+   tile.setOrientation(LinearLayout.VERTICAL);
+   tile.setTag("exam-card");
+   GradientDrawable background = bg(timetableCardColor(exam.name), secondaryUi.glass || secondaryUi.paper ? 8 : 5);
+   background.setStroke(dp(1.5f), PRIMARY);
+   tile.setBackground(background);
+   String details = exam.time + (exam.endTime.isEmpty() ? "\n结束待定" : "–" + exam.endTime)
+     + (exam.room.isEmpty() ? "" : "\n@" + exam.room);
+   addCourseBadge(tile, "考", exam.name, "exam-badge");
+   TextView badge = text(exam.name + "\n" + details, 12, timetableCardInk());
+   badge.setPadding(dp(3), dp(4), dp(2), dp(3));
+   badge.setLineSpacing(dp(1), 1);
+   badge.setEllipsize(TextUtils.TruncateAt.END);
+   badge.setTypeface(null, Typeface.BOLD);
+   badge.setTag("exam-content");
+   tile.addView(badge, new LinearLayout.LayoutParams(-1, 0, 1));
+   tile.setContentDescription("考试，" + exam.name + "，" + exam.date + "，" + details);
+   tile.setFocusable(true);
+   focusOutline(tile);
+   tile.setOnClickListener(v -> examDetails(exam));
+   events.add(new GridEvent(tile, card.day, Math.round(card.top * dp(66)) + dp(2),
+     Math.round(card.height * dp(66)) - dp(4)));
+  }
  }
  private void placeGridEvents(WeekGrid grid,List<GridEvent> events,int axis,float column){
   for(int day=0;day<7;day++){List<GridEvent> items=new ArrayList<>();for(GridEvent item:events)if(item.day==day)items.add(item);items.sort(java.util.Comparator.comparingInt((GridEvent item)->item.top).thenComparingInt(item->-item.height));int start=0;while(start<items.size()){int end=start+1,bottom=items.get(start).top+items.get(start).height;while(end<items.size()&&items.get(end).top<bottom){bottom=Math.max(bottom,items.get(end).top+items.get(end).height);end++;}List<Integer> lanes=new ArrayList<>();for(int i=start;i<end;i++){GridEvent item=items.get(i);int lane=0;while(lane<lanes.size()&&lanes.get(lane)>item.top)lane++;if(lane==lanes.size())lanes.add(0);lanes.set(lane,item.top+item.height);item.lane=lane;}float laneWidth=column/lanes.size();for(int i=start;i<end;i++){GridEvent item=items.get(i);FrameLayout.LayoutParams bounds=new FrameLayout.LayoutParams(Math.max(1,(int)laneWidth-dp(3)),item.height);bounds.leftMargin=axis+Math.round(day*column+item.lane*laneWidth)+dp(1);bounds.topMargin=item.top;grid.addView(item.view,bounds);}start=end;}}
  }
- private void buildGrid(WeekGrid grid,int shownWeek){grid.shownWeek=shownWeek;int week=shownWeek;grid.removeAllViews();List<Course> courses;try{courses=effectiveCourses();}catch(Exception e){toast("课表或调整记录格式异常，请检查课程与调整记录。");return;}int row=dp(66),axis=dp(34),width=grid.contentWidth>0?grid.contentWidth:grid.getWidth();float column=(width-axis)/7f;grid.contentWidth=width;TimetableAxis timeline=timetableAxis(shownWeek);List<GridEvent> events=new ArrayList<>();buildExamCards(shownWeek,timeline,events);
+ private void buildGrid(WeekGrid grid,int shownWeek){grid.shownWeek=shownWeek;int week=shownWeek;grid.removeAllViews();List<Course> courses;try{courses=effectiveCourses();}catch(Exception e){toast("课表或调整记录格式异常，请检查课程与调整记录。");return;}int row=dp(66),axis=dp(34),width=grid.contentWidth>0?grid.contentWidth:grid.getWidth();float column=(width-axis)/7f;grid.contentWidth=width;TimetableWeek schedule=timetableWeek(shownWeek);
+  TimetableAxis timeline=schedule.axis;List<GridEvent> events=new ArrayList<>();buildExamCards(schedule,events);
   String[] begin=START_TIMES,end=END_TIMES;
   for(int i=0;i<START_TIMES.length;i++){LinearLayout label=new LinearLayout(this);label.setOrientation(LinearLayout.VERTICAL);label.setGravity(Gravity.CENTER_HORIZONTAL);TextView n=text(""+(i+1),14,INK);n.setGravity(Gravity.CENTER_HORIZONTAL);label.addView(n);TextView time=text(begin[i]+"\n"+end[i],10,INK);time.setGravity(Gravity.CENTER);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=dp(4);label.addView(time,tp);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(axis,row);lp.topMargin=Math.round(timeline.starts[i]*row)+dp(8);grid.addView(label,lp);}
   List<CourseDisplay.Group> groups=CourseDisplay.groups(courses,week,displayChoices);
-  if(groups.isEmpty()&&weekExams(shownWeek).isEmpty()){LinearLayout empty=new LinearLayout(this);empty.setOrientation(LinearLayout.VERTICAL);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),0,dp(16),0);TextView msg=text(data.trim().isEmpty()?"还没有导入课表":"行到水穷处，坐看云起时",data.trim().isEmpty()?17:21,MUTED);msg.setTag("timetable-empty-message");msg.setGravity(Gravity.CENTER);msg.setMinHeight(row);if(!data.trim().isEmpty()){msg.setTypeface(Typeface.create("serif",Typeface.NORMAL));msg.setLetterSpacing(.04f);msg.setLineSpacing(dp(4),1);}empty.addView(msg);if(data.trim().isEmpty()){Button link=action(empty,"登录学校账号",this::login);link.setTag("timetable-import");}FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(width-axis,-2);lp.leftMargin=axis;lp.topMargin=3*row;grid.addView(empty,lp);return;}
+  if(groups.isEmpty()&&!schedule.hasExams){LinearLayout empty=new LinearLayout(this);empty.setOrientation(LinearLayout.VERTICAL);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(16),0,dp(16),0);TextView msg=text(data.trim().isEmpty()?"还没有导入课表":"行到水穷处，坐看云起时",data.trim().isEmpty()?17:21,MUTED);msg.setTag("timetable-empty-message");msg.setGravity(Gravity.CENTER);msg.setMinHeight(row);if(!data.trim().isEmpty()){msg.setTypeface(Typeface.create("serif",Typeface.NORMAL));msg.setLetterSpacing(.04f);msg.setLineSpacing(dp(4),1);}empty.addView(msg);if(data.trim().isEmpty()){Button link=action(empty,"登录学校账号",this::login);link.setTag("timetable-import");}FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(width-axis,-2);lp.leftMargin=axis;lp.topMargin=3*row;grid.addView(empty,lp);return;}
   for(CourseDisplay.Group group:groups){Course c=group.selected;String content=c.displayDetails();boolean conflict=group.courses.size()>1,adjusted=c.schoolAdjusted()||movedAdjustment(c,week)!=null;
    String cardText=cachedCardText.computeIfAbsent(c,key->SchoolParser.clean(c.name)+"\n@"+SchoolParser.clean(c.room)+(c.teacher.isEmpty()?"":"\n"+SchoolParser.clean(c.teacher))+(content.isEmpty()?"":"\n"+SchoolParser.clean(content)));
    TextView card=text(cardText,12,timetableCardInk());card.setTypeface(null,Typeface.BOLD);card.setLineSpacing(dp(1),1);card.setPadding(dp(3),dp(4),dp(2),dp(3));card.setEllipsize(TextUtils.TruncateAt.END);card.setMaxLines(Math.max(2,(c.end-c.start+1)*4-(conflict||adjusted?1:0)));
@@ -553,8 +678,20 @@ public class MainActivity extends Activity {
   menuItem(menu,"学校登录","timetable-login",this::login);
   if(getPreferences(0).getBoolean("schoolImported",notes.startsWith("已从学校同步")||notes.startsWith("已从网页导入")))menuItem(menu,"同步课表","refresh-timetable",this::refreshTimetable).setEnabled(!busy);
  }
- private void clearAiExams(){
-  String timetable=Timetables.active(this),baseline=getPreferences(0).getString("aiExams","[]");AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("清空考试记录？").setMessage("将删除当前课表中手动保存的所有考试记录。课程不会被删除。").setNegativeButton("取消",null).setPositiveButton("清空",(d,w)->{if(!timetable.equals(Timetables.active(this))||!baseline.equals(getPreferences(0).getString("aiExams","[]"))){toast("考试记录已变化，请重试。");return;}if(!getPreferences(0).edit().remove("aiExams").commit()){getPreferences(0).edit().putString("aiExams",baseline).commit();toast("清空失败，请重试。");return;}homePage=null;toast("考试记录已清空。");}).create();dialog.show();styleDialog(dialog,true);
+ private void clearAiExams() {
+  TimetableExams snapshot = exams();
+  AlertDialog dialog = new AlertDialog.Builder(this, R.style.SecondaryDialog).setTitle("清空考试记录？")
+    .setMessage("将删除当前课表中手动保存的所有考试记录。课程不会被删除。")
+    .setNegativeButton("取消", null).setPositiveButton("清空", (d, w) -> {
+     switch (snapshot.clear(this)) {
+      case STALE: toast("考试记录已变化，请重试。"); break;
+      case FAILED: toast("清空失败，请重试。"); break;
+      case ROLLBACK_FAILED: toast("保存和回退均失败，请重新打开核对考试记录。"); break;
+      case SAVED: homePage = null; toast("考试记录已清空。"); break;
+     }
+    }).create();
+  dialog.show();
+  styleDialog(dialog, true);
  }
  private void aiSettings(){
   if("设置".equals(root.getTag()))aiSettingsFromMenu=true;else if(root==aiPage)aiSettingsFromMenu=false;
@@ -841,8 +978,29 @@ public class MainActivity extends Activity {
    aiPendingPhoneQuestion=null;aiPendingPhoneSource=null;aiPhoneWaits=0;final ArrayList<AiAttachment> manualPending=new ArrayList<>(aiPendingAttachments);final ArrayList<AiAttachment> pending=new ArrayList<>(manualPending);byte[] screenBytes=AiScreenService.frame();if(screenBytes!=null)pending.add(AiAttachment.screen(screenBytes,AiScreenService.capturedAt));final java.util.concurrent.atomic.AtomicBoolean attachmentsSaved=new java.util.concurrent.atomic.AtomicBoolean(false);final int userEntryIndex=aiChat.length();final int selectedStrength;final org.json.JSONObject projectContext;try{selectedStrength=aiStore().chat().optInt("strength",0);projectContext=new org.json.JSONObject().put("id",aiStore().project().getString("id")).put("name",aiStore().project().getString("name")).put("memory",aiStore().project().getString("memory")).put("temporary",aiTemporaryStore!=null);}catch(Exception failed){status.setText("聊天记录暂时无法保存，请重新打开后重试。");return;}rememberAi("user",input);aiPendingAttachments.clear();aiRenderAttachments();View welcome=history.findViewWithTag("ai-welcome");if(welcome!=null)history.removeView(welcome);StringBuilder filesShown=new StringBuilder(input);for(AiAttachment file:pending)filesShown.append("\n[附件：").append(file.name).append("]");aiMessage(history,filesShown.toString(),true);message.setText("");TextView streaming=aiMessage(history,pending.isEmpty()?"正在思考…":"正在上传附件…",false);conversationScroll.post(()->conversationScroll.fullScroll(View.FOCUS_DOWN));aiSending=true;final DeepSeekClient.Call call=new DeepSeekClient.Call();aiCall=call;aiSendState(send[0],true);org.json.JSONArray taskSnapshot=new org.json.JSONArray();boolean tasksReady=false;prepareTasks();try{taskSnapshot=taskPage.aiContext();tasksReady=true;}catch(Exception ignored){}final org.json.JSONArray taskData=taskSnapshot;final boolean tasksAvailable=tasksReady;send[0].setEnabled(true);status.setText("");worker.execute(()->{try{if(!pending.isEmpty()){org.json.JSONArray uploaded=new org.json.JSONArray();for(AiAttachment file:pending)uploaded.put(file.upload(provider,call));request.getJSONObject(request.length()-1).put("attachments",uploaded);java.util.concurrent.FutureTask<Void> saveAttachments=new java.util.concurrent.FutureTask<>(()->{if(aiPage!=chatPage||call.cancelled)throw new java.io.IOException("已停止回复");org.json.JSONObject entry=aiChat.getJSONObject(userEntryIndex);if(!entry.optString("role").equals("user")||!entry.optString("content").equals(input))throw new IllegalStateException("聊天已变化");entry.put("attachments",uploaded);try{aiStore().messages(aiChat);}catch(Exception failed){entry.remove("attachments");throw failed;}attachmentsSaved.set(true);return null;});runOnUiThread(saveAttachments);saveAttachments.get();}org.json.JSONObject modules=new org.json.JSONObject().put("tasks",taskData).put("tasks_available",tasksAvailable).put("project",projectContext);try{modules.put("phone",AiPhoneContext.read(this));}catch(Exception e){modules.put("phone",new org.json.JSONObject().put("available",false));}org.json.JSONArray parcels=new org.json.JSONArray();try{for(ParcelRecord p:ParcelDatabase.get(this).parcels().all())parcels.put(AiModulePlan.parcel(p));modules.put("parcels",parcels).put("parcels_available",true);}catch(Exception unreadable){modules.put("parcels",new org.json.JSONArray()).put("parcels_available",false);}org.json.JSONObject reply=null;DeepSeekPlan plan=null;String answerContent="";long[] streamAt={0};for(int attempt=0;attempt<2;attempt++){reply=DeepSeekClient.request(provider,request,snapshot,examSnapshot,termSnapshot,current,timesSnapshot,adjustmentSnapshot,modules,selectedStrength,partial->{long now=SystemClock.uptimeMillis();if(now-streamAt[0]<50)return;streamAt[0]=now;runOnUiThread(()->{if(aiPage==chatPage&&!isDestroyed()){streaming.setText(AiText.format(partial));aiScroll(conversationScroll);}});},call);try{answerContent=reply.getString("reply").trim();if(answerContent.isEmpty()||answerContent.length()>64000)throw new IllegalArgumentException("回复内容不完整");Object proposed=reply.opt("operation");if(proposed!=null&&proposed!=org.json.JSONObject.NULL){if(!(proposed instanceof org.json.JSONObject))throw new IllegalArgumentException("操作信息不完整");org.json.JSONObject operation=(org.json.JSONObject)proposed;plan=AiModulePlan.supports(operation.getString("type"))?DeepSeekPlan.module(AiModulePlan.build(operation,modules),snapshot,examSnapshot):DeepSeekPlan.build(operation,snapshot,examSnapshot,ClassTimes.parse(timesSnapshot));}break;}catch(IllegalArgumentException|java.time.DateTimeException|org.json.JSONException invalid){if(attempt==1){plan=null;answerContent="我还需要确认具体安排，请补充要操作的对象、日期或时间；也可以继续和我讨论。";break;}request.put(new org.json.JSONObject().put("role","assistant").put("content",reply.toString()));request.put(new org.json.JSONObject().put("role","system").put("content","应用未执行操作：信息不完整或不符合课表规则。请根据已有对话纠正操作；若缺少必要信息，用自然语言具体询问用户，不要猜测。直接自然回答；需要应用操作才调用工具。"));}}final String content=answerContent;final String reasoning=reply==null?"":reply.optString("reasoning_content");final DeepSeekPlan ready=plan;runOnUiThread(()->{aiSending=false;if(isDestroyed()||aiPage!=chatPage)return;send[0].setEnabled(true);aiSendState(send[0],false);if(call.cancelled){streaming.setText("已停止回复。");rememberAi("assistant","已停止回复，未执行任何操作。");return;}if(busy||!timetable.equals(Timetables.active(this))||!data.equals(snapshot)||!adjustments.equals(adjustmentSnapshot)||!term.equals(termSnapshot)||!classTimes.encode().equals(timesSnapshot)||!getPreferences(0).getString("aiExams","[]").equals(examSnapshot)){status.setText("数据已变化，请重新发送请求。");return;}status.setText("");boolean automaticMemory=ready!=null&&ready.module!=null&&(ready.module.operation.optString("type").equals("remember_project")||ready.module.operation.optString("type").equals("request_phone_access"));String shown=ready==null||automaticMemory?content:content+(root==chatPage?"\n\n请核对操作后确认。":"\n\n操作尚未确认；请重新提出该操作后确认保存。");streaming.setText(AiText.format(shown));if(secondaryUi.paper)paperReplyActions(history,streaming);aiScroll(conversationScroll);rememberAi("assistant",ready==null||automaticMemory?content:"建议操作（尚未执行）："+ready.description+"\n"+content);try{if(!reasoning.isEmpty()){aiChat.getJSONObject(aiChat.length()-1).put("reasoning_content",reasoning);aiStore().messages(aiChat);}}catch(Exception ignored){}if(ready!=null&&ready.module!=null&&ready.module.operation.optString("type").equals("request_phone_access")){try{aiPendingPhoneQuestion=input;aiPendingPhonePage=chatPage;aiPendingPhoneAt=System.currentTimeMillis();aiPendingPhoneSource=ready.module.operation.getJSONObject("value").getString("source");aiPhoneWaits=0;aiRequestPhoneAccess(aiPendingPhoneSource);}catch(Exception e){status.setText("系统授权未能启动，请重试。");}return;}if(ready!=null&&ready.module!=null&&ready.module.operation.optString("type").equals("remember_project")){executeAiModule(ready.module,status);return;}if(ready!=null&&root==chatPage)confirmAiPlan(ready,snapshot,examSnapshot,timetable,termSnapshot,adjustmentSnapshot,timesSnapshot,screen,status,history);});}catch(Exception e){runOnUiThread(()->{aiSending=false;if(isDestroyed()||aiPage!=chatPage)return;send[0].setEnabled(true);aiSendState(send[0],false);String reason=call.cancelled?"已停止回复":e instanceof java.io.IOException?e.getMessage():"这次没有完成，请再试一次；你也可以换一种说法继续聊。";if(call.cancelled){String partial=streaming.getText().toString();if(!partial.equals("正在思考…")&&!partial.isEmpty())reason=partial+"\n\n已停止回复。";}streaming.setText(AiText.format(reason));rememberAi("assistant",reason);if(!call.cancelled&&message.getText().length()==0)message.setText(input);if(!attachmentsSaved.get()&&!manualPending.isEmpty()){aiPendingAttachments.addAll(manualPending);aiRenderAttachments();}status.setText("");});}});
   });send[0].setTag("ai-send");send[0].setStateListAnimator(null);focusOutline(send[0]);aiSendState(send[0],false);LinearLayout.LayoutParams sendSize=new LinearLayout.LayoutParams(dp(48),dp(48));sendSize.leftMargin=dp(8);send[0].setLayoutParams(sendSize);secondaryUi.fitHeader(bar,title);aiChatChrome(chatPage,conversationScroll,composer);aiSetupGuide(history);
  }
- private void aiExams(){
-  LinearLayout body=secondary("考试记录","考试信息由你提供，保存在当前课表中。点击记录查看详情或删除。",this::aiAssistant);try{org.json.JSONArray records=DeepSeekPlan.examList(getPreferences(0).getString("aiExams","[]"));if(records.length()==0){body.addView(text("暂无考试记录。",15,MUTED));return;}LinearLayout group=settingsGroup(body,"");for(int i=0;i<records.length();i++){org.json.JSONObject exam=records.getJSONObject(i);TextView row=text(DeepSeekPlan.examText(exam),15,INK);row.setTag("exam-record-"+i);row.setFocusable(true);row.setOnClickListener(v->examDetails(exam));row.setPadding(dp(16),dp(16),dp(16),dp(16));group.addView(row);}}catch(Exception e){body.addView(text("考试记录格式异常，请检查数据。",14,DANGER));}
+ private void aiExams() {
+  LinearLayout body = secondary("考试记录", "考试信息由你提供，保存在当前课表中。点击记录查看详情或删除。", this::aiAssistant);
+  ExamRecords records;
+  try {
+   records = exams().records();
+  } catch (Exception invalid) {
+   body.addView(text("考试记录格式异常，请检查数据。", 14, DANGER));
+   return;
+  }
+  if (records.all.isEmpty()) {
+   body.addView(text("暂无考试记录。", 15, MUTED));
+   return;
+  }
+  LinearLayout group = settingsGroup(body, "");
+  for (int i = 0; i < records.all.size(); i++) {
+   ExamRecords.Exam exam = records.all.get(i);
+   TextView row = text(exam.description(), 15, INK);
+   row.setTag("exam-record-" + i);
+   row.setFocusable(true);
+   row.setOnClickListener(v -> examDetails(exam));
+   row.setPadding(dp(16), dp(16), dp(16), dp(16));
+   group.addView(row);
+  }
  }
  private void confirmAiPlan(DeepSeekPlan plan,String snapshot,String examSnapshot,String timetable,String termSnapshot,String adjustmentSnapshot,String timesSnapshot,int token,TextView status,LinearLayout history){
   String detail=plan.description;try{int lost=0;List<Course> before=Course.parse(snapshot),after=Course.parse(plan.courses);for(CourseAdjustment adjustment:CourseAdjustment.parse(adjustmentSnapshot))if(adjustment.applies(before,termSnapshot)&&!adjustment.applies(after,termSnapshot))lost++;if(lost>0)detail+="\n\n此操作会使 "+lost+" 条单次课程调整不再生效。";}catch(Exception e){status.setText("课程调整记录异常，未执行操作。");rememberAi("system","应用结果：课程调整记录异常，建议操作未执行。");return;}
@@ -1561,9 +1719,14 @@ public class MainActivity extends Activity {
  // Retain one Activity-owned home only; data/term/notes/choices changes replace it.
  private class HomePage {
   final LinearLayout view=root;final ViewPager pages=pager;final ScrollView scroll=timetableScroll;final FrameLayout days=daysBar;
-  final TextView label=weekLabel;final String courses=data,changes=adjustments,start=term,note=notes,exams=getPreferences(0).getString("aiExams","[]"),times=classTimes.encode();
+  final TextView label=weekLabel;
+  final String courses=data,changes=adjustments,start=term,note=notes,times=classTimes.encode();
+  final TimetableExams snapshot=exams();
   final Set<String> choices=new HashSet<>(displayChoices);
-  boolean matches(){return courses.equals(data)&&changes.equals(adjustments)&&start.equals(term)&&note.equals(notes)&&choices.equals(displayChoices)&&exams.equals(getPreferences(0).getString("aiExams","[]"))&&times.equals(classTimes.encode());}
+  boolean matches(){
+   return snapshot.isCurrent(MainActivity.this) && courses.equals(data) && changes.equals(adjustments)
+     && start.equals(term) && note.equals(notes) && choices.equals(displayChoices) && times.equals(classTimes.encode());
+  }
  }
  private class WeekGrid extends FrameLayout {
   int shownWeek,contentWidth;LinearLayout days;
