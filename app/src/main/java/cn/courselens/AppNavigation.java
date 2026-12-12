@@ -16,14 +16,10 @@ import java.util.function.IntConsumer;
 
 @android.annotation.SuppressLint("ViewConstructor")
 final class AppNavigation extends LinearLayout {
- private static final String[] LABELS={"课表","任务","快递","AI"};
- private static final String[] TAGS={"nav-timetable","nav-tasks","nav-parcels","nav-ai"};
- private static final int[] OUTLINED={R.drawable.ic_calendar,R.drawable.ic_tasks,R.drawable.ic_parcel,R.drawable.ic_chat_outline};
- private static final int[] FILLED={R.drawable.ic_calendar_filled,R.drawable.ic_tasks_filled,R.drawable.ic_parcel_filled,R.drawable.ic_chat};
  private static final OvershootInterpolator LENS_TRAVEL=new OvershootInterpolator(1.0f);
  private static final int LENS_DURATION=300;
 
- private final ImageButton[] tabs=new ImageButton[LABELS.length];
+ private final ImageButton[] tabs=new ImageButton[PrimaryPage.COUNT];
  private final int ink,glassMuted;
  private final boolean paper;
  private final Motion.Profile profile;
@@ -67,7 +63,7 @@ final class AppNavigation extends LinearLayout {
    track.addView(lens,new FrameLayout.LayoutParams(dp(68),dp(44),Gravity.START|Gravity.CENTER_VERTICAL));
    items.setPadding(dp(4),dp(4),dp(4),dp(4));
    track.addView(items,new FrameLayout.LayoutParams(-1,-2));
-   captions=new TextView[LABELS.length];
+   captions=new TextView[PrimaryPage.COUNT];
   }else{
    track=null;
    lens=null;
@@ -86,16 +82,16 @@ final class AppNavigation extends LinearLayout {
   }
 
   for(int i=0;i<tabs.length;i++){
-   int index=i;
+   PrimaryPage page=PrimaryPage.at(i);
    ImageButton tab=new ImageButton(context);
-   tab.setTag(TAGS[i]);
-   tab.setContentDescription(LABELS[i]);
-   tab.setTooltipText(LABELS[i]);
+   tab.setTag("nav-"+page.key);
+   tab.setContentDescription(page.label);
+   tab.setTooltipText(page.label);
    tab.setMinimumHeight(dp(48));
    tab.setScaleType(ImageView.ScaleType.CENTER);
    tab.setBackground(null);
    Motion.press(tab,profile);
-   tab.setOnClickListener(v->onSelected.accept(index));
+   tab.setOnClickListener(v->onSelected.accept(page.index));
    tabs[i]=tab;
    if(track==null){
     tab.setPadding(dp(8),dp(10),dp(8),dp(10));
@@ -104,7 +100,7 @@ final class AppNavigation extends LinearLayout {
     items.addView(tab,size);
    }else{
     TextView caption=new TextView(context);
-    caption.setText(LABELS[i]);
+    caption.setText(page.label);
     caption.setTextSize(12);
     caption.setIncludeFontPadding(false);
     caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -132,7 +128,6 @@ final class AppNavigation extends LinearLayout {
  }
 
  private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
- static int icon(int index,boolean selected){return (selected?FILLED:OUTLINED)[index];}
 
  FrameLayout trackView(){return track;}
  View lensView(){return lens;}
@@ -166,7 +161,7 @@ final class AppNavigation extends LinearLayout {
    ImageButton tab=tabs[i];
    int tint=active?ink:(track==null?muted:glassMuted);
    tab.setSelected(active);
-   tab.setImageResource(icon(i,active&&!paper));
+   tab.setImageResource(PrimaryPage.at(i).icon(active&&!paper));
    tab.setImageTintList(ColorStateList.valueOf(tint));
    if(captions!=null){
     captions[i].setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);

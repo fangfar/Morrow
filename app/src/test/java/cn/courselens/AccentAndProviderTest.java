@@ -27,7 +27,7 @@ public class AccentAndProviderTest {
  @Test public void appearanceRecreationKeepsThePageAndChatDraft(){
   Bundle state=new Bundle();
   try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
-   MainActivity a=c.get();callInstanceMethod(a,"aiAssistant");EditText input=((View)getField(a,"root")).findViewWithTag("ai-message");input.setText("保留颜色切换草稿");input.setSelection(2,5);setField(a,"settingsFromAi",true);callInstanceMethod(a,"menu");callInstanceMethod(a,"appearanceSettings");assertNotNull(((View)getField(a,"root")).findViewWithTag("accent-setting"));Appearance.accent(a,0);c.saveInstanceState(state);
+   MainActivity a=c.get();callInstanceMethod(a,"aiAssistant");EditText input=((View)getField(a,"root")).findViewWithTag("ai-message");input.setText("保留颜色切换草稿");input.setSelection(2,5);callInstanceMethod(a,"menu");callInstanceMethod(a,"appearanceSettings");assertNotNull(((View)getField(a,"root")).findViewWithTag("accent-setting"));Appearance.accent(a,0);c.saveInstanceState(state);
   }
   try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup(state)){
    MainActivity a=c.get();assertEquals("外观",((View)getField(a,"root")).getTag());callInstanceMethod(a,"backPage");callInstanceMethod(a,"backPage");EditText input=((View)getField(a,"root")).findViewWithTag("ai-message");assertNotNull(input);assertEquals("保留颜色切换草稿",input.getText().toString());assertEquals(2,input.getSelectionStart());assertEquals(5,input.getSelectionEnd());
@@ -41,7 +41,6 @@ public class AccentAndProviderTest {
    callInstanceMethod(activity,"aiAssistant");
    EditText input=((View)getField(activity,"root")).findViewWithTag("ai-message");
    input.setText("保留风格切换草稿");input.setSelection(2,5);
-   setField(activity,"settingsFromAi",true);
    callInstanceMethod(activity,"menu");
    ((View)getField(activity,"root")).findViewWithTag("dark-mode-setting").performClick();
    View appearance=getField(activity,"root");
@@ -75,7 +74,6 @@ public class AccentAndProviderTest {
    AiAttachment attachment=AiAttachment.decode(activity,"synthetic.txt","合成附件".getBytes(java.nio.charset.StandardCharsets.UTF_8)).get(0);
    java.util.List<AiAttachment> pending=getField(activity,"aiPendingAttachments");
    pending.add(attachment);
-   setField(activity,"settingsFromAi",true);
    callInstanceMethod(activity,"menu");callInstanceMethod(activity,"appearanceSettings");
    ((View)getField(activity,"root")).findViewWithTag("page-style-liquid-glass").performClick();
    shadowOf(Looper.getMainLooper()).idle();

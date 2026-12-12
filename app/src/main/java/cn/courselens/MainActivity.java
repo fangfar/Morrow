@@ -34,10 +34,11 @@ public class MainActivity extends Activity {
  private Map<Course,String> cachedCardText=new HashMap<>();
  private HomePage homePage;
  private TimetableExams cachedExams;
- private TaskPage taskPage;private Bundle taskState;private ParcelPage parcelPage;private Bundle parcelState;private boolean tasksVisible,parcelsVisible,switchingPrimaryTab,pageBackwards;
+ private TaskPage taskPage;private Bundle taskState;private ParcelPage parcelPage;private Bundle parcelState;private boolean switchingPrimaryTab,pageBackwards;
+ private PrimaryPage primaryPage=PrimaryPage.TIMETABLE;
  private FrameLayout windowContent;private AppNavigation bottomNavigation;private SideNavigation sideNavigation;
  private int dockOverlap;
- private DeepSeekClient.Call aiCall;private Dialog aiStrengthDialog;private AiChats aiStore,aiTemporaryStore;private final ArrayList<AiAttachment> aiPendingAttachments=new ArrayList<>();private LinearLayout aiPendingView;private String aiPendingChat,aiPendingPhoneQuestion,aiPendingPhoneSource;private int aiPhoneWaits;private long aiPendingPhoneAt;private View aiAttachmentPage,aiPendingPhonePage;private java.io.File aiCaptureFile;private NavigationOverlay aiAttachmentMenu;private boolean aiKeyboardVisible;private boolean aiSending;private boolean aiVisible;private LinearLayout aiPage;private final org.json.JSONArray aiChat=new org.json.JSONArray();private String aiChatTimetable;private LinearLayout settingsPage;private int settingsScrollY;private boolean settingsFromParcel,settingsFromParcelActivity,settingsFromAi;
+ private DeepSeekClient.Call aiCall;private Dialog aiStrengthDialog;private AiChats aiStore,aiTemporaryStore;private final ArrayList<AiAttachment> aiPendingAttachments=new ArrayList<>();private LinearLayout aiPendingView;private String aiPendingChat,aiPendingPhoneQuestion,aiPendingPhoneSource;private int aiPhoneWaits;private long aiPendingPhoneAt;private View aiAttachmentPage,aiPendingPhonePage;private java.io.File aiCaptureFile;private NavigationOverlay aiAttachmentMenu;private boolean aiKeyboardVisible;private boolean aiSending;private LinearLayout aiPage;private final org.json.JSONArray aiChat=new org.json.JSONArray();private String aiChatTimetable;private LinearLayout settingsPage;private int settingsScrollY;private boolean settingsFromParcelActivity;
  private ScrollView timetableScroll;private int timetableScrollY;
  private float backPageX;
  private final PageMotion pageMotion=new PageMotion();private Object systemBack;private boolean backRegistered;
@@ -48,8 +49,25 @@ public class MainActivity extends Activity {
  private void applyPalette(){secondaryUi=new SecondaryUi(this);INK=secondaryUi.INK;MUTED=secondaryUi.MUTED;BLUE=secondaryUi.BLUE;PRIMARY=secondaryUi.PRIMARY;SURFACE=secondaryUi.SURFACE;AQUA=secondaryUi.AQUA;SOFT=secondaryUi.SOFT;NAVY=secondaryUi.NAVY;CARD=secondaryUi.CARD;DIVIDER=secondaryUi.DIVIDER;DANGER=secondaryUi.DANGER;DISABLED=secondaryUi.DISABLED;ON_PRIMARY=secondaryUi.ON_PRIMARY;HANDLE=secondaryUi.HANDLE;COURSE_BORDER=secondaryUi.COURSE_BORDER;NAV_MUTED=secondaryUi.NAV_MUTED;WARNING=secondaryUi.WARNING;dark=secondaryUi.dark;getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(SURFACE));}
  @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.wrap(base));}
  @Override public void onCreate(Bundle state){super.onCreate(state);restorePageStyleSession();if(state!=null){timetableScrollY=state.getInt("timetableScrollY");aiRestoredDraft=state.getString("aiDraft");aiRestoredDraftChat=state.getString("aiDraftChat");aiRestoredStart=state.getInt("aiDraftStart");aiRestoredEnd=state.getInt("aiDraftEnd");}applyPalette();if(MorrowApplication.restoreMessage!=null){toast(MorrowApplication.restoreMessage);MorrowApplication.restoreMessage=null;}schoolAccount=new SchoolAccount(this);Appearance.edgeToEdge(this);setTimes(ClassTimes.parse(getPreferences(0).getString("classTimes","")));schoolId=getPreferences(0).getString("school","squ");loginSchool=schoolId;school=schoolClient(schoolId);data=getPreferences(0).getString("courses","");notes=getPreferences(0).getString("notes","");if((getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)school.onDiagnostic=summary->{try(java.io.FileOutputStream out=openFileOutput("sync-diagnostic.txt",0)){out.write(summary.getBytes(java.nio.charset.StandardCharsets.UTF_8));}catch(Exception ignored){}};else deleteFile("sync-diagnostic.txt");term=getPreferences(0).getString("term",term);week=state==null?currentWeek():state.getInt("timetableWeek",currentWeek());displayChoices=new HashSet<>(getPreferences(0).getStringSet("displayChoices",Collections.emptySet()));adjustments=getPreferences(0).getString("courseAdjustments","");home();widgetShortcut();
-  if(state!=null){taskState=state.getBundle("taskPage");parcelState=state.getBundle("parcelPage");boolean skip=CourseWidget.OPEN.equals(getIntent().getAction())||ADD_WIDGET.equals(getIntent().getAction());if(state.getBoolean("parcelsVisible")&&!skip)parcels();else if(state.getBoolean("tasksVisible")&&!skip)tasks();}
-  if(state!=null&&state.getBoolean("appSettingsVisible")){settingsFromParcel=state.getBoolean("settingsFromParcel");settingsFromParcelActivity=state.getBoolean("settingsFromParcelActivity");settingsFromAi=state.getBoolean("settingsFromAi");menu();if(state.getBoolean("appearanceVisible"))appearanceSettings();else if(state.getBoolean("dataManagementVisible"))dataManagement();else if(state.getBoolean("timetableManagementVisible"))timetableManagement();}else if(state!=null&&state.getBoolean("timetableSettingsVisible"))timetableSettings();if(state!=null&&state.getBoolean("aiVisible")&&!state.getBoolean("appSettingsVisible"))aiAssistant();openPrimaryTab(getIntent());openWidget(getIntent());
+  if (state != null) {
+   taskState = state.getBundle("taskPage");
+   parcelState = state.getBundle("parcelPage");
+   boolean widget = CourseWidget.OPEN.equals(getIntent().getAction()) || ADD_WIDGET.equals(getIntent().getAction());
+   PrimaryPage restored = widget ? PrimaryPage.TIMETABLE : PrimaryPage.restore(state);
+   if (restored == PrimaryPage.PARCELS) parcels();
+   if (restored == PrimaryPage.TASKS) tasks();
+   if (state.getBoolean("appSettingsVisible")) {
+    primaryPage = restored;
+    settingsFromParcelActivity = state.getBoolean("settingsFromParcelActivity");
+    menu();
+    if (state.getBoolean("appearanceVisible")) appearanceSettings();
+    else if (state.getBoolean("dataManagementVisible")) dataManagement();
+    else if (state.getBoolean("timetableManagementVisible")) timetableManagement();
+   } else if (state.getBoolean("timetableSettingsVisible")) timetableSettings();
+   else if (restored == PrimaryPage.AI) aiAssistant();
+  }
+  openPrimaryTab(getIntent());
+  openWidget(getIntent());
   if(state!=null&&state.getBoolean("appearanceVisible")&&"外观".equals(root.getTag())){
    settingsScrollY=state.getInt("settingsOffset");
    ScrollView scroll=(ScrollView)root.getChildAt(1);
@@ -65,7 +83,7 @@ public class MainActivity extends Activity {
    ViewGroup page=navigationOverlay==null?root:navigationOverlay.underneath;
    state.putInt("appearanceOffset",page.getChildAt(1).getScrollY());state.putInt("settingsOffset",settingsScrollY);
   }
-  saveAiDraft(state);state.putBoolean("aiVisible",aiVisible);state.putBoolean("tasksVisible",tasksVisible);state.putBoolean("parcelsVisible",parcelsVisible);state.putBoolean("dataManagementVisible","数据管理".equals(root.getTag()));state.putBoolean("timetableManagementVisible","课表管理".equals(root.getTag()));state.putBoolean("appSettingsVisible",appearance||(root==settingsPage&&settingsPage!=null)||"数据管理".equals(root.getTag())||"课表管理".equals(root.getTag()));state.putBoolean("timetableSettingsVisible",navigationOverlay!=null&&"课表设置".equals(navigationOverlay.panel.getTag()));state.putBoolean("settingsFromAi",settingsFromAi);state.putBoolean("settingsFromParcel",settingsFromParcel);state.putBoolean("settingsFromParcelActivity",settingsFromParcelActivity);Bundle page=new Bundle();if(taskPage!=null)taskPage.saveState(page);else if(taskState!=null)page.putAll(taskState);state.putBundle("taskPage",page);Bundle parcel=new Bundle();if(parcelPage!=null)parcelPage.saveState(parcel);else if(parcelState!=null)parcel.putAll(parcelState);state.putBundle("parcelPage",parcel);}
+  saveAiDraft(state);primaryPage.save(state);state.putBoolean("dataManagementVisible","数据管理".equals(root.getTag()));state.putBoolean("timetableManagementVisible","课表管理".equals(root.getTag()));state.putBoolean("appSettingsVisible",appearance||(root==settingsPage&&settingsPage!=null)||"数据管理".equals(root.getTag())||"课表管理".equals(root.getTag()));state.putBoolean("timetableSettingsVisible",navigationOverlay!=null&&"课表设置".equals(navigationOverlay.panel.getTag()));state.putBoolean("settingsFromParcelActivity",settingsFromParcelActivity);Bundle page=new Bundle();if(taskPage!=null)taskPage.saveState(page);else if(taskState!=null)page.putAll(taskState);state.putBundle("taskPage",page);Bundle parcel=new Bundle();if(parcelPage!=null)parcelPage.saveState(parcel);else if(parcelState!=null)parcel.putAll(parcelState);state.putBundle("parcelPage",parcel);}
  private void saveAiDraft(Bundle state){
   String draft=aiRestoredDraft,chatId=aiRestoredDraftChat;
   int start=aiRestoredStart,end=aiRestoredEnd;
@@ -132,7 +150,7 @@ public class MainActivity extends Activity {
     column.addView(stage,new LinearLayout.LayoutParams(-1,0,1));column.addView(bottomNavigation,new LinearLayout.LayoutParams(-1,-2));shell=column;
    }
    windowContent=new FrameLayout(this);windowContent.addView(shell,new FrameLayout.LayoutParams(-1,-1));
-   sideNavigation=new SideNavigation(this,windowContent,SURFACE,CARD,INK,this::selectPrimaryPage,()->{settingsFromParcel=parcelsVisible;settingsFromAi=aiVisible;settingsFromParcelActivity=false;menu();});
+   sideNavigation=new SideNavigation(this,windowContent,SURFACE,CARD,INK,this::selectPrimaryPage,this::menu);
    setContentView(sideNavigation);
   }
   bottomNavigation.setVisibility(secondary?View.GONE:View.VISIBLE);updateBottomNavigation();
@@ -167,7 +185,7 @@ public class MainActivity extends Activity {
  }
  private void updateSystemBack(){
   if(Build.VERSION.SDK_INT<33)return;
-  boolean needed=(aiAttachmentMenu!=null&&aiAttachmentMenu.open)||tasksVisible||parcelsVisible||navigationOverlay!=null||exitingOverlay!=null||pageBack!=null||(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)||busy;
+  boolean needed=(aiAttachmentMenu!=null&&aiAttachmentMenu.open)||primaryPage.backToTimetable()||navigationOverlay!=null||exitingOverlay!=null||pageBack!=null||(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)||busy;
   if(needed==backRegistered)return;
   if(needed)systemBack=MotionBack.register(getWindow(),0,this::startBackMotion,this::progressBackMotion,this::cancelBackMotion,this::onBackPressed);
   else {MotionBack.unregister(getWindow(),systemBack);systemBack=null;}
@@ -179,33 +197,59 @@ public class MainActivity extends Activity {
  private void cancelBackMotion(){if(pageMotion.isReturning()||overlayExitBlocksBack())return;if(pageMotion.isRunning())pageMotion.cancelBack();else if(navigationOverlay!=null)navigationOverlay.cancelBack();else if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE)choiceSheet.cancelBack();else if(root.getTranslationX()!=0||root.getAlpha()!=1){root.animate().translationX(0).alpha(1).setDuration(secondaryUi.motion.ms(Motion.PAGE_OUT)).setInterpolator(secondaryUi.motion.enter).start();}}
  private void focusOutline(View view){secondaryUi.focusOutline(view);}
 
- private void selectPrimaryPage(int selected){
-  if(aiVisible&&selected!=3)((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(stage.getWindowToken(),0);
-  switchingPrimaryTab=true;
-  try{
-   if(selected==0){if(tasksVisible||parcelsVisible||aiVisible)home();}
-   else if(selected==1){if(!tasksVisible)tasks();}
-   else if(selected==2){if(!parcelsVisible)parcels();}else if(selected==3&&(!aiVisible||root!=aiPage))showAiTab();
-  }finally{switchingPrimaryTab=false;}
+ private boolean showingPrimaryPage(PrimaryPage target) {
+  if (primaryPage != target) return false;
+  return switch (target) {
+   case TIMETABLE -> homePage != null && root == homePage.view;
+   case TASKS -> root == taskPage;
+   case PARCELS -> root == parcelPage;
+   case AI -> root == aiPage;
+  };
+ }
+
+ private void selectPrimaryPage(int selected) {
+  PrimaryPage target = PrimaryPage.at(selected);
+  if (target == null) return;
+  settingsFromParcelActivity = false;
+  if (showingPrimaryPage(target)) {
+   updateBottomNavigation();
+   return;
+  }
+  if (primaryPage == PrimaryPage.AI && target != PrimaryPage.AI) {
+   ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(stage.getWindowToken(), 0);
+  }
+  switchingPrimaryTab = true;
+  try {
+   switch (target) {
+    case TIMETABLE -> home();
+    case TASKS -> tasks();
+    case PARCELS -> parcels();
+    case AI -> showAiTab();
+   }
+  } finally {
+   switchingPrimaryTab = false;
+  }
  }
  private void showAiTab(){
   if(aiPage==null||!Timetables.active(this).equals(aiChatTimetable)){aiAssistant();return;}
   aiSetupGuide(aiPage.findViewWithTag("ai-history"));
-  aiVisible=true;tasksVisible=false;parcelsVisible=false;base(false,aiPage);pageBack=null;updateSystemBack();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();
+  primaryPage=PrimaryPage.AI;base(false,aiPage);pageBack=null;updateSystemBack();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();
  }
- private int primaryTab(){return aiVisible?3:parcelsVisible?2:tasksVisible?1:0;}
- void openSideMenu(){if(busy)return;pageMotion.cancel();sideNavigation.setExtra(aiDrawerContent());sideNavigation.open(primaryTab());}
- private void selectBottomPage(int selected){selectPrimaryPage(selected);}
- private AppNavigation createBottomNavigation(){return new AppNavigation(this,SURFACE,INK,NAV_MUTED,primaryTab(),this::selectBottomPage);}
+ void openSideMenu(){if(busy)return;pageMotion.cancel();sideNavigation.setExtra(aiDrawerContent());sideNavigation.open(primaryPage.index);}
+ private AppNavigation createBottomNavigation(){return new AppNavigation(this,SURFACE,INK,NAV_MUTED,primaryPage.index,this::selectPrimaryPage);}
  private void updateBottomNavigation(){
-  if(bottomNavigation!=null)bottomNavigation.select(primaryTab());if(sideNavigation!=null)sideNavigation.select(primaryTab());
+  if(bottomNavigation!=null)bottomNavigation.select(primaryPage.index);if(sideNavigation!=null)sideNavigation.select(primaryPage.index);
  }
- private void openPrimaryTab(Intent intent){
-  if(OPEN_SETTINGS.equals(intent.getAction())){intent.setAction(Intent.ACTION_MAIN);settingsFromParcel=false;settingsFromParcelActivity=true;menu();return;}
-  if(!OPEN_TAB.equals(intent.getAction()))return;settingsFromParcel=false;int selected=intent.getIntExtra("primaryTab",0);intent.setAction(Intent.ACTION_MAIN);
-  boolean active=selected==0?(homePage!=null&&root==homePage.view&&!tasksVisible&&!parcelsVisible):selected==1?(tasksVisible&&root==taskPage):selected==2?(parcelsVisible&&root==parcelPage):(aiVisible&&"AI 助手".equals(root.getTag()));
-  if(active){updateBottomNavigation();return;}
-  selectPrimaryPage(selected);}
+ private void openPrimaryTab(Intent intent) {
+  if (OPEN_SETTINGS.equals(intent.getAction())) {
+   intent.setAction(Intent.ACTION_MAIN);
+   settingsFromParcelActivity = true;
+   menu();
+  } else if (OPEN_TAB.equals(intent.getAction())) {
+   intent.setAction(Intent.ACTION_MAIN);
+   selectPrimaryPage(intent.getIntExtra(PrimaryPage.EXTRA, PrimaryPage.TIMETABLE.index));
+  }
+ }
  // Prepare cached task content after the first home frame; due refreshes run on the task worker.
  private void prepareTasks(){
   if(isDestroyed()||isFinishing()||taskPage!=null)return;
@@ -213,9 +257,9 @@ public class MainActivity extends Activity {
   if(width>0&&height>0){taskPage.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));taskPage.layout(0,0,width,height);}
  }
  boolean taskRefreshActive(){return remoteResumed&&navigationOverlay==null&&(sideNavigation==null||!sideNavigation.isOpen());}
- void tasks(){aiVisible=false;tasksVisible=true;parcelsVisible=false;pageBackwards=returningPage;if(taskPage==null)taskPage=new TaskPage(this,taskState);taskPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,taskPage);}
+ void tasks(){primaryPage=PrimaryPage.TASKS;pageBackwards=returningPage;if(taskPage==null)taskPage=new TaskPage(this,taskState);taskPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,taskPage);}
  private void parcels(){
-  aiVisible=false;tasksVisible=false;parcelsVisible=true;
+  primaryPage=PrimaryPage.PARCELS;
   if(parcelPage==null)parcelPage=new ParcelPage(this,parcelState,this::openSideMenu);
   parcelPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,parcelPage);
  }
@@ -331,8 +375,9 @@ public class MainActivity extends Activity {
  private void home(){
   settingsPage=null;pageBackwards=true;
   Appearance.systemBars(this);
-  boolean fromTasks=tasksVisible,fromParcels=parcelsVisible,fromAi=aiVisible;aiVisible=false;tasksVisible=false;parcelsVisible=false;
-  if(homePage!=null&&(pageBack!=null||fromTasks||fromParcels||fromAi)&&navigationOverlay==null&&homePage.matches()){
+  boolean fromOtherTab=primaryPage!=PrimaryPage.TIMETABLE;
+  primaryPage=PrimaryPage.TIMETABLE;
+  if(homePage!=null&&(pageBack!=null||fromOtherTab)&&navigationOverlay==null&&homePage.matches()){
    HomePage page=homePage;page.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(false,page.view);
    pager=page.pages;timetableScroll=page.scroll;daysBar=page.days;weekLabel=page.label;
    pager.setCurrentItem(week-1,false);updateHeader();timetableScroll.scrollTo(0,timetableScrollY);return;
@@ -469,7 +514,7 @@ public class MainActivity extends Activity {
      }
      homePage = null;
      if ("考试记录".equals(root.getTag())) aiExams();
-     else if (primaryTab() == 0) home();
+     else if (primaryPage == PrimaryPage.TIMETABLE) home();
      CourseWidget.updateAll(this);
      toast("考试已删除。");
     }).create();
@@ -610,7 +655,18 @@ public class MainActivity extends Activity {
   if(!title.isEmpty()){TextView label=text(title,13,MUTED);if(Build.VERSION.SDK_INT>=28)label.setAccessibilityHeading(true);label.setPadding(dp(4),dp(4),0,dp(6));body.addView(label);}
   LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);group.setTag("settings-group");group.setBackground(secondaryUi.cardSurface(18));group.setClipToOutline(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(12);body.addView(group,lp);return group;
  }
- private void closeSettings(){boolean parcel=settingsFromParcel,host=settingsFromParcelActivity,chat=settingsFromAi;settingsFromParcel=false;settingsFromParcelActivity=false;settingsFromAi=false;if(chat){pageBackwards=true;showAiTab();}else if(parcel){pageBackwards=true;parcels();}else if(tasksVisible)tasks();else home();if(host)startActivity(new Intent(this,ParcelActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));}
+ private void closeSettings() {
+  boolean host = settingsFromParcelActivity;
+  settingsFromParcelActivity = false;
+  pageBackwards = true;
+  switch (primaryPage) {
+   case AI -> showAiTab();
+   case PARCELS -> parcels();
+   case TASKS -> tasks();
+   case TIMETABLE -> home();
+  }
+  if (host) startActivity(new Intent(this, ParcelActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+ }
  private void menu(){
   if(returningPage&&settingsPage!=null){
    settingsPage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);base(true,settingsPage);
@@ -963,7 +1019,7 @@ public class MainActivity extends Activity {
   button.setContentDescription(sending?"停止生成":"发送消息");
  }
  private void aiAssistant(){
-  aiVisible=true;tasksVisible=false;parcelsVisible=false;
+  primaryPage=PrimaryPage.AI;
   String active=Timetables.active(this);try{loadAiChat();if(aiChatTimetable!=null&&!aiChatTimetable.equals(active))rememberAi("system","当前课表已切换，请以最新快照为准。");}catch(Exception e){toast("聊天记录无法读取，原数据已保留。");}aiChatTimetable=active;try{String chatId=aiStore().chat().getString("id");if(!chatId.equals(aiPendingChat)){aiPendingAttachments.clear();aiPendingChat=chatId;}}catch(Exception ignored){}
   LinearLayout body=secondary("AI 助手","",null);pageBack=null;updateSystemBack();final LinearLayout chatPage=root;aiPage=chatPage;LinearLayout bar=(LinearLayout)root.getChildAt(0);bar.setPadding(dp(16),dp(8),dp(16),dp(6));bar.removeView(bar.findViewWithTag("header-spacer"));bar.addView(new View(this),1,new LinearLayout.LayoutParams(dp(56),1));TextView historyButton=(TextView)bar.getChildAt(0);secondaryUi.styleIcon(historyButton,R.drawable.ic_menu);historyButton.setContentDescription("打开导航和聊天侧栏");historyButton.setTag("ai-history-button");historyButton.setOnClickListener(v->aiHistory());TextView fresh=icon(R.drawable.ic_temporary,"切换临时聊天",this::aiTemporaryChat);fresh.setTag("ai-temporary-chat");fresh.setSelected(aiTemporaryStore!=null);bar.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView more=icon(R.drawable.ic_more,"AI 设置",()->{NavigationOverlay menu=new NavigationOverlay(true,"AI 助手菜单",chatPage.findViewWithTag("ai-menu"));menuItem(menu,"项目","ai-projects",this::aiProjects);menuItem(menu,"项目记忆","ai-memory",this::aiMemory);menuItem(menu,"API 配置","ai-settings",this::aiSettings);menuItem(menu,"考试记录","ai-exams",this::aiExams);});more.setTag("ai-menu");LinearLayout.LayoutParams menuBounds=new LinearLayout.LayoutParams(dp(48),dp(48));menuBounds.leftMargin=dp(8);bar.addView(more,menuBounds);LinearLayout.LayoutParams temporaryBounds=(LinearLayout.LayoutParams)fresh.getLayoutParams();temporaryBounds.leftMargin=dp(8);secondaryUi.headerStyle(bar);
   bottomNavigation.setVisibility(View.VISIBLE);updateBottomNavigation();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();ScrollView conversationScroll=(ScrollView)root.getChildAt(1);LinearLayout history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);body.addView(history,new LinearLayout.LayoutParams(-1,-2));history.setTag("ai-history");if(aiChat.length()==0)aiWelcome(history);for(int i=0;i<aiChat.length();i++){org.json.JSONObject entry=aiChat.optJSONObject(i);if(entry==null)continue;String role=entry.optString("role"),content=entry.optString("content");org.json.JSONArray files=entry.optJSONArray("attachments");if(files!=null)for(int j=0;j<files.length();j++)content+="\n[附件："+files.optJSONObject(j).optString("name")+"]";TextView reply=aiMessage(history,content,role.equals("user"));if(secondaryUi.paper&&role.equals("assistant"))paperReplyActions(history,reply);}TextView status=text("",13,DANGER);status.setTag("ai-status");status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(status);AiComposer composer=new AiComposer(this);composer.setTag("ai-composer");composer.setOrientation(LinearLayout.VERTICAL);composer.setGravity(Gravity.BOTTOM);composer.setPadding(dp(8),dp(4),dp(4),dp(4));composer.setBackground(secondaryUi.glass?secondaryUi.glassAction(false):secondaryUi.paper?secondaryUi.paperSurface(CARD,28):bg(CARD,28));LinearLayout.LayoutParams composerSize=new LinearLayout.LayoutParams(-1,-2);composerSize.setMargins(dp(16),dp(8),dp(16),dp(12));root.addView(composer,composerSize);EditText message=field("消息",false);message.setBackground(null);message.setPadding(dp(12),dp(12),dp(8),dp(12));message.setTag("ai-message");message.setContentDescription("输入消息");message.setSingleLine(false);message.setMinLines(2);message.setMaxLines(4);message.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});if(aiRestoredDraft!=null){try{if(aiStore().chat().getString("id").equals(aiRestoredDraftChat)){message.setText(aiRestoredDraft);message.setSelection(Math.max(0,Math.min(message.length(),aiRestoredStart)),Math.max(0,Math.min(message.length(),aiRestoredEnd)));}}catch(Exception ignored){}aiRestoredDraft=null;aiRestoredDraftChat=null;}composer.addView(message,new LinearLayout.LayoutParams(-1,-2));HorizontalScrollView pendingScroll=new HorizontalScrollView(this);pendingScroll.setHorizontalScrollBarEnabled(false);aiPendingView=new LinearLayout(this);pendingScroll.addView(aiPendingView);composer.addView(pendingScroll,0,new LinearLayout.LayoutParams(-1,-2));aiRenderAttachments();
@@ -1013,7 +1069,7 @@ public class MainActivity extends Activity {
  private void executeAiModule(AiModulePlan plan,TextView status){
   try{String type=plan.operation.getString("type");if(type.equals("phone_action")){if(plan.operation.getJSONObject("value").optString("action").equals("set_alarm")&&!AiPhoneActions.describe(plan.operation.getJSONObject("value")).equals(plan.description))throw new IllegalStateException("闹钟时间已变化，请重新确认");AiPhoneActions.execute(this,plan.operation.getJSONObject("value"));rememberAi("system","手机操作已交给系统处理，请以系统或对应应用显示的结果为准。");status.setText("已交给系统处理，请核对对应应用的结果。");return;}if(type.equals("remember_project")){if(aiTemporaryStore!=null){status.setText("临时聊天未保存长期记忆。");return;}if(!aiStore().project().getString("id").equals(plan.expected.getString("id")))throw new IllegalStateException();String previous=plan.expected.getString("memory"),value=plan.operation.getJSONObject("value").getString("text").trim();if(!plan.operation.getJSONObject("value").optString("mode","append").equals("replace")){java.util.LinkedHashSet<String> lines=new java.util.LinkedHashSet<>(java.util.Arrays.asList((previous+"\n"+value).split("\n")));lines.remove("");value=String.join("\n",lines);}aiStore().organizeMemory(previous,value);rememberAi("system","项目记忆已自动整理，可在项目记忆页查看、编辑或撤销。");status.setText("已自动整理项目记忆 · 可在菜单中查看或撤销");return;}if(type.equals("open_page")){String page=plan.operation.getJSONObject("value").getString("page");rememberAi("system","应用已打开所请求的页面。");switch(page){case "tasks":tasks();break;case "parcels":parcels();break;case "settings":menu();break;case "phone":aiPhoneSettings();break;case "exams":aiExams();break;case "term":termPicker();break;case "times":timesForm();break;case "timetables":timetableManagement();break;default:home();}return;}
    if(type.endsWith("_task")){prepareTasks();taskPage.aiApply(plan.operation,plan.expected);rememberAi("system","操作已提交到任务模块，保存结果在任务页显示；尚不能声称保存成功。");tasks();return;}
-   ParcelRepository.IO.execute(()->{try{ParcelDatabase db=ParcelDatabase.get(this);ParcelRepository repository=new ParcelRepository(this);db.runInTransaction(()->{try{ParcelRecord current=plan.expected==null?null:db.parcels().get(plan.expected.getLong("id"));if(plan.expected!=null&&(current==null||!AiModulePlan.parcel(current).toString().equals(plan.expected.toString())))throw new IllegalStateException("快递已变化，请重新提问");if(type.equals("delete_parcel")){repository.delete(current.id);return;}ParcelRecord next=AiModulePlan.record(plan.expected,plan.operation.optJSONObject("value"));if(type.equals("complete_parcel"))next.state=ParcelRecord.DONE;if(current!=null){current.code=next.code;current.station=next.station;current.trackingNumber=next.trackingNumber;current.state=next.state;next=current;}repository.save(next);}catch(Exception e){throw new IllegalStateException(e);}});runOnUiThread(()->{rememberAi("system","快递操作已保存。");status.setText("快递操作已保存。");if(parcelPage!=null){parcelPage.close();parcelPage=null;if(parcelsVisible)parcels();}toast("快递操作已保存");});}catch(Exception e){runOnUiThread(()->{rememberAi("system","快递操作未保存，请重新查询并核对。");status.setText("快递操作未保存，记录可能已变化或重复，请重新核对。");});}});
+   ParcelRepository.IO.execute(()->{try{ParcelDatabase db=ParcelDatabase.get(this);ParcelRepository repository=new ParcelRepository(this);db.runInTransaction(()->{try{ParcelRecord current=plan.expected==null?null:db.parcels().get(plan.expected.getLong("id"));if(plan.expected!=null&&(current==null||!AiModulePlan.parcel(current).toString().equals(plan.expected.toString())))throw new IllegalStateException("快递已变化，请重新提问");if(type.equals("delete_parcel")){repository.delete(current.id);return;}ParcelRecord next=AiModulePlan.record(plan.expected,plan.operation.optJSONObject("value"));if(type.equals("complete_parcel"))next.state=ParcelRecord.DONE;if(current!=null){current.code=next.code;current.station=next.station;current.trackingNumber=next.trackingNumber;current.state=next.state;next=current;}repository.save(next);}catch(Exception e){throw new IllegalStateException(e);}});runOnUiThread(()->{rememberAi("system","快递操作已保存。");status.setText("快递操作已保存。");if(parcelPage!=null){parcelPage.close();parcelPage=null;if(primaryPage==PrimaryPage.PARCELS)parcels();}toast("快递操作已保存");});}catch(Exception e){runOnUiThread(()->{rememberAi("system","快递操作未保存，请重新查询并核对。");status.setText("快递操作未保存，记录可能已变化或重复，请重新核对。");});}});
   }catch(Exception e){status.setText("模块尚未就绪或数据已变化，请稍后重试。");rememberAi("system","操作未执行：模块尚未就绪或数据已变化。");}
  }
  private void appearanceSettings(){
@@ -1473,7 +1529,7 @@ public class MainActivity extends Activity {
  }
  private void acceptImport(String value,SchoolClient client,String source){acceptImport(value,client,source,"");}
  private void acceptImport(String value,SchoolClient client,String source,String suffix){
-  client.classTimes.validate(Course.parse(value));if(source.equals(schoolId)&&getPreferences(0).getBoolean("schoolImported",false)){try{applyTimetableSync(value,client.classTimes,source);if(password!=null)password.getText().clear();if(primaryTab()!=0)home();}catch(Exception e){toast("同步失败，原课表已保留。\n"+e.getMessage());}return;}getPreferences(0).edit().putString(TimetableSync.BASELINE,value).putString("syncClassTimes",client.classTimes.encode()).putString("syncSource",source).remove(TimetableSync.PROTECTED).apply();setTimes(client.classTimes);schoolId=source;data=value;notes="已从学校同步 · "+Course.parse(value).size()+" 条课程\n"+client.courseNotes;getPreferences(0).edit().putBoolean("schoolImported",true).apply();week=currentWeek();homePage=null;save();if(password!=null)password.getText().clear();home();toast("课表同步成功"+suffix);
+  client.classTimes.validate(Course.parse(value));if(source.equals(schoolId)&&getPreferences(0).getBoolean("schoolImported",false)){try{applyTimetableSync(value,client.classTimes,source);if(password!=null)password.getText().clear();if(primaryPage!=PrimaryPage.TIMETABLE)home();}catch(Exception e){toast("同步失败，原课表已保留。\n"+e.getMessage());}return;}getPreferences(0).edit().putString(TimetableSync.BASELINE,value).putString("syncClassTimes",client.classTimes.encode()).putString("syncSource",source).remove(TimetableSync.PROTECTED).apply();setTimes(client.classTimes);schoolId=source;data=value;notes="已从学校同步 · "+Course.parse(value).size()+" 条课程\n"+client.courseNotes;getPreferences(0).edit().putBoolean("schoolImported",true).apply();week=currentWeek();homePage=null;save();if(password!=null)password.getText().clear();home();toast("课表同步成功"+suffix);
  }
  private void openWebTimetable(){
   if(busy){toast("请等待同步结束");return;}startActivityForResult(new Intent(this,WebTimetableActivity.class).putExtra("timetable",Timetables.active(this)).putExtra("baseline",data).putExtra("times",classTimes.encode()).putExtra("url",getPreferences(0).getString("webTimetableUrl","")),920);
@@ -1523,7 +1579,7 @@ public class MainActivity extends Activity {
   if(!prefs.edit().putString("courses",merged.courses).putString("classTimes",nextTimes.encode()).putString(TimetableSync.BASELINE,remoteCourses).putStringSet(TimetableSync.PROTECTED,merged.protectedNames).putString("syncClassTimes",remoteTimes==null?classTimes.encode():remoteTimes.encode()).putString("syncSource",source).putBoolean("schoolImported",true).commit()){
    SharedPreferences.Editor rollback=prefs.edit();for(String key:new String[]{"courses","classTimes",TimetableSync.BASELINE,TimetableSync.PROTECTED,"syncClassTimes","syncSource","schoolImported"}){Object value=before.get(key);if(value==null)rollback.remove(key);else if(value instanceof String)rollback.putString(key,(String)value);else if(value instanceof Boolean)rollback.putBoolean(key,(Boolean)value);else if(value instanceof Set)rollback.putStringSet(key,(Set<String>)value);}rollback.commit();throw new IllegalStateException("本机保存失败");
   }
-  data=merged.courses;setTimes(nextTimes);homePage=null;cachedData=null;CourseWidget.updateAll(this);if(primaryTab()==0)home();
+  data=merged.courses;setTimes(nextTimes);homePage=null;cachedData=null;CourseWidget.updateAll(this);if(primaryPage==PrimaryPage.TIMETABLE)home();
   toast(baseline==null?"已建立来源基线，现有课程保留，下次同步将检查来源更新。":changed?"课表已同步，本地修改和删除已保留。":"来源课表没有可应用的更新。");
  }
  private void refreshWebTimetable(){
@@ -1714,7 +1770,7 @@ public class MainActivity extends Activity {
    openTimetableWeek(currentWeek());toast("课程安排已更新，请查看最新课表");
   }catch(RuntimeException e){home();toast("请检查课表及开学日期设置");}
  }
-  @Override public void onBackPressed(){if(sideNavigation!=null&&sideNavigation.close(true))return;if(pageMotion.isRunning()){if(pageMotion.isReturning())return;pageMotion.reverse(()->{skipPageMotion=true;try{onBackPressed();}finally{skipPageMotion=false;}});return;}if(overlayExitBlocksBack())return;if(navigationOverlay!=null){navigationOverlay.requestClose();return;}if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE){choiceSheet.close(true);return;}if(busy){toast("正在同步，请稍候");return;}if(pageBack!=null){cancelBackMotion();backPage();return;}if(tasksVisible||parcelsVisible){home();return;}super.onBackPressed();}
+  @Override public void onBackPressed(){if(sideNavigation!=null&&sideNavigation.close(true))return;if(pageMotion.isRunning()){if(pageMotion.isReturning())return;pageMotion.reverse(()->{skipPageMotion=true;try{onBackPressed();}finally{skipPageMotion=false;}});return;}if(overlayExitBlocksBack())return;if(navigationOverlay!=null){navigationOverlay.requestClose();return;}if(choiceSheet!=null&&choiceSheet.getVisibility()==View.VISIBLE){choiceSheet.close(true);return;}if(busy){toast("正在同步，请稍候");return;}if(pageBack!=null){cancelBackMotion();backPage();return;}if(primaryPage.backToTimetable()){home();return;}super.onBackPressed();}
  @Override protected void onDestroy(){if(classPicker!=null)classPicker.dismiss();if(backupUi!=null)backupUi.close();if(aiAttachmentMenu!=null)aiAttachmentMenu.close(true);if(aiStrengthDialog!=null)aiStrengthDialog.dismiss();if(aiCall!=null)aiCall.cancel();if(sideNavigation!=null)sideNavigation.close(false);if(taskPage!=null)taskPage.close();if(parcelPage!=null)parcelPage.close();remoteResumed=false;if(remote!=null)remote.unlisten(remoteListener);if(remoteDialog!=null)remoteDialog.dismiss();remoteHandler.removeCallbacksAndMessages(null);if(getWindow().getDecorView().getViewTreeObserver().isAlive())getWindow().getDecorView().getViewTreeObserver().removeOnScrollChangedListener(remoteScroll);if(unsavedDialog!=null)unsavedDialog.dismiss();if(widgetDialog!=null)widgetDialog.dismiss();screen++;if(webTimetableSync!=null)webTimetableSync.cancel();pageMotion.cancel();while(navigationOverlay!=null)navigationOverlay.close(false);if(Build.VERSION.SDK_INT>=33&&backRegistered)MotionBack.unregister(getWindow(),systemBack);if(stage!=null)for(int i=0;i<stage.getChildCount();i++)stage.getChildAt(i).animate().cancel();worker.shutdownNow();homePage=null;if(password!=null)password.getText().clear();super.onDestroy();}
  // Retain one Activity-owned home only; data/term/notes/choices changes replace it.
  private class HomePage {
