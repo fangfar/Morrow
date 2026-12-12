@@ -1,139 +1,212 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FAF6EF">
-<meta name="description" content="Morrow 是 Android 校园助手，支持周课表、作业任务、快递取件码、桌面小组件和 AI 助手。">
-
-<title>Morrow · 课表、任务与快递</title>
-
-<link rel="stylesheet" href="styles.css?v=film">
-<script src="theme.js?v=1"></script>
-<script src="film.js?v=1" defer></script>
-<script src="download.js?v=stay" defer></script>
-<script src="download-count.js?v=2" defer></script>
-<script src="disclosures.js?v=1" defer></script>
-<link rel="canonical" href="https://morrow.xvyan.cn/">
-<link rel="icon" type="image/webp" href="assets/courselens-icon.webp">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FAF6EF">
+  <meta name="description" content="Morrow 是 Android 校园助手，支持周课表、作业任务、快递取件码、桌面小组件和 AI 助手。">
+  <meta property="og:title" content="Morrow · 从早八，到晚安。">
+  <meta property="og:description" content="用 Morrow 查课表、看作业、取快递，和 AI 助手一起安排明天。">
+  <meta property="og:image" content="https://morrow.xvyan.cn/assets/film/morrow-wide.webp">
+  <meta property="og:url" content="https://morrow.xvyan.cn/">
+  <meta property="og:type" content="website">
+  <title>Morrow · 课表、任务与快递</title>
+  <link rel="canonical" href="https://morrow.xvyan.cn/">
+  <link rel="icon" type="image/webp" href="assets/courselens-icon.webp">
+  <link rel="preload" as="font" href="assets/noto-serif-sc-headings.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=day">
+  <script src="theme.js?v=1"></script>
+  <script src="film.js?v=2" defer></script>
+  <script src="showcase.js?v=1" defer></script>
+  <script src="download.js?v=stay" defer></script>
+  <script src="download-count.js?v=2" defer></script>
+  <script src="disclosures.js?v=1" defer></script>
 </head>
 <body id="top">
-<a class="skip-link" href="#main">跳到主要内容</a>
-<div class="page">
-
+  <a class="skip-link" href="#main">跳到主要内容</a>
   <header class="site-head">
-    <a class="brand" href="#top">Morrow</a>
-    <nav class="site-nav" aria-label="主导航"><a href="#features">功能</a><span class="sep" aria-hidden="true">·</span><a href="#showcase">界面</a><span class="sep" aria-hidden="true">·</span><a href="#guide">指南</a><span class="sep" aria-hidden="true">·</span><a href="#download">下载</a></nav>
-    <button class="theme-toggle" type="button" aria-label="切换为深色模式" aria-pressed="false" title="切换为深色模式">
-      <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg>
-      <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-    </button>
+    <div class="wrap head-inner">
+      <a class="brand" href="#top" aria-label="Morrow 首页">
+        <img src="assets/courselens-icon.webp" width="40" height="40" alt="">
+        <span>Morrow</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#showcase">界面</a>
+        <a href="#features">功能</a>
+        <a href="#guide">指南</a>
+        <a href="#download">下载</a>
+      </nav>
+      <button class="theme-toggle" type="button" aria-label="切换为深色模式" aria-pressed="false" title="切换为深色模式">
+        <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg>
+        <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+      </button>
+    </div>
   </header>
 
   <main id="main" tabindex="-1">
-    <div class="intro">
+    <div class="intro wrap">
       <div class="intro-copy">
-      <h1>Morrow</h1>
-      <p class="claim">课表、任务与快递，一个应用装下。</p>
-      <p>Morrow 是 Android 校园助手。按周查看课程，管理作业和取件码，还能让内置的 AI 助手帮你理一理明天的安排。</p>
-      <p class="facts">数据保存在本机</p>
-      <p class="dl-row intro-actions">
-        <a class="btn-download" href="#download">下载安卓版</a>
-        <a class="watch-film" href="assets/film/morrow-wide.mp4" aria-haspopup="dialog" aria-controls="film">
-          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path fill="currentColor" d="M10 7.7v8.6l6.8-4.3z"/></svg>
-          观看宣传片 <time datetime="PT32S">00:32</time>
-        </a>
-      </p>
+        <p class="eyebrow">Android 校园助手</p>
+        <h1 aria-label="Morrow，从早八，到晚安。">从早八，<span>到晚安。<svg viewBox="0 0 250 16" aria-hidden="true"><path pathLength="1" d="M4 12Q79 -1 246 6Q118 5 57 14"/></svg></span></h1>
+        <p class="lead">用 Morrow 查课表、看作业、取快递。<span>睡前问一句，AI 帮你理清明天的安排。</span></p>
+        <div class="intro-actions">
+          <a class="btn-download" href="#download">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            下载安卓版
+          </a>
+          <span class="facts"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>课表保存在本机</span>
+        </div>
       </div>
-      <figure class="intro-preview" aria-hidden="true"><img src="assets/text-de228b5aec.webp" width="498" height="1026" alt=""></figure>
+
+      <figure id="film" aria-label="Morrow 宣传片">
+        <div class="film-screen">
+          <video controls playsinline preload="none" aria-label="Morrow 宣传片，画面为演示数据" hidden></video>
+          <a class="film-cover" href="assets/film/morrow-wide.mp4" aria-label="播放宣传片，时长 32 秒">
+            <picture>
+              <source media="(orientation: portrait) and (max-width: 700px)" srcset="assets/film/morrow-tall.webp" width="900" height="1600">
+              <img fetchpriority="high" src="assets/film/morrow-wide.webp" width="1600" height="900" alt="">
+            </picture>
+            <span class="play">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.4a1.2 1.2 0 0 1 1.8-1L20 11a1.2 1.2 0 0 1 0 2L8.8 19.6a1.2 1.2 0 0 1-1.8-1Z"/></svg>
+              播放宣传片 <time datetime="PT32S">00:32</time>
+            </span>
+          </a>
+        </div>
+        <figcaption class="film-tools">
+          <a href="assets/film/morrow-wide.mp4" data-poster="assets/film/morrow-wide.webp">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/></svg>横屏
+          </a>
+          <a href="assets/film/morrow-tall.mp4" data-poster="assets/film/morrow-tall.webp">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/></svg>竖屏
+          </a>
+          <a href="assets/film/morrow-wide.mp4" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>下载视频
+          </a>
+        </figcaption>
+        <p role="status" hidden>暂时无法播放，请切换画幅或下载视频观看。</p>
+      </figure>
     </div>
 
-    <section id="features">
-      <h2>功能</h2>
-      <p>从上课到交作业、取快递，再到换手机时的数据备份，都在一个应用里。</p>
+    <section id="showcase" aria-labelledby="showcase-title">
+      <div class="wrap">
+        <div class="section-head" data-rise>
+          <h2 id="showcase-title">一天里的 Morrow</h2>
+          <p class="facts">截图使用示例数据，点按可放大</p>
+        </div>
+        <div class="screens" tabindex="0" role="group" aria-label="应用截图，可横向滚动">
+          <figure data-rise>
+            <a href="assets/text-de228b5aec.webp" aria-label="放大查看周课表截图">
+              <img loading="lazy" decoding="async" src="assets/text-de228b5aec.webp" width="498" height="1026" alt="Morrow 周课表一周视图，不同课程以色块区分，并标出冲突课程，使用示例数据。">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M10 7v6m-3-3h6"/></svg>
+            </a>
+            <figcaption>
+              <h3><time>08:00</time><span>周课表</span></h3>
+              <p>上课时间和教室，离线也能查。</p>
+            </figcaption>
+          </figure>
+          <figure data-rise>
+            <a href="assets/text-2233c7e738.webp" aria-label="放大查看作业任务截图">
+              <img loading="lazy" decoding="async" src="assets/text-2233c7e738.webp" width="498" height="1026" alt="Morrow 任务页，顶部是最近截止任务的倒计时，下方按课程分组显示作业与截止时间，使用示例数据。">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M10 7v6m-3-3h6"/></svg>
+            </a>
+            <figcaption>
+              <h3><time>15:00</time><span>作业任务</span></h3>
+              <p>最近截止的作业排在最上面。</p>
+            </figcaption>
+          </figure>
+          <figure data-rise>
+            <a href="assets/text-4b06889b46.webp" aria-label="放大查看快递取件截图">
+              <img loading="lazy" decoding="async" src="assets/text-4b06889b46.webp" width="720" height="1483" alt="Morrow 快递页，顶部是淘宝、菜鸟、拼多多身份码入口，下方以大字显示取件码，使用示例数据。">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M10 7v6m-3-3h6"/></svg>
+            </a>
+            <figcaption>
+              <h3><time>17:20</time><span>快递取件</span></h3>
+              <p>取件码放大显示，到站就能用。</p>
+            </figcaption>
+          </figure>
+          <figure data-rise>
+            <a href="assets/text-6a77340d99.webp" aria-label="放大查看 AI 助手截图">
+              <img loading="lazy" decoding="async" src="assets/text-6a77340d99.webp" width="720" height="1483" alt="Morrow AI 助手结合课表与待办回答明天的安排，并提醒两门课程时间冲突，使用示例数据。">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M10 7v6m-3-3h6"/></svg>
+            </a>
+            <figcaption>
+              <h3><time>22:30</time><span>AI 助手</span></h3>
+              <p>问问明天的课和要交的作业。</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
 
+    <section class="wrap" id="features">
+      <h2 data-rise>功能一览</h2>
       <div class="feature-grid">
-        <article>
-      <h3>AI 助手</h3>
-      <p>内置 AI 对话，支持自定义服务、项目与记忆管理。它可以结合课表和待办，帮你整理日程。</p>
+        <article data-rise>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="17" rx="2"/><path d="M7 2v5m10-5v5M3 10h18m-14 4h3m4 0h3M7 18h3"/></svg>
+          <h3>周课表</h3>
+          <p>左右滑动切周，课程和考试一起看。支持多份课表，可单独调课、停课，也能选择冲突时显示哪门课。重新同步会保留本地增删和调整。</p>
         </article>
-        <article>
-      <h3>周课表</h3>
-      <p>左右滑动切周，支持多份课表、单次调课、停课与冲突课程选择，考试信息显示在课表时间轴上。宿迁学院、徐州工程学院可学校导入，其他学校可网页导入或手动添加；重新同步会保留你本地新增、修改、删除的课程和单次调整。</p>
+        <article data-rise>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5h4q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2h4M9 3h6v4H9Z M7 12l2 2 4-4M7 18h10"/></svg>
+          <h3>作业任务</h3>
+          <p>手动记下任务，或连接学习通自动同步作业。按课程查看截止时间，支持本地编辑、自动刷新和误删恢复。</p>
         </article>
-        <article>
-      <h3>任务</h3>
-      <p>手动添加任务，或连接学习通同步作业，按课程分组显示截止时间；支持本地编辑、自动刷新，误删的任务可以恢复。</p>
+        <article data-rise>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4ZM3 7l9 4 9-4m-9 4v10M7.5 5l9 4"/></svg>
+          <h3>快递取件</h3>
+          <p>粘贴消息提取取件码，也可手动添加或开启通知识别。支持取件提醒和官方身份码入口。物流记录仅显示本机已有内容，不会实时更新。</p>
         </article>
-        <article>
-      <h3>快递</h3>
-      <p>手动添加、粘贴取件文字，或开启通知识别自动收集取件码；提供官方身份码入口与取件提醒。物流记录只展示本机已有内容，不自动实时更新。</p>
+        <article data-rise>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4V5a2 2 0 0 1 2-2ZM7 8h10M7 12h6"/></svg>
+          <h3>AI 助手</h3>
+          <p>接入自己的 AI 服务，结合课表和待办整理日程、检查时间冲突。支持按项目组织对话和管理记忆。</p>
         </article>
-        <article>
-      <h3>桌面小组件</h3>
-      <p>在桌面查看课程与待取快递，支持多种尺寸。已导入的课表支持离线查看。</p>
+        <article data-rise>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="17" y="12" width="4" height="9" rx="1"/><rect x="3" y="17" width="10" height="4" rx="1"/></svg>
+          <h3>桌面小组件</h3>
+          <p>在手机桌面查看接下来的课程和待取快递。多种尺寸可选，取件码是否显示由你决定。</p>
         </article>
-        <article>
-      <h3>加密备份</h3>
-      <p>支持加密备份，方便换手机时恢复数据。</p>
+        <article data-rise>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Zm-4 10 3 3 5-6"/></svg>
+          <h3>加密备份</h3>
+          <p>把课表、任务和快递记录导出为本地加密文件。换手机时，导入文件并输入备份密码即可恢复。</p>
         </article>
       </div>
     </section>
 
-    <section id="showcase">
-      <h2>界面</h2>
-      <p>四个最常用的页面。截图均为示例数据。</p>
-
-      <figure>
-        <h3>周课表</h3>
-        <p>一周课程与考试安排，一屏看清。</p>
-        <img src="assets/text-de228b5aec.webp" width="498" height="1026" alt="Morrow 周课表一周视图，不同课程以色块区分，并标出冲突课程，使用示例数据。">
-      </figure>
-
-      <figure>
-        <h3>任务</h3>
-        <p>最近截止的作业置顶，并显示倒计时。</p>
-        <img src="assets/text-2233c7e738.webp" width="498" height="1026" alt="Morrow 任务页，顶部是最近截止任务的倒计时，下方按课程分组显示作业与截止时间，使用示例数据。">
-      </figure>
-
-      <figure>
-        <h3>快递</h3>
-        <p>取件码用大字摆在明处，到驿站不用翻短信。</p>
-        <img src="assets/text-4b06889b46.webp" width="720" height="1483" alt="Morrow 快递页，顶部是淘宝、菜鸟、拼多多身份码入口，下方以大字显示取件码，使用示例数据。">
-      </figure>
-
-      <figure>
-        <h3>AI 助手</h3>
-        <p>它读得懂你的课表和待办：问一句「明天有什么安排」，它会把课程和截止任务一起理出来，还会提醒你哪两门课撞了时间。</p>
-        <img src="assets/text-6a77340d99.webp" width="720" height="1483" alt="Morrow AI 助手结合课表与待办回答明天的安排，并提醒两门课程时间冲突，使用示例数据。">
-      </figure>
+    <section id="guide" class="wrap">
+      <div class="study" data-rise>
+        <img loading="lazy" decoding="async" src="assets/editorial-study.webp" width="960" height="1200" alt="">
+      </div>
+      <div>
+        <h2 data-rise>使用指南</h2>
+        <ol class="steps">
+          <li data-rise><strong>创建课表</strong>课表页右上角菜单 → 新增课表。宿迁学院、徐州工程学院可选学校导入，其他学校可网页导入或手动创建。已有课表可在「切换课表」中选择。</li>
+          <li data-rise><strong>核对安排</strong>在侧栏「设置」里确认开学日期，在课表页右上角菜单中设置作息时间。导入后核对课程、周次和地点，同步遇到无法处理的变更时会提示。</li>
+          <li data-rise><strong>切换风格</strong>侧栏 → 设置 → 外观 → 页面风格，可选经典、液态玻璃或暖纸。浅色、深色和跟随系统可单独设置。</li>
+          <li data-rise><strong>添加小组件</strong>侧栏 → 设置 → 桌面小组件，或从桌面的小组件列表选择 Morrow。</li>
+          <li data-rise><strong>管理任务</strong>点任务页右上角的加号添加任务，也可以连接学习通同步作业。</li>
+          <li data-rise><strong>管理快递</strong>粘贴取件文字或手动添加，也可在快递设置中开启通知识别。</li>
+          <li data-rise><strong>备份数据</strong>在侧栏「设置 → 数据管理」中导入或导出本地加密备份。换手机、卸载或清空应用数据前，请先导出备份。</li>
+        </ol>
+      </div>
     </section>
 
-    <section id="guide">
-      <h2>使用指南</h2>
-      <ol class="steps">
-        <li><strong>创建课表。</strong>课表页右上角菜单 → 新增课表，选择手动创建、学校导入或网页导入；从“切换课表”使用已有课表。</li>
-        <li><strong>核对安排。</strong>侧栏 → 设置 → 开学日期；课表页右上角菜单 → 作息时间。导入后核对课程、周次和地点；同步遇到无法处理的变更时会提示。</li>
-        <li><strong>切换风格。</strong>侧栏 → 设置 → 外观 → 页面风格，可选经典、液态玻璃或暖纸。浅色、深色和跟随系统可单独设置。</li>
-        <li><strong>添加小组件。</strong>侧栏 → 设置 → 桌面小组件，或从桌面的小组件列表选择 Morrow。</li>
-        <li><strong>管理任务。</strong>任务页右上角加号可添加任务，也可以连接学习通同步作业。</li>
-        <li><strong>管理快递。</strong>粘贴取件文字或手动添加；也可在快递设置中开启通知识别。</li>
-        <li><strong>备份数据。</strong>侧栏 → 设置 → 数据管理，可导出或导入本地加密备份。更换手机、卸载或清空应用数据前，请先导出备份。</li>
-      </ol>
-    </section>
-
-    <section id="download">
+    <section id="download" class="wrap" data-rise aria-label="下载">
       <div class="download-copy">
-      <h2>下载</h2>
-      <p>当前版本 3.2.0 · Android 8.0 及以上</p>
+        <h2>把时间，留给喜欢的事。</h2>
+        <p>Morrow 3.2.0 <span aria-hidden="true">·</span> Android 8.0 及以上</p>
       </div>
       <div class="download-actions">
-      <p class="dl-row"><a class="button btn-download" data-download="lite" href="https://github.com/fangfar/Morrow/releases/latest">下载安卓版</a></p>
-      <p class="facts" data-download-count hidden></p>
+        <a class="button btn-download" data-download="lite" href="https://github.com/fangfar/Morrow/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          下载安卓版
+        </a>
+        <p class="facts" data-download-count hidden></p>
       </div>
     </section>
 
-    <section class="support-info" aria-label="补充说明">
+    <section class="support-info wrap" aria-label="补充说明">
       <details id="changelog">
         <summary><h2>更新日志</h2><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></summary>
         <div class="disclosure-content">
@@ -153,40 +226,33 @@
           <p>发送的 AI 消息及所选附件会交给配置的服务商处理，请在发送前确认内容。AI 给出的课程和任务建议请核对；数据变更需确认后执行。</p>
           <p>AI 对话使用你自行配置的服务。加密备份不包含账号密码、AI 服务配置与密钥、AI 聊天、网页登录状态和系统授权。</p>
           <p>公告和更新服务不接收课表、账号或密码。徐州工程学院的教务入口未加密连接；密码按学校协议加密，但账号、课表和登录状态在传输中仍有风险，请在可信网络中同步。</p>
-          <p>课表不会通过系统备份自动迁移。请在「设置 → 数据管理」导出本地加密备份：请妥善保管备份文件与密码，密码丢失无法找回。</p>
+          <p>课表不会通过系统备份自动迁移。请在「设置 → 数据管理」导出本地加密备份。请妥善保管备份文件与密码，密码丢失无法找回。</p>
           <p><a href="https://github.com/fangfar/Morrow#数据与隐私">完整隐私说明</a></p>
         </div>
       </details>
     </section>
   </main>
 
-  <footer>
+  <footer class="wrap">
     <span>Morrow · morrow.xvyan.cn</span>
     <span><a href="#privacy">隐私</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/fangfar/Morrow/issues">反馈</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/fangfar/Morrow">GitHub</a><span class="sep" aria-hidden="true">·</span><a href="#top">回到顶部</a></span>
   </footer>
 
-</div>
-
-
-  <dialog id="film" aria-labelledby="film-title">
-    <div class="film-heading">
-      <h2 id="film-title">从早八，到晚安。</h2>
-      <form method="dialog">
-        <button aria-label="关闭宣传片" autofocus><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-      </form>
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-body">
+      <div class="viewer-bar">
+        <h2 id="viewer-title" aria-live="polite"></h2>
+        <form method="dialog">
+          <button aria-label="关闭大图" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </form>
+      </div>
+      <div class="viewer-image"><button type="button" aria-label="放大截图" aria-pressed="false"></button></div>
+      <div class="viewer-bar">
+        <button type="button" data-step="-1" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button>
+        <span class="viewer-index"></span>
+        <button type="button" data-step="1" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></button>
+      </div>
     </div>
-    <div class="film-screen">
-      <video controls playsinline preload="none" aria-label="Morrow 宣传片，画面为演示数据"></video>
-      <button type="button" aria-label="播放宣传片，时长 32 秒" hidden>
-        <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3.8v16.4L20 12z"/></svg>
-      </button>
-    </div>
-    <div class="film-tools">
-      <a href="assets/film/morrow-wide.mp4" data-poster="assets/film/morrow-wide.webp">横屏</a>
-      <a href="assets/film/morrow-tall.mp4" data-poster="assets/film/morrow-tall.webp">竖屏</a>
-      <a href="assets/film/morrow-wide.mp4" download>下载视频</a>
-    </div>
-    <p role="status" hidden>暂时无法播放，请切换画幅或下载视频观看。</p>
   </dialog>
 
   <aside class="download-feedback" hidden aria-label="下载状态">

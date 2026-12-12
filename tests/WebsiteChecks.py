@@ -17,6 +17,7 @@ class SiteParser(HTMLParser):
         self.links = []
         self.downloads = {}
         self.heading_count = 0
+        self.video_count = 0
         self.disclosures = []
 
     def handle_starttag(self, tag, attrs):
@@ -33,9 +34,15 @@ class SiteParser(HTMLParser):
         if tag == 'img':
             assert 'alt' in attrs, 'Image needs an alt attribute'
             assert int(attrs.get('width', 0)) > 0 and int(attrs.get('height', 0)) > 0, 'Image needs dimensions'
+        if attrs.get('id') == 'film':
+            assert tag == 'figure', 'Show the film directly on the page'
         if tag == 'video':
+            self.video_count += 1
+            assert 'src' not in attrs, 'Wait for a play request before assigning the file'
             assert 'controls' in attrs and 'playsinline' in attrs, 'Support inline playback on mobile'
             assert attrs.get('preload') == 'none' and 'autoplay' not in attrs, 'Do not load the film on page entry'
+        if tag == 'source' and 'srcset' in attrs:
+            self.links.extend(item.strip().split()[0] for item in attrs['srcset'].split(','))
         for key in ('href', 'src', 'data-poster'):
             if key in attrs:
                 self.links.append(attrs[key])
@@ -48,6 +55,7 @@ assert 'href="https://github.com/fangfar/Morrow"' in html
 page = SiteParser()
 page.feed(html)
 page.close()
+assert page.video_count == 1 and 'film' in page.ids, 'Site needs one inline film'
 assert page.heading_count == 1, 'Site needs one primary heading'
 assert page.disclosures == ['changelog', 'privacy'], 'Supplementary information belongs at the bottom'
 assert html.index('id="download"') < html.index('id="changelog"') < html.index('id="privacy"') < html.index('</main>')
@@ -68,12 +76,17 @@ print(f'Website checks passed: {len(page.links)} links and resources')
 with tempfile.TemporaryDirectory() as directory:
     subprocess.run([sys.executable, str(ROOT / 'build.py'), directory], check=True)
     generated = (Path(directory) / 'index.html').read_text(encoding='utf-8')
-    assert (Path(directory) / 'disclosures.js').is_file(), 'Ship the disclosure controller'
-    assert (Path(directory) / 'film.js').is_file() and 'id="film"' in generated
+    for link in page.links:
+        uri = urlsplit(link)
+        if not uri.scheme and uri.path:
+            assert (Path(directory) / unquote(uri.path)).is_file(), f'Unpackaged resource: {link}'
+    assert (Path(directory) / 'assets/noto-serif-cjk.txt').is_file(), 'Bundle the heading font license'
     for view in ('wide', 'tall'):
         for suffix in ('webp', 'mp4'):
             name = f'assets/film/morrow-{view}.{suffix}'
             assert name in page.links and (Path(directory) / name).is_file(), f'Missing film asset: {name}'
-    config = json.loads((Path(directory) / 'remote/config.json').read_text(encoding='utf-8'))
+    config_bytes = (Path(directory) / 'remote/config.json').read_bytes()
+    assert config_bytes == (ROOT.parent / 'remote/config.json').read_bytes(), 'Preserve the app update feed'
+    config = json.loads(config_bytes)
     for edition in ('lite',):
         assert f'data-download="{edition}" href="{config["android"][edition + "ApkUrl"]}"' in generated, f'{edition} must link directly to its APK without JavaScript'

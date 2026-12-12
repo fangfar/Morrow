@@ -1,94 +1,85 @@
 (() => {
-  const dialog = document.querySelector('#film');
-  const trigger = document.querySelector('.watch-film');
-  if (!dialog.showModal) return; // The trigger also works as a direct MP4 link.
-
-  const video = dialog.querySelector('video');
-  const playButton = dialog.querySelector('.film-screen button');
-  const [wide, tall] = dialog.querySelectorAll('[data-poster]');
-  const download = dialog.querySelector('[download]');
-  const error = dialog.querySelector('[role="status"]');
-  let pushed = false;
+  const film = document.querySelector('#film');
+  const video = film.querySelector('video');
+  const cover = film.querySelector('.film-cover');
+  const source = cover.querySelector('source');
+  const phone = matchMedia(source.media);
+  const [wide, tall] = film.querySelectorAll('[data-poster]');
+  const download = film.querySelector('[download]');
+  const error = film.querySelector('[role="status"]');
+  let chosen = false;
+  let resumeAt = 0;
 
   function showPoster(show) {
-    playButton.hidden = !show;
-    video.controls = !show;
+    cover.hidden = !show;
+    video.hidden = show;
   }
 
   function start() {
+    // Some browsers request media despite preload="none". Only bind the file on intent.
+    error.hidden = true;
+    if (video.src !== cover.href || video.error) video.src = cover.href;
     showPoster(false);
     video.play().catch(reason => {
       if (reason.name === 'NotAllowedError') showPoster(true);
     });
   }
 
-  function select(link, play) {
-    const time = video.ended ? 0 : video.currentTime;
-    dialog.classList.toggle('portrait', link === tall);
+  function select(link) {
+    const playing = !video.paused && !video.error;
+    // Keep the target time even if a second switch interrupts the first load.
+    if (video.readyState) resumeAt = video.ended ? 0 : video.currentTime;
+    film.dataset.view = link === tall ? 'portrait' : 'landscape';
     for (const item of [wide, tall]) {
       if (item === link) item.setAttribute('aria-current', 'true');
       else item.removeAttribute('aria-current');
     }
-    download.href = link.href;
-    download.setAttribute('aria-label', '下载' + link.textContent + '视频');
-    video.poster = link.dataset.poster;
+    cover.href = download.href = link.href;
+    download.setAttribute('aria-label', '下载' + link.textContent.trim() + '视频');
     error.hidden = true;
-    video.preload = time ? 'auto' : 'none';
-    video.src = link.href;
-    if (time) video.currentTime = time;
-    if (play) start();
-    else showPoster(!time);
+    if (playing) start();
+    else if (resumeAt) {
+      video.preload = 'auto';
+      video.src = link.href;
+      showPoster(false);
+    } else showPoster(true);
   }
 
-  function open(play) {
-    dialog.showModal();
-    select(window.matchMedia('(orientation: portrait)').matches ? tall : wide, play);
+  function fitPlayer() {
+    const rect = film.getBoundingClientRect();
+    if (rect.top < document.querySelector('.site-head').offsetHeight || rect.bottom > innerHeight) {
+      film.scrollIntoView({ block: 'center' });
+    }
   }
 
-  function plainClick(event) {
-    return !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0;
-  }
-
-  trigger.addEventListener('click', event => {
-    if (!plainClick(event)) return;
-    event.preventDefault();
-    history.pushState(null, '', '#film');
-    pushed = true;
-    open(true);
-  });
-  for (const link of [wide, tall]) {
+  for (const link of [wide, tall, cover]) {
     link.addEventListener('click', event => {
-      if (!plainClick(event)) return;
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
-      if (video.error || link.href !== video.src) select(link, !video.paused);
+      chosen = true;
+      const target = link.href === tall.href ? tall : wide;
+      source.media = target === tall ? 'all' : 'not all';
+      video.poster = target.dataset.poster;
+      if (link === cover) {
+        start();
+        video.focus({ preventScroll: true });
+      } else if (link.href !== cover.href || video.error) {
+        select(link);
+      }
+      fitPlayer();
     });
   }
-  playButton.addEventListener('click', () => {
-    start();
-    video.focus();
+  video.addEventListener('loadedmetadata', () => {
+    if (resumeAt) video.currentTime = resumeAt;
+    resumeAt = 0;
   });
   video.addEventListener('error', () => {
-    showPoster(false);
+    showPoster(true);
     error.hidden = false;
   });
-  dialog.addEventListener('click', event => {
-    if (event.target === dialog) dialog.close();
-  });
-  dialog.addEventListener('close', () => {
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-    if (location.hash === '#film') {
-      if (pushed) history.back();
-      else history.replaceState(history.state, '', location.pathname + location.search);
-    }
-    pushed = false;
-  });
-
-  function syncHash() {
-    if (location.hash === '#film' && !dialog.open) open(false);
-    else if (location.hash !== '#film' && dialog.open) dialog.close();
+  function chooseDefault() {
+    if (!chosen) select(phone.matches ? tall : wide);
   }
-  window.addEventListener('hashchange', syncHash);
-  syncHash();
+  chooseDefault();
+  phone.addEventListener('change', chooseDefault);
 })();
