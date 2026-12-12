@@ -10,11 +10,21 @@ import org.json.JSONObject;
 
 /** One outbound conversation turn. It can propose an action but cannot apply it. */
 final class AiTurn {
-    record Baseline(TimetableSnapshot timetable, String exams) {}
+    // The account binding stays local. Only the visible task fields enter the API request.
+    record Baseline(TimetableSnapshot timetable, String exams, ChaoxingCache taskAccount) {
+        Baseline(TimetableSnapshot timetable, String exams) { this(timetable, exams, null); }
+
+        boolean matches(Baseline current, DeepSeekPlan plan) {
+            if (!timetable.equals(current.timetable) || !exams.equals(current.exams)) return false;
+            if (plan == null || !(plan.module instanceof AiTaskPlan task)
+                    || task.expected() == null || task.expected().local()) return true;
+            return taskAccount != null && taskAccount.sameAccount(current.taskAccount);
+        }
+    }
 
     record Reply(String content, String reasoning, DeepSeekPlan plan) {
         boolean operation(String type) {
-            return plan != null && plan.module != null && type.equals(plan.module.operation.optString("type"));
+            return plan != null && plan.module != null && type.equals(plan.module.type());
         }
 
         private boolean needsConfirmation() {

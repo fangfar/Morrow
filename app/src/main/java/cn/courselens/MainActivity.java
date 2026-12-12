@@ -1074,11 +1074,11 @@ public class MainActivity extends Activity {
                        EditText message, TextView status, ImageButton send) {}
 
  private AiTurn.Baseline aiBaseline() {
-  return new AiTurn.Baseline(timetableSnapshot(), timetable.exams());
+  return new AiTurn.Baseline(timetableSnapshot(), timetable.exams(), taskPage == null ? null : taskPage.platformCache());
  }
 
- private boolean currentAiBaseline(AiTurn.Baseline baseline) {
-  return !busy && baseline.equals(aiBaseline())
+ private boolean currentAiBaseline(AiTurn.Baseline baseline, DeepSeekPlan plan) {
+  return !busy && baseline.matches(aiBaseline(), plan)
     && timetable.matches(baseline.timetable());
  }
 
@@ -1217,9 +1217,7 @@ public class MainActivity extends Activity {
    modules.put("phone", new JSONObject().put("available", false));
   }
   try {
-   JSONArray parcels = new JSONArray();
-   for (ParcelRecord record : ParcelDatabase.get(this).parcels().all()) parcels.put(AiModulePlan.parcel(record));
-   modules.put("parcels", parcels).put("parcels_available", true);
+   modules.put("parcels", AiParcelPlan.context(this)).put("parcels_available", true);
   } catch (Exception unavailable) {
    modules.put("parcels", new JSONArray()).put("parcels_available", false);
   }
@@ -1242,7 +1240,7 @@ public class MainActivity extends Activity {
    rememberAi("assistant", "已停止回复，未执行任何操作。");
    return;
   }
-  if (!currentAiBaseline(turn.baseline)) {
+  if (!currentAiBaseline(turn.baseline, reply.plan())) {
    ui.status.setText("数据已变化，请重新发送请求。");
    return;
   }
@@ -1250,12 +1248,12 @@ public class MainActivity extends Activity {
   if (secondaryUi.paper) paperReplyActions(ui.history, streaming);
   aiScroll(ui.scroll);
   rememberAiResponse(reply);
-  if (reply.operation("request_phone_access")) {
+  if (reply.plan() != null && reply.plan().module instanceof AiModulePlan.PhoneAccess access) {
    try {
     aiPendingPhoneQuestion = turn.input;
     aiPendingPhonePage = ui.page;
     aiPendingPhoneAt = System.currentTimeMillis();
-    aiPendingPhoneSource = reply.plan().module.operation.getJSONObject("value").getString("source");
+    aiPendingPhoneSource = access.source();
     aiPhoneWaits = 0;
     aiRequestPhoneAccess(aiPendingPhoneSource);
    } catch (Exception e) {
@@ -1323,7 +1321,7 @@ public class MainActivity extends Activity {
   }
   String examSnapshot = baseline.exams();
   boolean[] recorded={false};AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("确认操作？").setMessage(detail).setNegativeButton("取消",(d,w)->{recorded[0]=true;status.setText("已取消操作。");rememberAi("system","应用结果：用户取消了以上建议操作，未执行。");}).setPositiveButton("确认保存",(d,w)->{
-   if(screen!=token||!currentAiBaseline(baseline)){recorded[0]=true;status.setText("数据已变化，请重新发送请求。");rememberAi("system","应用结果：数据已变化，以上建议操作未执行。");return;}
+   if(screen!=token||!currentAiBaseline(baseline, plan)){recorded[0]=true;status.setText("数据已变化，请重新发送请求。");rememberAi("system","应用结果：数据已变化，以上建议操作未执行。");return;}
    recorded[0] = true;
    if (plan.module != null) { executeAiModule(plan.module, status); return; }
    try {
@@ -1343,12 +1341,91 @@ public class MainActivity extends Activity {
    rememberAi("system", "应用结果：用户已确认，以上建议操作已保存。");
   }).create();dialog.setOnDismissListener(d->{if(!recorded[0])rememberAi("system","应用结果：确认窗口已关闭，以上建议操作未执行。");});dialog.show();styleDialog(dialog,false);
  }
- void aiTaskResult(boolean saved){rememberAi("system",saved?"任务操作已成功保存。":"任务操作保存失败，未确认成功，请重新查询核对。");}
- private void executeAiModule(AiModulePlan plan,TextView status){
-  try{String type=plan.operation.getString("type");if(type.equals("phone_action")){if(plan.operation.getJSONObject("value").optString("action").equals("set_alarm")&&!AiPhoneActions.describe(plan.operation.getJSONObject("value")).equals(plan.description))throw new IllegalStateException("闹钟时间已变化，请重新确认");AiPhoneActions.execute(this,plan.operation.getJSONObject("value"));rememberAi("system","手机操作已交给系统处理，请以系统或对应应用显示的结果为准。");status.setText("已交给系统处理，请核对对应应用的结果。");return;}if(type.equals("remember_project")){if(aiTemporaryStore!=null){status.setText("临时聊天未保存长期记忆。");return;}if(!aiStore().project().getString("id").equals(plan.expected.getString("id")))throw new IllegalStateException();String previous=plan.expected.getString("memory"),value=plan.operation.getJSONObject("value").getString("text").trim();if(!plan.operation.getJSONObject("value").optString("mode","append").equals("replace")){java.util.LinkedHashSet<String> lines=new java.util.LinkedHashSet<>(java.util.Arrays.asList((previous+"\n"+value).split("\n")));lines.remove("");value=String.join("\n",lines);}aiStore().organizeMemory(previous,value);rememberAi("system","项目记忆已自动整理，可在项目记忆页查看、编辑或撤销。");status.setText("已自动整理项目记忆 · 可在菜单中查看或撤销");return;}if(type.equals("open_page")){String page=plan.operation.getJSONObject("value").getString("page");rememberAi("system","应用已打开所请求的页面。");switch(page){case "tasks":tasks();break;case "parcels":parcels();break;case "settings":menu();break;case "phone":aiPhoneSettings();break;case "exams":aiExams();break;case "term":termPicker();break;case "times":timesForm();break;case "timetables":timetableManagement();break;default:home();}return;}
-   if(type.endsWith("_task")){prepareTasks();taskPage.aiApply(plan.operation,plan.expected);rememberAi("system","操作已提交到任务模块，保存结果在任务页显示；尚不能声称保存成功。");tasks();return;}
-   ParcelRepository.IO.execute(()->{try{ParcelDatabase db=ParcelDatabase.get(this);ParcelRepository repository=new ParcelRepository(this);db.runInTransaction(()->{try{ParcelRecord current=plan.expected==null?null:db.parcels().get(plan.expected.getLong("id"));if(plan.expected!=null&&(current==null||!AiModulePlan.parcel(current).toString().equals(plan.expected.toString())))throw new IllegalStateException("快递已变化，请重新提问");if(type.equals("delete_parcel")){repository.delete(current.id);return;}ParcelRecord next=AiModulePlan.record(plan.expected,plan.operation.optJSONObject("value"));if(type.equals("complete_parcel"))next.state=ParcelRecord.DONE;if(current!=null){current.code=next.code;current.station=next.station;current.trackingNumber=next.trackingNumber;current.state=next.state;next=current;}repository.save(next);}catch(Exception e){throw new IllegalStateException(e);}});runOnUiThread(()->{rememberAi("system","快递操作已保存。");status.setText("快递操作已保存。");if(parcelPage!=null){parcelPage.close();parcelPage=null;if(primaryPage==PrimaryPage.PARCELS)parcels();}toast("快递操作已保存");});}catch(Exception e){runOnUiThread(()->{rememberAi("system","快递操作未保存，请重新查询并核对。");status.setText("快递操作未保存，记录可能已变化或重复，请重新核对。");});}});
-  }catch(Exception e){status.setText("模块尚未就绪或数据已变化，请稍后重试。");rememberAi("system","操作未执行：模块尚未就绪或数据已变化。");}
+ private void recordAiResult(AiChats.Destination destination, String message) {
+  if (isDestroyed()) return;
+  try {
+   if (destination.store() == aiStore() && destination.selected()) rememberAi("system", message);
+   else destination.appendResult(message);
+  } catch (Exception failed) {
+   toast("操作结果未能写入原聊天。");
+  }
+ }
+
+ private void saveAiParcel(AiParcelPlan plan, TextView status, AiChats.Destination destination) {
+  ParcelRepository.IO.execute(() -> {
+   try {
+    plan.apply(getApplicationContext());
+   } catch (RuntimeException failure) {
+    runOnUiThread(() -> {
+     if (isDestroyed()) return;
+     recordAiResult(destination, "快递操作未保存，请重新查询并核对。");
+     status.setText("快递操作未保存，记录可能已变化或重复，请重新核对。");
+    });
+    return;
+   }
+   runOnUiThread(() -> {
+    if (isDestroyed()) return;
+    recordAiResult(destination, "快递操作已保存。");
+    status.setText("快递操作已保存。");
+    if (parcelPage != null) {
+     parcelPage.close();
+     parcelPage = null;
+     if (primaryPage == PrimaryPage.PARCELS) parcels();
+    }
+    toast("快递操作已保存");
+   });
+  });
+ }
+
+ private void openAiPage(AiModulePlan.Page page) {
+  switch (page) {
+   case TASKS -> tasks();
+   case PARCELS -> parcels();
+   case SETTINGS -> menu();
+   case PHONE -> aiPhoneSettings();
+   case EXAMS -> aiExams();
+   case TERM -> termPicker();
+   case TIMES -> timesForm();
+   case TIMETABLES -> timetableManagement();
+   case TIMETABLE -> home();
+  }
+ }
+
+ private void executeAiModule(AiModulePlan plan, TextView status) {
+  try {
+   if (plan instanceof AiTaskPlan task) {
+    prepareTasks();
+    AiChats.Destination destination = aiStore().destination();
+    taskPage.aiApply(task, saved -> recordAiResult(destination,
+      saved ? "任务操作已成功保存。" : "任务操作保存失败，未确认成功，请重新查询核对。"));
+    rememberAi("system", "操作已提交到任务模块，正在等待保存结果。");
+    tasks();
+    return;
+   }
+   if (plan instanceof AiParcelPlan parcel) {
+    saveAiParcel(parcel, status, aiStore().destination());
+   } else if (plan instanceof AiModulePlan.PhoneAction phone) {
+    JSONObject value = new JSONObject(phone.payload());
+    if (value.optString("action").equals("set_alarm") && !AiPhoneActions.describe(value).equals(phone.description()))
+     throw new IllegalStateException("闹钟时间已变化，请重新确认");
+    AiPhoneActions.execute(this, value);
+    rememberAi("system", "手机操作已交给系统处理，请以系统或对应应用显示的结果为准。");
+    status.setText("已交给系统处理，请核对对应应用的结果。");
+   } else if (plan instanceof AiModulePlan.Memory memory) {
+    if (aiTemporaryStore != null) { status.setText("临时聊天未保存长期记忆。"); return; }
+    aiStore().organizeMemory(memory);
+    rememberAi("system", "项目记忆已自动整理，可在项目记忆页查看、编辑或撤销。");
+    status.setText("已自动整理项目记忆 · 可在菜单中查看或撤销");
+   } else if (plan instanceof AiModulePlan.Page page) {
+    openAiPage(page);
+    rememberAi("system", "应用已打开所请求的页面。");
+   } else {
+    throw new IllegalArgumentException("操作不支持");
+   }
+  } catch (Exception e) {
+   status.setText("模块尚未就绪或数据已变化，请稍后重试。");
+   rememberAi("system", "操作未执行，模块尚未就绪或数据已变化。");
+  }
  }
  private void appearanceSettings(){
   LinearLayout body=secondary("外观","",()->menu());

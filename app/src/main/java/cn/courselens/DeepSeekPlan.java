@@ -5,9 +5,14 @@ import org.json.*;
 
 final class DeepSeekPlan {
  final String courses,exams,description;
- AiModulePlan module;
- static DeepSeekPlan module(AiModulePlan module,String courses,String exams){DeepSeekPlan plan=new DeepSeekPlan(courses,exams,module.description);plan.module=module;return plan;}
- private DeepSeekPlan(String courses,String exams,String description){this.courses=courses;this.exams=exams;this.description=description;}
+ final AiModulePlan module;
+ static DeepSeekPlan module(AiModulePlan module,String courses,String exams){
+  return new DeepSeekPlan(courses,exams,module.description(),module);
+ }
+ private DeepSeekPlan(String courses,String exams,String description){this(courses,exams,description,null);}
+ private DeepSeekPlan(String courses,String exams,String description,AiModulePlan module){
+  this.courses=courses;this.exams=exams;this.description=description;this.module=module;
+ }
  static String courseText(Course c){return c.name+" · 星期"+"一二三四五六日".charAt(c.day-1)+" · 第 "+c.start+"–"+c.end+" 节 · 第 "+c.weeks+" 周"+(c.room.isEmpty()?"":" · "+c.room)+(c.teacher.isEmpty()?"":" · "+c.teacher)+(c.details.isEmpty()?"":" · "+c.details)+(c.className.isEmpty()?"":" · "+c.className);}
  static DeepSeekPlan build(JSONObject operation, String raw, String examRaw, ClassTimes times) throws Exception {
   JsonFields.only(operation, "type", "index", "value");

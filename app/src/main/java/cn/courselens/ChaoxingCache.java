@@ -16,6 +16,10 @@ final class ChaoxingCache {
   byte[] digest=MessageDigest.getInstance("SHA-256").digest(account.trim().getBytes(StandardCharsets.UTF_8));StringBuilder key=new StringBuilder();for(byte value:digest)key.append(String.format(java.util.Locale.ROOT,"%02x",value&255));
   file=new AtomicFile(new File(context.getFilesDir(),"chaoxing-work-"+key+".json"));
  }
+ boolean sameAccount(ChaoxingCache other) {
+  return other != null && file.getBaseFile().equals(other.file.getBaseFile());
+ }
+
  static synchronized void clearAll(Context context)throws IOException {
   File[] files=context.getFilesDir().listFiles();if(files==null)throw new IOException("任务数据目录无法读取");
   for(File cached:files)if(cached.getName().matches("chaoxing-work-[0-9a-f]{64}\\.json(\\.bak|\\.new)?")&&!cached.delete()&&cached.exists())throw new IOException("任务缓存删除失败");
@@ -50,6 +54,36 @@ final class ChaoxingCache {
   byte[] data=encode(result).getBytes(StandardCharsets.UTF_8);if(data.length>MAX_BYTES)throw new IOException("Offline data too large");FileOutputStream out=null;
   try{out=file.startWrite();out.write(data);file.finishWrite(out);}catch(Exception e){if(out!=null)file.failWrite(out);throw e;}
  }}
+ // Hold the same lock as load, save and clearAll across the entire read-modify-write.
+ ChaoxingClient.Result update(java.util.function.Consumer<ChaoxingClient.Result> edit) throws Exception {
+  synchronized (ChaoxingCache.class) {
+   ChaoxingClient.Result latest = load();
+   if (latest == null) latest = new ChaoxingClient.Result();
+   edit.accept(latest);
+   save(latest);
+   return latest;
+  }
+ }
+
+ record Refresh(ChaoxingClient.Result data, int added, int updated) {}
+
+ Refresh mergeAndSave(ChaoxingClient.Result fresh) throws Exception {
+  ChaoxingClient.Result before, result;
+  synchronized (ChaoxingCache.class) {
+   before = load();
+   result = merge(before, fresh);
+   save(result);
+  }
+  int added = 0, updated = 0;
+  for (ChaoxingClient.Work item : result.items) {
+   ChaoxingClient.Work previous = before == null ? null : find(before.items, item);
+   if (previous == null) added++;
+   else if (!previous.title.equals(item.title) || !previous.deadline.equals(item.deadline)
+     || !previous.status.equals(item.status)) updated++;
+  }
+  return new Refresh(result, added, updated);
+ }
+
  static ChaoxingClient.Work copy(ChaoxingClient.Work value){ChaoxingClient.Work copy=new ChaoxingClient.Work(value.course,value.title,value.status,value.url);copy.deadline=value.deadline;copy.courseKey=value.courseKey;copy.workKey=value.workKey;copy.deletedAt=value.deletedAt;copy.edited=value.edited;copy.deadlineEdited=value.deadlineEdited;copy.originalTitle=value.originalTitle;return copy;}
  private static ChaoxingClient.Work previous(ChaoxingClient.Work item,List<ChaoxingClient.Work> old,List<ChaoxingClient.Work> fresh){
   ChaoxingClient.Work match=null;

@@ -37,6 +37,8 @@ final class TaskPage extends LinearLayout {
  private boolean localReady,platformReady;private long retryAfter;
  private final ProgressBar progress;
  private ChaoxingClient client;
+ private volatile ChaoxingCache platformCache;
+ ChaoxingCache platformCache() { return platformCache; }
  private volatile ChaoxingClient.Result snapshot;private ChaoxingClient.Result localTasks=new ChaoxingClient.Result();
  private LinearLayout configuration;private AlertDialog deadlineDialog;
  private EditText passwordField;
@@ -124,7 +126,7 @@ final class TaskPage extends LinearLayout {
  }
  private void toggleBannerDetails(){boolean open=bannerDetails.getVisibility()!=VISIBLE;bannerDetails.setVisibility(open?VISIBLE:GONE);TextView expand=banner.findViewWithTag("task-banner-expand");expand.setText(open?"收起":"展开");expand.setContentDescription(open?"收起读取说明":"展开读取说明");}
  private void undoBar(ChaoxingClient.Work work){
-  feedbackTimer.removeCallbacks(hideSnack);snack.removeAllViews();TextView label=ui.text("已删除任务",14,ui.CARD);label.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);snack.addView(label,new LayoutParams(0,-2,1));TextView undo=smallAction(snack,"撤销",()->saveChange(next->{ChaoxingClient.Work removed=ChaoxingCache.find(next.deleted,work);if(removed==null)throw new IllegalStateException("Task changed");next.deleted.remove(removed);removed.deletedAt=0;if(ChaoxingCache.find(next.items,removed)==null)next.items.add(removed);},"任务已恢复。",work.local(),this::hideSnack));undo.setTextColor(ui.CARD);undo.setTag("task-undo");snack.setVisibility(VISIBLE);feedbackTimer.postDelayed(hideSnack,5000);
+  feedbackTimer.removeCallbacks(hideSnack);snack.removeAllViews();TextView label=ui.text("已删除任务",14,ui.CARD);label.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);snack.addView(label,new LayoutParams(0,-2,1));TextView undo=smallAction(snack,"撤销",()->saveChange(TaskChange.restore(work),"任务已恢复。",work.local(),this::hideSnack));undo.setTextColor(ui.CARD);undo.setTag("task-undo");snack.setVisibility(VISIBLE);feedbackTimer.postDelayed(hideSnack,5000);
  }
  private void pickDeadline(EditText field){pickDeadline(field,()->{});}
  private void pickDeadline(EditText field,Runnable selected){
@@ -175,7 +177,8 @@ final class TaskPage extends LinearLayout {
   }hero.setOnClickListener(v->taskActions(work));ui.focusOutline(hero);LayoutParams size=new LayoutParams(-1,-2);size.topMargin=ui.dp(16);size.bottomMargin=ui.dp(4);list.addView(hero,size);
  }
  private void restoreCompleted(ChaoxingClient.Work work){
-  if(busy||closed)return;saveChange(next->{ChaoxingClient.Work current=ChaoxingCache.find(next.items,work);if(current==null)throw new IllegalStateException("Task changed");ChaoxingClient.Work changed=new ChaoxingClient.Work(current.course,current.title,"未完成",current.url);changed.courseKey=current.courseKey;changed.workKey=current.workKey;changed.deadline=current.deadline;changed.deadlineEdited=current.deadlineEdited;changed.originalTitle=current.originalTitle.isEmpty()?current.title:current.originalTitle;changed.edited=!current.local();next.items.set(next.items.indexOf(current),changed);},"任务已恢复为待办。",work.local());
+  if (busy || closed) return;
+  saveChange(TaskChange.reopen(work), "任务已恢复为待办。", work.local());
  }
  private void addWork(LinearLayout card,ChaoxingClient.Work work,int page){
   TaskRow row=new TaskRow(work);row.setTag("task-work");row.setPadding(ui.dp(16),0,ui.dp(16),0);row.divider=new View(getContext());row.divider.setBackgroundColor(ui.DIVIDER);row.divider.setTag("task-divider");LayoutParams line=new LayoutParams(-1,ui.dp(1));row.addView(row.divider,line);row.divider.setVisibility(card.getChildCount()==0&&!ui.paper?GONE:VISIBLE);card.addView(row,new LayoutParams(-1,-2));
@@ -220,13 +223,12 @@ final class TaskPage extends LinearLayout {
    try{
     ChaoxingAccount.Saved saved=account.load();
     ChaoxingCache cache=new ChaoxingCache(getContext(),saved.account);
-    ChaoxingClient.Result before=ChaoxingCache.copy(snapshot==null||!platformReady?cache.load():snapshot);
-    before.lastAttempt=System.currentTimeMillis();
-    if(!current(token)){connection.close();return;}
-    cache.save(before);
+    if (!current(token)) { connection.close(); return; }
+    if (platformCache != null && !cache.sameAccount(platformCache)) throw new TaskChange.Stale();
+    ChaoxingClient.Result before = cache.update(data -> data.lastAttempt = System.currentTimeMillis());
     activity.runOnUiThread(()->{
      if(!current(token)){connection.close();return;}
-     snapshot=before;platformReady=true;
+     platformCache=cache;snapshot=before;platformReady=true;
      network.execute(()->{
       try{
        connection.login(saved.account,saved.password);
@@ -250,15 +252,25 @@ final class TaskPage extends LinearLayout {
   hideNotice();busy(true);int token=++generation;
   worker.execute(()->{
    try{
-    ChaoxingClient.Result local=new ChaoxingCache(getContext(),"").load(),platform=null;
-    boolean readable=true;
-    try{if(account.configured())platform=new ChaoxingCache(getContext(),account.load().account).load();}
-    catch(Exception e){readable=false;}
-    ChaoxingClient.Result savedPlatform=platform;boolean ready=readable;
+    ChaoxingClient.Result local = new ChaoxingCache(getContext(), "").load();
+    ChaoxingCache binding = null;
+    ChaoxingClient.Result platform = null;
+    boolean readable = true;
+    try {
+     if (account.configured()) {
+      binding = new ChaoxingCache(getContext(), account.load().account);
+      platform = binding.load();
+     }
+    } catch (Exception error) {
+     readable = false;
+    }
+    ChaoxingClient.Result savedPlatform = platform;
+    ChaoxingCache loadedCache = binding;
+    boolean ready = readable;
     activity.runOnUiThread(()->{if(current(token)){
-     localTasks=local==null?new ChaoxingClient.Result():local;
-     if(ready)snapshot=savedPlatform==null?new ChaoxingClient.Result():savedPlatform;
-     else if(snapshot==null)snapshot=new ChaoxingClient.Result();
+     localTasks = local == null ? new ChaoxingClient.Result() : local;
+     platformCache = loadedCache;
+     snapshot = savedPlatform == null ? new ChaoxingClient.Result() : savedPlatform;
      localReady=true;platformReady=ready;busy(false);render();
      if(ready)readingNotes();
      else showNotice("学习通缓存暂时无法读取，手动任务仍可用。",this::loadLocal);
@@ -270,13 +282,17 @@ final class TaskPage extends LinearLayout {
    }
   });
  }
- static org.json.JSONObject aiItem(ChaoxingClient.Work work)throws Exception{return new org.json.JSONObject().put("key",work.workKey).put("courseKey",work.courseKey).put("title",work.title).put("course",work.course).put("deadline",work.deadline).put("status",work.status).put("local",work.local());}
- org.json.JSONArray aiContext()throws Exception{if(!localReady||!platformReady||busy)throw new IllegalStateException("任务正在加载，请稍后再试");org.json.JSONArray rows=new org.json.JSONArray();for(ChaoxingClient.Work work:allTasks())rows.put(aiItem(work));return rows;}
- void aiApply(org.json.JSONObject operation,org.json.JSONObject expected)throws Exception{
-  if(!localReady||busy||closed)throw new IllegalStateException("任务正在加载，请稍后再试");String type=operation.getString("type");org.json.JSONObject value=operation.optJSONObject("value");ChaoxingClient.Work target=null;if(!type.equals("add_task")){for(ChaoxingClient.Work w:allTasks())if(aiItem(w).toString().equals(expected.toString())){target=w;break;}if(target==null)throw new IllegalStateException("任务已变化，请重新提问");}
-  final ChaoxingClient.Work original=target;boolean local=target==null||target.local();String title=value==null?(target==null?"":target.title):value.optString("title",target==null?"":target.title),course=value==null?(target==null?"手动任务":target.course):value.optString("course",target==null?"手动任务":target.course),deadline=value==null?(target==null?"截止时间未知":target.deadline):value.optString("deadline",target==null?"截止时间未知":target.deadline);
-  if((type.equals("add_task")||type.equals("update_task"))&&(title.trim().isEmpty()||title.length()>200||course.length()>100))throw new IllegalArgumentException("请提供有效任务名称和分类");if(value!=null&&value.has("deadline")&&(target==null||!deadline.equals(target.deadline))&&!deadline.equals("截止时间未知")&&!deadline.equals("未提供截止时间")&&!deadline.isEmpty())java.time.LocalDateTime.parse(deadline,java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT));
-  final String name=title,category=course,time=deadline;saveChange(next->{try{ChaoxingClient.Work current=original==null?null:ChaoxingCache.find(next.items,original);if(original!=null&&(current==null||!aiItem(current).toString().equals(expected.toString())))throw new IllegalStateException("Task changed");if(type.equals("delete_task")){next.items.remove(current);current.deletedAt=System.currentTimeMillis();next.deleted.add(current);return;}ChaoxingClient.Work changed=new ChaoxingClient.Work(category,name,type.equals("complete_task")?"已完成":current==null?"未完成":current.status,current==null?"":current.url);if(current==null){changed.workKey="local:"+UUID.randomUUID();changed.courseKey="local";}else{changed.workKey=current.workKey;changed.courseKey=current.courseKey;changed.originalTitle=current.originalTitle.isEmpty()?current.title:current.originalTitle;}changed.deadline=time.isEmpty()?"截止时间未知":time;changed.deadlineEdited=current!=null&&(current.deadlineEdited||!changed.deadline.equals(current.deadline));changed.edited=!local;if(current!=null)next.items.remove(current);next.items.add(changed);}catch(Exception e){throw new IllegalStateException(e);}},"AI 操作已保存。",local,()->activity.aiTaskResult(true),this::render,()->activity.aiTaskResult(false));
+ org.json.JSONArray aiContext() throws org.json.JSONException {
+  if (!localReady || !platformReady || busy || closed) throw new IllegalStateException("任务正在加载，请稍后再试");
+  return AiTaskPlan.context(localTasks, snapshot);
+ }
+
+ void aiApply(AiTaskPlan plan, java.util.function.Consumer<Boolean> result) {
+  if (!localReady || busy || closed) throw new IllegalStateException("任务正在加载，请稍后再试");
+  TaskChange change = plan.bind(localTasks, snapshot);
+  if (!change.local() && !platformReady) throw new TaskChange.Stale();
+  saveChange(change, "AI 操作已保存。", change.local(), () -> result.accept(true), this::render,
+    error -> result.accept(false));
  }
  private List<ChaoxingClient.Work> allTasks(){List<ChaoxingClient.Work> items=new ArrayList<>(localTasks.items);if(snapshot!=null)items.addAll(snapshot.items);return items;}
  private void sync(ChaoxingClient connection,int token,String username){
@@ -295,16 +311,11 @@ final class TaskPage extends LinearLayout {
   if(!current(token))return;
   try{
    ChaoxingCache cache=new ChaoxingCache(getContext(),username);
-   ChaoxingClient.Result before=cache.load(),result=ChaoxingCache.merge(before,fresh);
-   int added=0,updated=0;
-   for(ChaoxingClient.Work item:result.items){
-    ChaoxingClient.Work previous=before==null?null:ChaoxingCache.find(before.items,item);
-    if(previous==null)added++;
-    else if(!previous.title.equals(item.title)||!previous.deadline.equals(item.deadline)||!previous.status.equals(item.status))updated++;
-   }
-   cache.save(result);int additions=added,updates=updated;
+   if (!cache.sameAccount(platformCache)) throw new TaskChange.Stale();
+   ChaoxingCache.Refresh saved = cache.mergeAndSave(fresh);
+   int additions = saved.added(), updates = saved.updated();
    activity.runOnUiThread(()->{if(current(token)){
-    snapshot=result;refreshing(false);
+    snapshot=saved.data();refreshing(false);
     chip("学习通 · 已同步 "+new java.text.SimpleDateFormat("HH:mm",Locale.CHINA).format(new Date()),true);
     if(!localSaveError&&(additions>0||updates>0))notice("同步完成：新增 "+additions+" · 更新 "+updates);
     render();readingNotes();
@@ -322,7 +333,6 @@ final class TaskPage extends LinearLayout {
  void pauseRefresh(){timer.removeCallbacks(autoRefresh);}
  void scheduleRefresh(){pauseRefresh();if(closed||busy||refreshing||!localReady||!platformReady||snapshot==null||!account.configured()||!activity.taskRefreshActive())return;long now=System.currentTimeMillis();timer.postDelayed(autoRefresh,Math.max(Math.max(0,retryAfter-now),TaskRefresh.delay(snapshot.lastAttempt,snapshot.intervalMinutes,now)));}
  private void autoRefresh(){if(closed)return;if(!activity.taskRefreshActive()||configuration!=null){timer.postDelayed(autoRefresh,60000);return;}if(!busy&&!refreshing&&localReady){if(TaskRefresh.delay(snapshot.lastAttempt,snapshot.intervalMinutes,System.currentTimeMillis())==0)refresh();else scheduleRefresh();}}
- private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message){saveChange(change,message,false);}
  private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local){
   saveChange(change,message,local,()->{});
  }
@@ -332,15 +342,16 @@ final class TaskPage extends LinearLayout {
  private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local,Runnable savedAction,Runnable refreshUi){
   saveChange(change,message,local,savedAction,refreshUi,null);
  }
- private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local,Runnable savedAction,Runnable refreshUi,Runnable failedAction){
+ private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local,Runnable savedAction,Runnable refreshUi,java.util.function.Consumer<String> failedAction){
   if(busy||closed)return;
+  ChaoxingCache binding = platformCache;
   hideNotice();busy(true);int token=generation;
   worker.execute(()->{
    if(!current(token))return;
    try{
-    ChaoxingCache cache=new ChaoxingCache(getContext(),local?"":account.load().account);
-    ChaoxingClient.Result saved=cache.load(),next=saved==null?ChaoxingCache.copy(local?localTasks:snapshot):saved;
-    change.accept(next);cache.save(next);
+    ChaoxingCache cache = new ChaoxingCache(getContext(), local ? "" : account.load().account);
+    if (!local && !cache.sameAccount(binding)) throw new TaskChange.Stale();
+    ChaoxingClient.Result next = cache.update(change);
     activity.runOnUiThread(()->{if(current(token)){
      if(local)localTasks=next;else snapshot=next;
      busy(false);notice(message);
@@ -350,12 +361,13 @@ final class TaskPage extends LinearLayout {
    }catch(Exception e){
     activity.runOnUiThread(()->{if(current(token)){
      busy(false);
-     String error="保存失败，原有任务和设置已保留。";
+     String error = e instanceof TaskChange.Stale ? e.getMessage() : "保存失败，原有任务和设置已保留。";
      Runnable retry=failedAction==null&&e instanceof java.io.IOException
       ?()->saveChange(change,message,local,savedAction,refreshUi):null;
+     if (e instanceof TaskChange.Stale && !refreshing) loadLocal();
      localSaveError=true;showNotice(error,retry);
      if(getParent()==null)Toast.makeText(activity,error,Toast.LENGTH_LONG).show();
-     if(failedAction!=null)failedAction.run();
+     if (failedAction != null) failedAction.accept(error);
     }});
    }
   });
@@ -375,7 +387,11 @@ final class TaskPage extends LinearLayout {
   if(expandedRow==removed){expandedRow=null;expandedTask=null;}
  }
  private void delete(ChaoxingClient.Work work){
-  if(busy||closed||snapshot==null)return;saveChange(next->{ChaoxingClient.Work removed=ChaoxingCache.find(next.items,work);if(removed!=null)next.items.remove(removed);else removed=ChaoxingCache.copy(work);if(ChaoxingCache.find(next.deleted,work)==null){removed.deletedAt=System.currentTimeMillis();next.deleted.add(removed);}},"任务已删除，可在右上角的任务恢复中找回。",work.local(),()->undoBar(work),()->removeTask(work));
+  if (busy || closed || snapshot == null) return;
+  saveChange(TaskChange.delete(work), "任务已删除，可在右上角的任务恢复中找回。", work.local(), () -> {
+   ChaoxingClient.Work removed = ChaoxingCache.find((work.local() ? localTasks : snapshot).deleted, work);
+   if (removed != null) undoBar(removed);
+  }, () -> removeTask(work));
  }
  void clearData(){
   if(busy||closed){Toast.makeText(activity,"任务正在加载或保存，请稍后重试。",Toast.LENGTH_SHORT).show();return;}
@@ -415,7 +431,7 @@ final class TaskPage extends LinearLayout {
   List<ChaoxingClient.Work> completed=new ArrayList<>();for(ChaoxingClient.Work work:allTasks())if(work.completed()&&(work.local()||work.edited&&work.status.equals("已完成")))completed.add(work);
   if(snapshot.deleted.isEmpty()&&localTasks.deleted.isEmpty()&&completed.isEmpty())sheet.body.addView(ui.text("还没有可恢复的任务。",14,ui.MUTED));
   List<ChaoxingClient.Work> removed=new ArrayList<>(snapshot.deleted);removed.addAll(localTasks.deleted);removed.sort((a,b)->Long.compare(b.deletedAt,a.deletedAt));if(!removed.isEmpty())sheet.body.addView(ui.text("已删除",13,ui.MUTED));for(ChaoxingClient.Work work:removed){String when=work.deletedAt==0?"":new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.getDefault()).format(new Date(work.deletedAt));
-   activity.option(sheet.body,R.drawable.ic_tasks,work.title,work.course+" · "+when+" · 点击恢复",()->{if(busy)return;sheet.close(true);saveChange(next->{ChaoxingClient.Work restored=ChaoxingCache.find(next.deleted,work);if(restored==null)throw new IllegalStateException("Task changed");next.deleted.remove(restored);restored.deletedAt=0;if(ChaoxingCache.find(next.items,restored)==null)next.items.add(restored);},"任务已恢复；若该课程关闭了加载，开启后即可显示。",work.local());}).setTag("task-restore");
+   activity.option(sheet.body,R.drawable.ic_tasks,work.title,work.course+" · "+when+" · 点击恢复",()->{if(busy)return;sheet.close(true);saveChange(TaskChange.restore(work),"任务已恢复；若该课程关闭了加载，开启后即可显示。",work.local());}).setTag("task-restore");
   }
   if(!completed.isEmpty())sheet.body.addView(ui.text("本机标记完成",13,ui.MUTED));for(ChaoxingClient.Work work:completed)activity.option(sheet.body,R.drawable.ic_tasks,work.title,work.course+" · 恢复为待办，不改变学校平台状态",()->{if(busy)return;sheet.close(true);restoreCompleted(work);}).setTag("task-reopen");
  }
@@ -441,13 +457,37 @@ final class TaskPage extends LinearLayout {
   EditText deadline=field(sheet.body,"截止时间","选填，点击选择日期与时间",false);deadline.setTag("task-editor-deadline");deadline.setText(work==null||work.deadline.equals("截止时间未知")||work.deadline.equals("未提供截止时间")?"":work.deadline);
   deadline.setFocusable(false);deadline.setInputType(InputType.TYPE_NULL);deadline.setOnClickListener(v->pickDeadline(deadline));smallAction(sheet.body,"清除截止时间",()->deadline.setText(""));EditText category=course;
 
+  ChaoxingCache editorAccount = platformCache;
   String initialTitle=title.getText().toString(),initialCourse=category==null?"":category.getText().toString(),initialDeadline=deadline.getText().toString();
   sheet.dismissRequest=()->{if(busy){Toast.makeText(activity,"正在保存，请稍候",Toast.LENGTH_SHORT).show();return;}boolean changed=!title.getText().toString().equals(initialTitle)||category!=null&&!category.getText().toString().equals(initialCourse)||!deadline.getText().toString().equals(initialDeadline);if(changed){if(discardDialog!=null&&discardDialog.isShowing())return;AlertDialog prompt=new AlertDialog.Builder(activity,R.style.SecondaryDialog).setTitle("放弃修改？").setMessage("尚未保存的任务信息将被丢弃。").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(d,w)->sheet.close(true)).create();discardDialog=prompt;prompt.setOnDismissListener(d->{if(discardDialog==prompt)discardDialog=null;});prompt.show();ui.styleDialog(prompt,false);}else sheet.close(true);};
   TextView saveError=ui.text("保存失败，请再次点击下方按钮。",14,ui.DANGER);
   saveError.setTag("task-editor-save-error");saveError.setVisibility(GONE);saveError.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);sheet.body.addView(saveError);
-  Button save=taskButton(sheet.body,work==null?"添加":"保存",()->{if(busy)return;saveError.setVisibility(GONE);String name=title.getText().toString().trim(),time=deadline.getText().toString().trim(),group=category==null?work.course:category.getText().toString().trim();if(name.isEmpty()||name.length()>200){title.setError("请输入 1–200 个字的任务名称");return;}if(category!=null&&group.length()>100){category.setError("分类最多 100 个字");return;}if(!time.isEmpty()&&(work==null||!time.equals(work.deadline)))try{java.time.LocalDateTime.parse(time,java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT));}catch(java.time.DateTimeException e){deadline.setError("请使用完整日期和时间，例如 2026-10-21 23:59");return;}
-   String state=work==null?"未完成":work.status;ChaoxingClient.Work item=new ChaoxingClient.Work(group.isEmpty()?"手动任务":group,name,state,"");item.deadline=time.isEmpty()?"截止时间未知":time;item.deadlineEdited=work!=null&&(work.deadlineEdited||!item.deadline.equals(work.deadline)&&!(item.deadline.equals("截止时间未知")&&work.deadline.equals("未提供截止时间")));item.courseKey=work==null?"local":work.courseKey;item.workKey=work==null?"local:"+UUID.randomUUID():work.workKey;item.edited=!local;item.originalTitle=local?"":work.originalTitle.isEmpty()?work.title:work.originalTitle;
-   saveChange(next->{if(work==null)next.items.add(item);else{ChaoxingClient.Work current=ChaoxingCache.find(next.items,work);if(current==null){if(ChaoxingCache.find(next.deleted,work)!=null)throw new IllegalStateException("Task deleted");next.items.add(item);}else{item.courseKey=current.courseKey;item.workKey=current.workKey;next.items.set(next.items.indexOf(current),item);}}},work==null?"任务已添加。":"任务修改已保存。",local,()->sheet.close(true),this::render,()->saveError.setVisibility(VISIBLE));
+  Button save=taskButton(sheet.body,work==null?"添加":"保存",()->{
+   if (busy) return;
+   saveError.setVisibility(GONE);
+   if (!local && (editorAccount == null || !editorAccount.sameAccount(platformCache))) {
+    saveError.setText("账号已变化，请重新打开任务。");
+    saveError.setVisibility(VISIBLE);
+    return;
+   }
+   String group = category == null ? work.course : category.getText().toString();
+   TaskChange.Fields fields;
+   try {
+    fields = TaskChange.Fields.checked(title.getText().toString(), group,
+      deadline.getText().toString(), work == null ? "" : work.deadline);
+   } catch (java.time.DateTimeException invalid) {
+    deadline.setError("请使用完整日期和时间，例如 2026-10-21 23:59");
+    return;
+   } catch (IllegalArgumentException invalid) {
+    EditText field = category != null && group.trim().length() > 100 ? category : title;
+    field.setError(invalid.getMessage());
+    return;
+   }
+   saveChange(TaskChange.edit(work, fields), work == null ? "任务已添加。" : "任务修改已保存。",
+     local, () -> sheet.close(true), this::render, error -> {
+      saveError.setText(error);
+      saveError.setVisibility(VISIBLE);
+     });
   });save.setTag("task-editor-save");sheet.body.removeView(save);
   LinearLayout footer=ui.actionStrip();footer.setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(24));
   ui.neutralAction(ui.action(footer,"取消",sheet::requestClose));ui.primaryAction(save);
