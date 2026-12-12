@@ -33,7 +33,10 @@ class SiteParser(HTMLParser):
         if tag == 'img':
             assert 'alt' in attrs, 'Image needs an alt attribute'
             assert int(attrs.get('width', 0)) > 0 and int(attrs.get('height', 0)) > 0, 'Image needs dimensions'
-        for key in ('href', 'src'):
+        if tag == 'video':
+            assert 'controls' in attrs and 'playsinline' in attrs, 'Support inline playback on mobile'
+            assert attrs.get('preload') == 'none' and 'autoplay' not in attrs, 'Do not load the film on page entry'
+        for key in ('href', 'src', 'data-poster'):
             if key in attrs:
                 self.links.append(attrs[key])
 
@@ -66,6 +69,11 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run([sys.executable, str(ROOT / 'build.py'), directory], check=True)
     generated = (Path(directory) / 'index.html').read_text(encoding='utf-8')
     assert (Path(directory) / 'disclosures.js').is_file(), 'Ship the disclosure controller'
+    assert (Path(directory) / 'film.js').is_file() and 'id="film"' in generated
+    for view in ('wide', 'tall'):
+        for suffix in ('webp', 'mp4'):
+            name = f'assets/film/morrow-{view}.{suffix}'
+            assert name in page.links and (Path(directory) / name).is_file(), f'Missing film asset: {name}'
     config = json.loads((Path(directory) / 'remote/config.json').read_text(encoding='utf-8'))
     for edition in ('lite',):
         assert f'data-download="{edition}" href="{config["android"][edition + "ApkUrl"]}"' in generated, f'{edition} must link directly to its APK without JavaScript'

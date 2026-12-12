@@ -8,8 +8,9 @@
 
 <title>Morrow · 课表、任务与快递</title>
 
-<link rel="stylesheet" href="styles.css?v=coordinated-layout">
+<link rel="stylesheet" href="styles.css?v=film">
 <script src="theme.js?v=1"></script>
+<script src="film.js?v=1" defer></script>
 <script src="download.js?v=stay" defer></script>
 <script src="download-count.js?v=2" defer></script>
 <script src="disclosures.js?v=1" defer></script>
@@ -36,7 +37,13 @@
       <p class="claim">课表、任务与快递，一个应用装下。</p>
       <p>Morrow 是 Android 校园助手。按周查看课程，管理作业和取件码，还能让内置的 AI 助手帮你理一理明天的安排。</p>
       <p class="facts">数据保存在本机</p>
-      <p class="dl-row"><a class="btn-download" href="#download">下载安卓版</a></p>
+      <p class="dl-row intro-actions">
+        <a class="btn-download" href="#download">下载安卓版</a>
+        <a class="watch-film" href="assets/film/morrow-wide.mp4" aria-haspopup="dialog" aria-controls="film">
+          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path fill="currentColor" d="M10 7.7v8.6l6.8-4.3z"/></svg>
+          观看宣传片 <time datetime="PT32S">00:32</time>
+        </a>
+      </p>
       </div>
       <figure class="intro-preview" aria-hidden="true"><img src="assets/text-de228b5aec.webp" width="498" height="1026" alt=""></figure>
     </div>
@@ -160,6 +167,27 @@
 
 </div>
 
+
+  <dialog id="film" aria-labelledby="film-title">
+    <div class="film-heading">
+      <h2 id="film-title">从早八，到晚安。</h2>
+      <form method="dialog">
+        <button aria-label="关闭宣传片" autofocus><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      </form>
+    </div>
+    <div class="film-screen">
+      <video controls playsinline preload="none" aria-label="Morrow 宣传片，画面为演示数据"></video>
+      <button type="button" aria-label="播放宣传片，时长 32 秒" hidden>
+        <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3.8v16.4L20 12z"/></svg>
+      </button>
+    </div>
+    <div class="film-tools">
+      <a href="assets/film/morrow-wide.mp4" data-poster="assets/film/morrow-wide.webp">横屏</a>
+      <a href="assets/film/morrow-tall.mp4" data-poster="assets/film/morrow-tall.webp">竖屏</a>
+      <a href="assets/film/morrow-wide.mp4" download>下载视频</a>
+    </div>
+    <p role="status" hidden>暂时无法播放，请切换画幅或下载视频观看。</p>
+  </dialog>
 
   <aside class="download-feedback" hidden aria-label="下载状态">
     <p role="status" aria-live="polite" data-download-status></p>
