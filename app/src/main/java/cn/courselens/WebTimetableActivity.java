@@ -19,7 +19,7 @@ public final class WebTimetableActivity extends Activity {
   super.onCreate(state);Appearance.edgeToEdge(this);ui=new SecondaryUi(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(0,0,0,0);
   if(ui.glass)body.setBackground(LiquidGlassStyle.air(ui.dark));else body.setBackgroundColor(ui.SURFACE);
   setContentView(body);
-  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(body,(v,insets)->{androidx.core.graphics.Insets bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()|androidx.core.view.WindowInsetsCompat.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
+  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(body,(v,insets)->{androidx.core.graphics.Insets bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()|androidx.core.view.WindowInsetsCompat.Type.displayCutout()|androidx.core.view.WindowInsetsCompat.Type.ime());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});
   LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);controls.setPadding(ui.dp(12),0,ui.dp(12),0);body.addView(controls);
   LinearLayout navigation=ui.actionRow(controls);LinearLayout.LayoutParams navBounds=(LinearLayout.LayoutParams)navigation.getLayoutParams();navBounds.setMargins(0,ui.dp(4),0,ui.dp(4));
   previous=ui.action(navigation,"上一页",()->{if(web!=null&&web.canGoBack())web.goBack();});previous.setTag("web-previous");previous.setEnabled(false);ui.action(navigation,"识别课表",this::extract);Button close=ui.action(navigation,"关闭网页",this::finish);

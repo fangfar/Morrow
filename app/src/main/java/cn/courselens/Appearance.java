@@ -4,9 +4,13 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
-import android.view.View;
 import android.view.Window;
-import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.graphics.Color;
+import androidx.core.graphics.Insets;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 /** App-wide display mode, accent and page style preferences. */
 final class Appearance {
@@ -97,30 +101,33 @@ final class Appearance {
   return base.createConfigurationContext(configuration);
  }
 
- /** Enable edge-to-edge and let the app background paint beneath system bars. */
- static void edgeToEdge(Activity activity){
-  Window window=activity.getWindow();
-  androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false);
-  systemBars(activity);
-  if(Build.VERSION.SDK_INT>=29){
-   try{window.setNavigationBarContrastEnforced(false);}catch(RuntimeException ignored){}
-  }
+ /** The background runs behind the system icons. Only the controls need safe margins. */
+ static Insets safeBars(WindowInsetsCompat insets){
+  return insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.displayCutout());
  }
 
- /** Re-apply icon appearance after the page background changes. */
- static void systemBars(Activity activity){
-  boolean light=!dark(activity);
-  View decor=activity.getWindow().getDecorView();
-  if(Build.VERSION.SDK_INT>=30){
-   try{
-    WindowInsetsController controller=activity.getWindow().getInsetsController();
-    if(controller!=null){
-     int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-     controller.setSystemBarsAppearance(light?mask:0,mask);
-     return;
-    }
-   }catch(RuntimeException ignored){}
+ static void edgeToEdge(Activity activity){edgeToEdge(activity.getWindow(),dark(activity));}
+ static void edgeToEdge(Window window,boolean dark){
+  WindowCompat.setDecorFitsSystemWindows(window,false);
+  window.setStatusBarColor(Color.TRANSPARENT);
+  window.setNavigationBarColor(Color.TRANSPARENT);
+  if(Build.VERSION.SDK_INT>=28){
+   WindowManager.LayoutParams params=window.getAttributes();
+   params.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+   window.setAttributes(params);
   }
-  decor.setSystemUiVisibility(light?View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);
+  if(Build.VERSION.SDK_INT>=29){
+   window.setStatusBarContrastEnforced(false);
+   window.setNavigationBarContrastEnforced(false);
+  }
+  barIcons(window,dark);
+ }
+
+ static void systemBars(Activity activity){barIcons(activity.getWindow(),dark(activity));}
+ static void barIcons(Window window,boolean dark){
+  // The compat controller also preserves the layout flags on Android 8–10.
+  WindowInsetsControllerCompat controller=WindowCompat.getInsetsController(window,window.getDecorView());
+  controller.setAppearanceLightStatusBars(!dark);
+  controller.setAppearanceLightNavigationBars(!dark);
  }
 }

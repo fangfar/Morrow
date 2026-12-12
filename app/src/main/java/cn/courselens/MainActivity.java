@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
    ScrollView scroll=(ScrollView)root.getChildAt(1);
    int offset=state.getInt("appearanceOffset");
    androidx.core.view.OneShotPreDrawListener.add(scroll,()->scroll.scrollTo(0,offset));
-   if(appearanceFrame!=null){appearanceFrame.reveal(root,secondaryUi.motion);appearanceFrame=null;}
+   if(appearanceFrame!=null){appearanceFrame.reveal(this,stage,secondaryUi.motion);appearanceFrame=null;}
   }
   View decor=getWindow().getDecorView();decor.getViewTreeObserver().addOnScrollChangedListener(remoteScroll);
   decor.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener(){boolean drawn;public void onDraw(){if(drawn)return;drawn=true;decor.post(()->{if(decor.getViewTreeObserver().isAlive())decor.getViewTreeObserver().removeOnDrawListener(this);remoteHandler.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){remote=RemoteConfigClient.get(MainActivity.this);remote.listen(remoteListener);if(state==null||!remote.loaded)remote.opened();refreshRemoteStatus();}},1500);Looper.myQueue().addIdleHandler(()->{prepareTasks();prepareParcels();return false;});});}});
@@ -91,11 +91,12 @@ public class MainActivity extends Activity {
   boolean chat=aiPage!=null&&root==aiPage;
   for(NavigationOverlay overlay=navigationOverlay;!chat&&overlay!=null;overlay=overlay.previous)chat=overlay.underneath==aiPage;
   boolean keyboard=bars.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
-  int navigationInset=bars.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom;
+  androidx.core.graphics.Insets safe=Appearance.safeBars(bars);
+  int navigationInset=safe.bottom;
   int bottom=chat?(Build.VERSION.SDK_INT>=30&&keyboard?bars.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom:0)
    :(bottomNavigation!=null&&bottomNavigation.getVisibility()==View.VISIBLE?0:navigationInset);
   if(secondaryUi.glass)bottom=Math.max(bottom,navigationInset);
-  view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),bottom);
+  view.setPadding(safe.left,safe.top,safe.right,bottom);
   if(chat&&bottomNavigation!=null)bottomNavigation.setVisibility(keyboard?View.GONE:View.VISIBLE);
   if(chat){if(aiKeyboardVisible&&!keyboard&&aiAttachmentMenu!=null)aiAttachmentMenu.close(true);aiKeyboardVisible=keyboard;aiComposerExpanded(keyboard);}
  }
@@ -119,10 +120,8 @@ public class MainActivity extends Activity {
    stage.setOnApplyWindowInsetsListener((view,insets)->{applyStageInsets(view,insets);return insets;});
    bottomNavigation=createBottomNavigation();
    bottomNavigation.setOnApplyWindowInsetsListener((view,insets)->{
-    int type=androidx.core.view.WindowInsetsCompat.Type.navigationBars();
-    if(secondaryUi.glass)type|=androidx.core.view.WindowInsetsCompat.Type.displayCutout();
-    androidx.core.graphics.Insets nav=androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view).getInsets(type);
-    view.setPadding(secondaryUi.glass?nav.left:0,0,secondaryUi.glass?nav.right:0,nav.bottom);return insets;
+    androidx.core.graphics.Insets nav=Appearance.safeBars(androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view));
+    view.setPadding(nav.left,0,nav.right,nav.bottom);return insets;
    });
    View shell;
    if(secondaryUi.glass)shell=new GlassBackdrop(this,stage,bottomNavigation,SURFACE,this::applyDockOverlap);
@@ -649,7 +648,7 @@ public class MainActivity extends Activity {
   int selected;
   try{selected=Math.max(0,Math.min(3,aiStore().chat().optInt("strength",0)));}
   catch(Exception e){toast("强度无法读取。");return;}
-  Dialog dialog=new Dialog(this,R.style.SecondaryDialog);aiStrengthDialog=dialog;
+  Dialog dialog=new Dialog(this,R.style.MotionSurfaceDialog);aiStrengthDialog=dialog;
   dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
   View composer=root.findViewWithTag("ai-composer");
   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
@@ -658,15 +657,15 @@ public class MainActivity extends Activity {
   FrameLayout mask=new FrameLayout(this){
    private final int[] anchor=new int[2],origin=new int[2];
    @Override protected void onMeasure(int width,int height){
-    bounds.width=Math.min(dp(432),Math.max(1,MeasureSpec.getSize(width)-dp(32)));
+    bounds.width=Math.min(dp(432),Math.max(1,MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight()-dp(32)));
     super.onMeasure(width,height);
    }
    @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
     super.onLayout(changed,left,top,right,bottom);
     // Position before the first frame. Leave the draft and keyboard visible.
     (composer==null?label:composer).getLocationOnScreen(anchor);getLocationOnScreen(origin);
-    int y=Math.min(getHeight()-body.getHeight()-dp(8),anchor[1]-origin[1]-body.getHeight()-dp(12));
-    body.offsetTopAndBottom(Math.max(dp(8),y)-body.getTop());
+    int y=Math.min(getHeight()-getPaddingBottom()-body.getHeight()-dp(8),anchor[1]-origin[1]-body.getHeight()-dp(12));
+    body.offsetTopAndBottom(Math.max(getPaddingTop()+dp(8),y)-body.getTop());
    }
   };
   mask.setBackgroundColor(SecondaryUi.scrim(this));mask.setOnClickListener(v->dialog.dismiss());mask.addView(body,bounds);
@@ -696,7 +695,16 @@ public class MainActivity extends Activity {
   dialog.setContentView(mask);dialog.setOnDismissListener(d->{if(aiStrengthDialog==dialog)aiStrengthDialog=null;});
   Window window=dialog.getWindow();window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
   window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+  fullScreenSurface(dialog,mask,dark);
   window.setWindowAnimations(secondaryUi.motion.dialog());dialog.show();window.setLayout(-1,-1);window.setGravity(Gravity.TOP);
+ }
+ private void fullScreenSurface(Dialog dialog,View surface,boolean darkSurface){
+  Window window=dialog.getWindow();
+  Appearance.edgeToEdge(window,darkSurface);window.getDecorView().setPadding(0,0,0,0);
+  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(surface,(v,insets)->{
+   androidx.core.graphics.Insets safe=Appearance.safeBars(insets);
+   v.setPadding(safe.left,safe.top,safe.right,safe.bottom);return insets;
+  });
  }
  private void aiSetupGuide(LinearLayout history){
   View previous=history.findViewWithTag("ai-setup-guide");if(previous!=null)history.removeView(previous);
@@ -745,7 +753,8 @@ public class MainActivity extends Activity {
  private void aiChatChrome(LinearLayout page,ScrollView scroll,LinearLayout composer){
   View header=page.getChildAt(0);header.setTag("ai-top-bar");page.removeView(header);page.removeView(scroll);page.removeView(composer);FrameLayout viewport=new FrameLayout(this);viewport.setTag("ai-chat-viewport");page.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));scroll.setTag("ai-conversation-scroll");scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
   View top=new View(this),bottom=new View(this);top.setTag("ai-top-fade");bottom.setTag("ai-bottom-fade");for(View fade:new View[]{top,bottom}){fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);fade.setFocusable(false);fade.setClickable(false);}
-  top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(SURFACE&0x00ffffff)|0xf5000000,(SURFACE&0x00ffffff)|0xe6000000,SURFACE&0x00ffffff}));
+  int sky=secondaryUi.glass?LiquidGlassStyle.sky(dark):SURFACE;
+  top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{(sky&0x00ffffff)|0xf5000000,(sky&0x00ffffff)|0xe6000000,sky&0x00ffffff}));
   // The transition ends above the input. No history text should show through a multiline draft.
   bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{SURFACE,SURFACE,SURFACE,SURFACE,SURFACE,SURFACE,SURFACE,SURFACE&0x00ffffff}));
   viewport.addView(top,new FrameLayout.LayoutParams(-1,dp(96),Gravity.TOP));viewport.addView(bottom,new FrameLayout.LayoutParams(-1,dp(88),Gravity.BOTTOM));viewport.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));FrameLayout.LayoutParams input=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);input.setMargins(dp(16),0,dp(16),dp(12));viewport.addView(composer,input);
@@ -790,7 +799,17 @@ public class MainActivity extends Activity {
   for(AiAttachment file:aiPendingAttachments){LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER_VERTICAL);item.setBackground(bg(SOFT,16));TextView chip=text(file.name,13,INK);chip.setMinHeight(dp(48));chip.setGravity(Gravity.CENTER);chip.setMaxWidth(dp(140));chip.setSingleLine(true);chip.setEllipsize(TextUtils.TruncateAt.END);chip.setPadding(dp(12),0,0,0);chip.setContentDescription(file.image==null?file.name:"预览图片 "+file.name);if(file.image!=null)chip.setOnClickListener(v->aiPreviewImage(file));if(file.image!=null){BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(file.image,0,file.image.length,options);options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>160)options.inSampleSize*=2;options.inJustDecodeBounds=false;Bitmap thumbnail=BitmapFactory.decodeByteArray(file.image,0,file.image.length,options);ImageView photo=new ImageView(this);photo.setImageBitmap(thumbnail);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);photo.setContentDescription("预览图片 "+file.name);photo.setOnClickListener(v->aiPreviewImage(file));item.addView(photo,new LinearLayout.LayoutParams(dp(64),dp(64)));}else item.addView(chip);TextView remove=icon(R.drawable.ic_close,"移除附件 "+file.name,()->{aiPendingAttachments.remove(file);aiRenderAttachments();});item.addView(remove,new LinearLayout.LayoutParams(dp(48),dp(48)));aiPendingView.addView(item);}
  }
  private void aiPreviewImage(AiAttachment file){
-  try{Bitmap bitmap;if(Build.VERSION.SDK_INT>=28){android.graphics.ImageDecoder.Source source=android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(file.image));bitmap=android.graphics.ImageDecoder.decodeBitmap(source,(decoder,info,src)->{int largest=Math.max(info.getSize().getWidth(),info.getSize().getHeight());decoder.setTargetSampleSize(Math.max(1,(largest+1599)/1600));});}else{BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(file.image,0,file.image.length,options);options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>1600)options.inSampleSize*=2;options.inJustDecodeBounds=false;bitmap=BitmapFactory.decodeByteArray(file.image,0,file.image.length,options);}if(bitmap==null)throw new java.io.IOException();Dialog dialog=new Dialog(this,R.style.SecondaryDialog);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);FrameLayout content=new FrameLayout(this);content.setBackgroundColor(android.graphics.Color.BLACK);content.addView(new AiImagePreview(this,bitmap),new FrameLayout.LayoutParams(-1,-1));TextView close=icon(R.drawable.ic_close,"关闭图片预览",dialog::dismiss);close.getCompoundDrawables()[0].setTint(android.graphics.Color.WHITE);close.setBackground(bg(0xcc202020,24));content.addView(close,new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.END));dialog.setContentView(content);dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(-1,-1);}catch(Exception e){toast("图片无法预览，请重新添加。");}
+  try{Bitmap bitmap;if(Build.VERSION.SDK_INT>=28){android.graphics.ImageDecoder.Source source=android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(file.image));bitmap=android.graphics.ImageDecoder.decodeBitmap(source,(decoder,info,src)->{int largest=Math.max(info.getSize().getWidth(),info.getSize().getHeight());decoder.setTargetSampleSize(Math.max(1,(largest+1599)/1600));});}else{BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(file.image,0,file.image.length,options);options.inSampleSize=1;while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>1600)options.inSampleSize*=2;options.inJustDecodeBounds=false;bitmap=BitmapFactory.decodeByteArray(file.image,0,file.image.length,options);}if(bitmap==null)throw new java.io.IOException();
+   Dialog dialog=new Dialog(this,R.style.MotionSurfaceDialog);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+   FrameLayout content=new FrameLayout(this);content.setBackgroundColor(Color.BLACK);
+   content.addView(new AiImagePreview(this,bitmap),new FrameLayout.LayoutParams(-1,-1));
+   TextView close=icon(R.drawable.ic_close,"关闭图片预览",dialog::dismiss);
+   close.getCompoundDrawables()[0].setTint(Color.WHITE);close.setBackground(bg(0xcc202020,24));
+   FrameLayout.LayoutParams action=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.END);
+   action.topMargin=dp(8);action.setMarginEnd(dp(16));content.addView(close,action);
+   dialog.setContentView(content);fullScreenSurface(dialog,content,true);
+   dialog.show();dialog.getWindow().setLayout(-1,-1);
+  }catch(Exception e){toast("图片无法预览，请重新添加。");}
  }
 
  private void aiClearCapture(){if(aiCaptureFile!=null){aiCaptureFile.delete();aiCaptureFile=null;}}
@@ -927,7 +946,7 @@ public class MainActivity extends Activity {
  private boolean changeAppearance(Runnable change,boolean fade){
   if(switchingPageStyle)return false;
   if(busy||aiSending){toast(busy?"请等待同步结束后再切换外观":"请等待 AI 回复结束后再切换外观");return false;}
-  if(fade&&secondaryUi.motion.enabled()&&"外观".equals(root.getTag()))appearanceFrame=AppearanceFade.capture(root);
+  if(fade&&secondaryUi.motion.enabled()&&"外观".equals(root.getTag()))appearanceFrame=AppearanceFade.capture(stage,root);
   switchingPageStyle=true;change.run();recreate();return true;
  }
  private AppearanceFade appearanceFrame;

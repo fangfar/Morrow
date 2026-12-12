@@ -33,9 +33,9 @@ public class ParcelActivity extends Activity {
    shell=column;
   }
   shell.setOnApplyWindowInsetsListener((view,insets)->{
-   int left=insets.getSystemWindowInsetLeft(),right=insets.getSystemWindowInsetRight(),bottom=insets.getSystemWindowInsetBottom();
-   page.setPadding(left,insets.getSystemWindowInsetTop(),right,ui.glass?bottom:0);
-   navigation.setPadding(left,0,right,bottom);
+   androidx.core.graphics.Insets safe=Appearance.safeBars(androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view));
+   page.setPadding(safe.left,safe.top,safe.right,ui.glass?safe.bottom:0);
+   navigation.setPadding(safe.left,0,safe.right,safe.bottom);
    return insets;
   });
   sideNavigation=new SideNavigation(this,shell,surface,card,ink,this::selectPrimaryPage,this::openMainSettings);

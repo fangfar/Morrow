@@ -17,7 +17,7 @@ class MotionOverlay extends FrameLayout {
  MotionOverlay(Context context){super(context);profile=Motion.of(context);motion.themed(profile);setClickable(true);}
  void bindMotion(View panel,View shade,boolean menu,Runnable dismiss){
   this.panel=panel;this.shade=shade;this.menu=menu;this.dismiss=dismiss;panelPaddingBottom=panel.getPaddingBottom();
-  ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=insets.getInsets(WindowInsetsCompat.Type.systemBars());safeTop=bars.top;setPadding(bars.left,0,bars.right,menu?Math.max(ime.bottom,bars.bottom):ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(menu||ime.bottom>0?0:bars.bottom));return insets;});
+  ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=Appearance.safeBars(insets);if(safeTop!=bars.top){safeTop=bars.top;requestLayout();}setPadding(bars.left,0,bars.right,menu?Math.max(ime.bottom,bars.bottom):ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(menu||ime.bottom>0?0:bars.bottom));return insets;});
   ViewCompat.setWindowInsetsAnimationCallback(this,new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
    @Override public void onPrepare(WindowInsetsAnimationCompat a){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())==0)return;imeAnimating=true;imeTop=panel.getTop();}
    @Override public WindowInsetsAnimationCompat.BoundsCompat onStart(WindowInsetsAnimationCompat a,WindowInsetsAnimationCompat.BoundsCompat bounds){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())!=0){imeOffset=imeTop-panel.getTop();imeTranslation=imeOffset;renderMotion(motion.value);}return bounds;}
@@ -74,7 +74,10 @@ class MotionOverlay extends FrameLayout {
  void backProgress(float progress){removePending();motion.set(backStart*(1-progress));}
  void cancelBack(){closing=false;motion.to(1,menu?Motion.MENU_IN:Motion.SHEET_IN,true,()->{});}
  private void removePending(){if(pending!=null){if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnPreDrawListener(pending);pending=null;}}
- @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);renderMotion(motion.value);}
+ @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);
+  // A backdrop has no touch controls that could collide with a cutout.
+  if(shade!=null)shade.layout(0,0,r-l,b-t);
+  renderMotion(motion.value);}
  private boolean scrollingAt(View view,float x,float y){
   if(view instanceof EditText)return true;
   if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=group.getChildCount()-1;i>=0;i--){View child=group.getChildAt(i);if(child.getVisibility()!=VISIBLE)continue;float cx=x+view.getScrollX()-child.getX(),cy=y+view.getScrollY()-child.getY();if(cx>=0&&cy>=0&&cx<child.getWidth()&&cy<child.getHeight()&&scrollingAt(child,cx,cy))return true;}}

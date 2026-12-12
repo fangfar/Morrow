@@ -17,7 +17,8 @@ final class ScrollHeader extends FrameLayout {
  ScrollHeader(Context context,View header,View content,int surface,ScrollView... scrolls){
   super(context);this.header=header;this.scrolls=scrolls;
   boolean glass=Appearance.glass(context);
-  fadeColors=new int[]{glass?(surface&0x00ffffff)|0xEB000000:surface,glass?(surface&0x00ffffff)|0xB0000000:surface,surface&0x00ffffff};
+  if(glass)surface=LiquidGlassStyle.sky(Appearance.dark(context));
+  fadeColors=new int[]{surface,glass?(surface&0x00ffffff)|0xCA000000:surface,surface&0x00ffffff};
   gap=Math.round(16*getResources().getDisplayMetrics().density);originalTop=new int[scrolls.length];originalBottom=new int[scrolls.length];
   setTag("scroll-header");addView(content,new LayoutParams(-1,-1));
   fade=new View(context);fade.setTag("header-fade");fade.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

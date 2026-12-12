@@ -60,7 +60,36 @@ final class LiquidGlassChecks {
   check(bitmap!=null,"Screenshot unavailable");
   try(FileOutputStream out=activity.openFileOutput("qa-apple-"+name+".png",0)){
    check(bitmap.compress(Bitmap.CompressFormat.PNG,100,out),"Screenshot encoding failed");
+   if(!name.equals("dock-refraction"))main(runner,()->checkStatusEdge(activity,bitmap,name));
   }finally{bitmap.recycle();}
+ }
+ // Compare pixels on the two sides of the actual system inset, away from icons and the camera.
+ private static void checkStatusEdge(MainActivity activity,Bitmap frame,String name)throws Exception{
+  View stage=(View)get(activity,"stage");
+  int y=stage.getPaddingTop();
+  androidx.core.view.WindowInsetsCompat insets=androidx.core.view.ViewCompat.getRootWindowInsets(stage);
+  check(insets!=null&&Appearance.safeBars(insets).top==y,name+" has incorrect top inset");
+  if(y==0)return;
+  check(y>=6&&y+5<frame.getHeight(),name+" has invalid status bar height");
+  View title=stage.findViewWithTag("primary-page-title");
+  if(title!=null&&title.isShown()){
+   int[] at=new int[2];title.getLocationOnScreen(at);
+   check(at[1]>=y,name+" title overlaps status icons");
+  }
+  for(int percent:new int[]{28,72}){
+   int x=frame.getWidth()*percent/100;
+   int above=frame.getPixel(x,y-4),below=frame.getPixel(x,y+4);
+   int delta=Math.max(Math.abs(Color.red(above)-Color.red(below)),
+     Math.max(Math.abs(Color.green(above)-Color.green(below)),Math.abs(Color.blue(above)-Color.blue(below))));
+   check(delta<=5,name+" has a status bar seam at "+x+","+y+" (channel delta "+delta+")");
+  }
+  if(Build.VERSION.SDK_INT>=30){
+   android.view.Window active=activity.getWindow();
+   if(name.contains("-strength-"))active=((android.app.Dialog)get(activity,"aiStrengthDialog")).getWindow();
+   int appearance=active.getInsetsController().getSystemBarsAppearance();
+   boolean darkIcons=(appearance&android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)!=0;
+   check(darkIcons!=Appearance.dark(activity),name+" status icon contrast is reversed");
+  }
  }
  private static MainActivity change(Instrumentation runner,MainActivity current,String tag)throws Exception{
   Instrumentation.ActivityMonitor monitor=runner.addMonitor(MainActivity.class.getName(),null,false);
@@ -190,7 +219,7 @@ final class LiquidGlassChecks {
     if(page.equals("ai"))verifyStrength(runner,lightPaper,"paper");
     if(page.equals("tasks")||page.equals("parcels"))verifyEditor(runner,lightPaper,page,"paper");
    }
-   result.putString("stream","PASS: three styles in both modes, reduced motion, editor alignment, visible strength fill and popup, four synthetic pages per new style, class time cancel, deadline/reminder midnight rollover, Paper font and reply actions. Dock: "+optical);
+   result.putString("stream","PASS: status edge and icon contrast across three styles in both modes, reduced motion, editor alignment, visible strength fill and popup, four synthetic pages per new style, class time cancel, deadline/reminder midnight rollover, Paper font and reply actions. Dock: "+optical);
    status=Activity.RESULT_OK;
   }catch(Throwable failure){
    result.putString("stream","FAIL: "+android.util.Log.getStackTraceString(failure));

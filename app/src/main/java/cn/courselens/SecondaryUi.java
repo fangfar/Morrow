@@ -229,8 +229,7 @@ final class SecondaryUi {
  void styleDialog(AlertDialog dialog,boolean destructive){
   Window window=dialog.getWindow();window.setLayout(Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(40),dp(440)),-2);window.setDimAmount(dim);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(motion.dialog());window.setBackgroundDrawable(glass?bg(CARD,26):popupSurface());
   // Match system icons to the page underneath the floating dialog.
-  androidx.core.view.WindowInsetsControllerCompat bars=new androidx.core.view.WindowInsetsControllerCompat(window,window.getDecorView());
-  bars.setAppearanceLightStatusBars(!dark);bars.setAppearanceLightNavigationBars(!dark);
+  Appearance.barIcons(window,dark);
   TextView message=dialog.findViewById(android.R.id.message);if(message==null||!message.isShown())message=window.getDecorView().findViewWithTag("remote-message");
   if(message!=null){message.setTextSize(15);message.setTextColor(MUTED);message.setLineSpacing(dp(4),1);message.setPadding(message.getPaddingLeft(),message.getPaddingTop(),message.getPaddingRight(),dp(16));}
   int dangerButton=dark?(glass?0xffa63712:0xffa83f56):DANGER;

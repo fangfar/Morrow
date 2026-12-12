@@ -16,7 +16,9 @@ final class MotionSheetDialog extends AlertDialog {
  }
  private int dp(int value){return Math.round(value*getContext().getResources().getDisplayMetrics().density);}
  @Override public void show(){
-  super.show();if(overlay.getParent()!=null)((ViewGroup)overlay.getParent()).removeView(overlay);setContentView(overlay);Window window=getWindow();androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false);window.setBackgroundDrawableResource(android.R.color.transparent);window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(0);window.setWindowAnimations(0);window.setStatusBarColor(android.graphics.Color.TRANSPARENT);window.setNavigationBarColor(android.graphics.Color.TRANSPARENT);androidx.core.view.WindowInsetsControllerCompat icons=new androidx.core.view.WindowInsetsControllerCompat(window,window.getDecorView());icons.setAppearanceLightStatusBars(!Appearance.dark(getContext()));icons.setAppearanceLightNavigationBars(!Appearance.dark(getContext()));window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);window.setGravity(menu?Gravity.TOP|Gravity.END:Gravity.BOTTOM);window.setLayout(-1,-1);window.getDecorView().setPadding(0,0,0,0);setCanceledOnTouchOutside(false);
+  super.show();if(overlay.getParent()!=null)((ViewGroup)overlay.getParent()).removeView(overlay);setContentView(overlay);Window window=getWindow();Appearance.edgeToEdge(window,Appearance.dark(getContext()));
+  window.setBackgroundDrawableResource(android.R.color.transparent);window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(0);window.setWindowAnimations(0);
+  window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);window.setGravity(menu?Gravity.TOP|Gravity.END:Gravity.BOTTOM);window.setLayout(-1,-1);window.getDecorView().setPadding(0,0,0,0);setCanceledOnTouchOutside(false);
   overlay.showMotion();back=MotionBack.register(window,0,overlay::beginBack,p->{if(cancellable)overlay.backProgress(p);},overlay::cancelBack,this::cancel);
  }
  @Override public void setCancelable(boolean value){cancellable=value;super.setCancelable(value);}
