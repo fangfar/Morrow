@@ -38,6 +38,31 @@ public class SchoolClient {
  private String lastUrl;
  Response fetchPage(String url)throws Exception {byte[] b=request(url,"GET",null,null,0);return new Response(lastUrl,new String(b,StandardCharsets.UTF_8));}
  private Response post(String url,String body,String type)throws Exception {byte[] b=request(url,"POST",body.getBytes(StandardCharsets.UTF_8),type,0);return new Response(lastUrl,new String(b,StandardCharsets.UTF_8));}
+ // Called on the refresh worker, never during an interactive login.
+ String refreshCourses(SchoolAccount accounts, String timetable, String source) throws Exception {
+  try {
+   prepare();
+  } catch (AuthRequired expired) {
+   // The saved account below may re-establish the session.
+  }
+  String courses = cachedCourses;
+  if (courses.isEmpty()) {
+   SchoolAccount.Saved saved;
+   try {
+    saved = accounts.load(timetable);
+   } catch (Exception unreadable) {
+    throw new AuthRequired("保存的学校账号无法读取。");
+   }
+   if (saved == null || !source.equals(saved.school)) throw new AuthRequired("学校账号未绑定或不匹配。");
+   if (captchaRequired) throw new AuthRequired("学校要求验证码，请登录后刷新课表。");
+   courses = login(saved.account, saved.password, "");
+  }
+  List<Course> parsed = Course.parse(courses);
+  if (parsed.isEmpty()) throw new IllegalArgumentException("学校未返回课程，已保留原课表。");
+  classTimes.validate(parsed);
+  return courses;
+ }
+
  public void prepare()throws Exception {
   cachedCourses="";Response page=fetchPage(TABLE);Document doc=Jsoup.parse(page.text,page.url);Element form=doc.selectFirst("#upLoignForm");if(form==null){if(doc.selectFirst("#casLoginForm")!=null){casPage=page;captchaRequired=false;return;}cachedCourses=sync();return;}action=form.absUrl("action");key=new JSONObject(SchoolParser.scriptJson(page.text,"indexConfig")).getString("key");
   hidden.clear();for(Element input:form.select("input[type=hidden][name]"))hidden.put(input.attr("name"),input.attr("value"));JSONObject diy=new JSONObject(SchoolParser.scriptJson(page.text,"diyConfig"));captchaRequired=!diy.getJSONObject("hide").optBoolean("captcha",true);

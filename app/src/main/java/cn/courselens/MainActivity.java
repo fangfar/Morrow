@@ -1529,7 +1529,7 @@ public class MainActivity extends Activity {
  }
  private void acceptImport(String value,SchoolClient client,String source){acceptImport(value,client,source,"");}
  private void acceptImport(String value,SchoolClient client,String source,String suffix){
-  client.classTimes.validate(Course.parse(value));if(source.equals(schoolId)&&getPreferences(0).getBoolean("schoolImported",false)){try{applyTimetableSync(value,client.classTimes,source);if(password!=null)password.getText().clear();if(primaryPage!=PrimaryPage.TIMETABLE)home();}catch(Exception e){toast("同步失败，原课表已保留。\n"+e.getMessage());}return;}getPreferences(0).edit().putString(TimetableSync.BASELINE,value).putString("syncClassTimes",client.classTimes.encode()).putString("syncSource",source).remove(TimetableSync.PROTECTED).apply();setTimes(client.classTimes);schoolId=source;data=value;notes="已从学校同步 · "+Course.parse(value).size()+" 条课程\n"+client.courseNotes;getPreferences(0).edit().putBoolean("schoolImported",true).apply();week=currentWeek();homePage=null;save();if(password!=null)password.getText().clear();home();toast("课表同步成功"+suffix);
+  client.classTimes.validate(Course.parse(value));if(source.equals(schoolId)&&getPreferences(0).getBoolean("schoolImported",false)){try{applyTimetableSync(beginSync(source),value,client.classTimes);if(password!=null)password.getText().clear();if(primaryPage!=PrimaryPage.TIMETABLE)home();}catch(TimetableSyncStore.RollbackFailure e){toast(e.getMessage());}catch(Exception e){toast("同步失败，原课表已保留。\n"+e.getMessage());}return;}getPreferences(0).edit().putString(TimetableSync.BASELINE,value).putString("syncClassTimes",client.classTimes.encode()).putString("syncSource",source).remove(TimetableSync.PROTECTED).apply();setTimes(client.classTimes);schoolId=source;data=value;notes="已从学校同步 · "+Course.parse(value).size()+" 条课程\n"+client.courseNotes;getPreferences(0).edit().putBoolean("schoolImported",true).apply();week=currentWeek();homePage=null;save();if(password!=null)password.getText().clear();home();toast("课表同步成功"+suffix);
  }
  private void openWebTimetable(){
   if(busy){toast("请等待同步结束");return;}startActivityForResult(new Intent(this,WebTimetableActivity.class).putExtra("timetable",Timetables.active(this)).putExtra("baseline",data).putExtra("times",classTimes.encode()).putExtra("url",getPreferences(0).getString("webTimetableUrl","")),920);
@@ -1538,61 +1538,109 @@ public class MainActivity extends Activity {
   if(!Timetables.active(this).equals(result.getStringExtra("timetable"))||!data.equals(result.getStringExtra("baseline"))){toast("课表已切换或修改，请重新导入");return;}
   try{String value=result.getStringExtra("courses");List<Course> courses=Course.parse(value);if(courses.isEmpty())throw new IllegalArgumentException("未识别到课程");ClassTimes times=ClassTimes.parse(result.getStringExtra("times"));times.validate(courses);String url=result.getStringExtra("url");if(!WebTimetableActivity.allowed(url))throw new IllegalArgumentException("网页地址无效");
    String syncUrl=result.getStringExtra("syncUrl");if(syncUrl==null)syncUrl=url;
-   if(schoolId.equals("web")&&getPreferences(0).getBoolean("schoolImported",false)){schoolAccount.saveWebSource(Timetables.active(this),syncUrl);applyTimetableSync(value,times,"web");return;}
+   if(schoolId.equals("web")&&getPreferences(0).getBoolean("schoolImported",false)){schoolAccount.saveWebSource(Timetables.active(this),syncUrl);applyTimetableSync(beginSync("web"),value,times);return;}
    if(!getPreferences(0).edit().putString("courses",value).putString("classTimes",times.encode()).putString("school","web").putString(TimetableSync.BASELINE,value).putString("syncSource","web").putString("syncClassTimes",times.encode()).remove(TimetableSync.PROTECTED).putBoolean("schoolImported",true).putString("webTimetableUrl",url).putString("notes","已从网页导入 · "+courses.size()+" 条课程").commit())throw new IllegalStateException("本机保存失败");
    try{schoolAccount.remove(Timetables.active(this));}catch(Exception e){toast("旧学校账号未能删除，请在账号管理中重新配置");}try{schoolAccount.saveWebSource(Timetables.active(this),syncUrl);}catch(Exception e){toast("课表已导入，但同步来源未能加密保存，请重新导入后同步。");}reloadTimetable();toast("网页课表已导入");
   }catch(Exception e){toast("导入失败："+e.getMessage());}
  }
- private void refreshTimetable(){
-  if(busy){toast("同步正在进行中");return;}if(schoolId.equals("web")){refreshWebTimetable();return;}if(!loginSchool.equals(schoolId)){loginSchool=schoolId;school=schoolClient(schoolId);}SchoolClient client=school;String source=schoolId,id=Timetables.active(this),baseline=data,oldTimes=classTimes.encode(),oldTerm=term,oldAdjustments=adjustments;int token=screen;
-  busy=true;updateSystemBack();View refresh=root.findViewWithTag("refresh-timetable");if(refresh!=null){refresh.setEnabled(false);refresh.setContentDescription("正在刷新课表");}toast("正在刷新课表…");
-  worker.execute(()->{
-   try{
-    try{client.prepare();}catch(SchoolClient.AuthRequired ignored){}
-    String next=client.cachedCourses;
-    if(next.isEmpty()){
-     SchoolAccount.Saved saved;
-     try{saved=schoolAccount.load(id);}catch(Exception e){String message=e.getMessage()==null?"保存的学校账号无法读取，请重新登录后刷新。":e.getMessage();runOnUiThread(()->{finishTimetableRefresh();if(isDestroyed()||screen!=token||!id.equals(Timetables.active(this)))return;toast(message);});return;}
-     if(saved==null||!source.equals(saved.school)){runOnUiThread(()->{finishTimetableRefresh();if(isDestroyed()||screen!=token||!id.equals(Timetables.active(this)))return;toast("请在学校账号中重新登录后同步课表");});return;}
-     if(client.captchaRequired)throw new SchoolClient.AuthRequired("学校要求验证码，请登录后刷新课表。");
-     next=client.login(saved.account,saved.password,"");
-    }
-    if(next.isEmpty())throw new IllegalArgumentException("学校未返回课程，已保留原课表。");
-    List<Course> courses=Course.parse(next);if(courses.isEmpty())throw new IllegalArgumentException("学校未返回课程，已保留原课表。");client.classTimes.validate(courses);
-    String ready=next;
-    runOnUiThread(()->{finishTimetableRefresh();if(isDestroyed()||screen!=token||!id.equals(Timetables.active(this)))return;if(!data.equals(baseline)||!term.equals(oldTerm)||!classTimes.encode().equals(oldTimes)||!adjustments.equals(oldAdjustments)){toast("课表已修改，请重新刷新");return;}try{applyTimetableSync(ready,client.classTimes,source);}catch(Exception e){toast("同步失败，原课表已保留。\n"+e.getMessage());}});
-   }catch(SchoolClient.AuthRequired e){
-    runOnUiThread(()->{finishTimetableRefresh();if(isDestroyed()||screen!=token||!id.equals(Timetables.active(this)))return;toast("请在学校账号中重新登录后同步。\n"+e.getMessage());});
-   }catch(Exception e){
-    runOnUiThread(()->{finishTimetableRefresh();if(!isDestroyed()&&screen==token)toast("刷新失败，已保留原课表。\n"+e.getMessage());});
+ private TimetableSnapshot timetableSnapshot() {
+  return new TimetableSnapshot(Timetables.active(this), data, term, adjustments, classTimes.encode());
+ }
+
+ private TimetableSyncStore beginSync(String source) {
+  TimetableSnapshot snapshot = timetableSnapshot();
+  return new TimetableSyncStore(Timetables.preferences(this, snapshot.id()), snapshot, source);
+ }
+
+ private void refreshTimetable() {
+  if (busy) {
+   toast("同步正在进行中");
+   return;
+  }
+  String source = schoolId;
+  TimetableSyncStore sync = beginSync(source);
+  int token = screen;
+  if (source.equals("web")) {
+   refreshWebTimetable(sync, token);
+   return;
+  }
+  if (!loginSchool.equals(source)) {
+   loginSchool = source;
+   school = schoolClient(source);
+  }
+  SchoolClient client = school;
+  busy = true;
+  updateSystemBack();
+  View refresh = root.findViewWithTag("refresh-timetable");
+  if (refresh != null) {
+   refresh.setEnabled(false);
+   refresh.setContentDescription("正在刷新课表");
+  }
+  toast("正在刷新课表…");
+  worker.execute(() -> {
+   try {
+    String courses = client.refreshCourses(schoolAccount, sync.timetableId(), source);
+    ClassTimes times = client.classTimes;
+    runOnUiThread(() -> completeRefresh(sync, token, courses, times, null));
+   } catch (SchoolClient.AuthRequired e) {
+    runOnUiThread(() -> completeRefresh(sync, token, null, null, "请在学校账号中重新登录后同步。\n" + e.getMessage()));
+   } catch (Exception e) {
+    runOnUiThread(() -> completeRefresh(sync, token, null, null, "刷新失败，已保留原课表。\n" + e.getMessage()));
    }
   });
  }
- private void applyTimetableSync(String remoteCourses,ClassTimes remoteTimes,String source){
-  if(Course.parse(remoteCourses).isEmpty())throw new IllegalArgumentException("来源未返回课程");
-  SharedPreferences prefs=getPreferences(0);if(!source.equals(schoolId))throw new IllegalStateException("课表来源已变化");
-  if(prefs.contains("syncSource")&&!source.equals(prefs.getString("syncSource","")))throw new IllegalStateException("同步来源不匹配，请重新导入");
-  String baseline=prefs.getString(TimetableSync.BASELINE,null);TimetableSync.Result merged=TimetableSync.merge(baseline,data,remoteCourses,prefs.getStringSet(TimetableSync.PROTECTED,Collections.emptySet()),adjustments);
-  ClassTimes nextTimes=remoteTimes!=null&&baseline!=null&&classTimes.encode().equals(prefs.getString("syncClassTimes",""))?remoteTimes:classTimes;
-  nextTimes.validate(Course.parse(merged.courses));for(CourseAdjustment change:CourseAdjustment.parse(adjustments))if(change.replacement!=null)nextTimes.validate(Collections.singletonList(change.replacement));
-  boolean changed=!data.equals(merged.courses)||!classTimes.encode().equals(nextTimes.encode());Map<String,?> before=prefs.getAll();
-  if(!prefs.edit().putString("courses",merged.courses).putString("classTimes",nextTimes.encode()).putString(TimetableSync.BASELINE,remoteCourses).putStringSet(TimetableSync.PROTECTED,merged.protectedNames).putString("syncClassTimes",remoteTimes==null?classTimes.encode():remoteTimes.encode()).putString("syncSource",source).putBoolean("schoolImported",true).commit()){
-   SharedPreferences.Editor rollback=prefs.edit();for(String key:new String[]{"courses","classTimes",TimetableSync.BASELINE,TimetableSync.PROTECTED,"syncClassTimes","syncSource","schoolImported"}){Object value=before.get(key);if(value==null)rollback.remove(key);else if(value instanceof String)rollback.putString(key,(String)value);else if(value instanceof Boolean)rollback.putBoolean(key,(Boolean)value);else if(value instanceof Set)rollback.putStringSet(key,(Set<String>)value);}rollback.commit();throw new IllegalStateException("本机保存失败");
+
+ private void refreshWebTimetable(TimetableSyncStore sync, int token) {
+  String url;
+  try {
+   url = schoolAccount.webSource(sync.timetableId());
+  } catch (Exception e) {
+   toast("同步来源无法解密，请重新网页导入。");
+   return;
   }
-  data=merged.courses;setTimes(nextTimes);homePage=null;cachedData=null;CourseWidget.updateAll(this);if(primaryPage==PrimaryPage.TIMETABLE)home();
-  toast(baseline==null?"已建立来源基线，现有课程保留，下次同步将检查来源更新。":changed?"课表已同步，本地修改和删除已保留。":"来源课表没有可应用的更新。");
+  if (url == null) {
+   toast("请先重新网页导入一次，以绑定此课表的同步来源。");
+   return;
+  }
+  busy = true;
+  updateSystemBack();
+  toast("正在后台同步课表…");
+  try {
+   webTimetableSync = new WebTimetableSync(this, url, worker, (courses, times, error) -> {
+    webTimetableSync = null;
+    completeRefresh(sync, token, courses, times, error == null ? null : error + " 原课表已保留。");
+   });
+  } catch (Exception e) {
+   completeRefresh(sync, token, null, null, "无法读取同步来源，原课表已保留。");
+  }
  }
- private void refreshWebTimetable(){
-  String url;try{url=schoolAccount.webSource(Timetables.active(this));}catch(Exception e){toast("同步来源无法解密，请重新网页导入。");return;}
-  if(url==null){toast("请先重新网页导入一次，以绑定此课表的同步来源。");return;}
-  String id=Timetables.active(this),baseline=data,oldTimes=classTimes.encode(),oldTerm=term,oldAdjustments=adjustments;int token=screen;
-  busy=true;updateSystemBack();toast("正在后台同步课表…");
-  try{webTimetableSync=new WebTimetableSync(this,url,worker,(courses,times,error)->{
-   webTimetableSync=null;finishTimetableRefresh();if(isDestroyed()||screen!=token||!id.equals(Timetables.active(this)))return;
-   if(error!=null){toast(error+" 原课表已保留。");return;}
-   if(!data.equals(baseline)||!term.equals(oldTerm)||!classTimes.encode().equals(oldTimes)||!adjustments.equals(oldAdjustments)){toast("课表已修改，请重新同步");return;}
-   try{applyTimetableSync(courses,times,"web");}catch(Exception e){toast("同步失败，原课表已保留。\n"+e.getMessage());}
-  });}catch(Exception e){finishTimetableRefresh();toast("无法读取同步来源，原课表已保留。");}
+
+ private void completeRefresh(TimetableSyncStore sync, int token, String courses, ClassTimes times, String error) {
+  finishTimetableRefresh();
+  if (isDestroyed() || screen != token || !sync.timetableId().equals(Timetables.active(this))) return;
+  if (error != null) {
+   toast(error);
+   return;
+  }
+  try {
+   applyTimetableSync(sync, courses, times);
+  } catch (TimetableSyncStore.RollbackFailure failure) {
+   toast(failure.getMessage());
+  } catch (Exception failure) {
+   toast("同步失败，原课表已保留。\n" + failure.getMessage());
+  }
+ }
+
+ private void applyTimetableSync(TimetableSyncStore sync, String remoteCourses, ClassTimes remoteTimes) {
+  TimetableSyncStore.Update update = sync.apply(timetableSnapshot(), schoolId, remoteCourses, remoteTimes);
+  data = update.courses();
+  setTimes(update.times());
+  homePage = null;
+  cachedData = null;
+  CourseWidget.updateAll(this);
+  if (primaryPage == PrimaryPage.TIMETABLE) home();
+  toast(update.firstSync() ? "已建立来源基线，现有课程保留，下次同步将检查来源更新。"
+    : update.changed() ? "课表已同步，本地修改和删除已保留。" : "来源课表没有可应用的更新。");
  }
  private void finishTimetableRefresh(){busy=false;if(isDestroyed())return;updateSystemBack();View refresh=root.findViewWithTag("refresh-timetable");if(refresh!=null){refresh.setEnabled(true);refresh.setContentDescription("刷新课表");}}
  private void schoolPicker(Runnable back){

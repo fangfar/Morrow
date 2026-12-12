@@ -50,5 +50,29 @@ public class TimetableSyncIntegrationTest {
    assertEquals(FRESH,getField(a,"data"));assertEquals(ClassTimes.XZIT.encode(),prefs.getString("classTimes",null));assertEquals("合成个人备注",prefs.getString("notes",null));
   }
  }
+ @Test public void persistedEditWhileRequestIsInFlightMustNotBeOverwritten()throws Exception {
+  try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();
+   SharedPreferences prefs=activity.getPreferences(0);
+   prefs.edit().putString("courses",ORIGINAL).putString(TimetableSync.BASELINE,ORIGINAL)
+     .putString("syncSource","squ").putBoolean("schoolImported",true).commit();
+   callInstanceMethod(activity,"reloadTimetable");
+   String edited="1|1|2|独立修改|教室|1-8";
+   setField(activity,"school",new SchoolClient(){
+    @Override public void prepare(){
+     prefs.edit().putString("courses",edited).commit();
+     cachedCourses=FRESH;
+    }
+   });
+   callInstanceMethod(activity,"refreshTimetable");
+   ExecutorService worker=getField(activity,"worker");
+   worker.submit(()->{}).get(5,TimeUnit.SECONDS);
+   settle();
+   assertEquals(edited,prefs.getString("courses",null));
+   assertEquals(ORIGINAL,prefs.getString(TimetableSync.BASELINE,null));
+   assertFalse((boolean)getField(activity,"busy"));
+  }
+ }
+
  private static void settle(){shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));}
 }

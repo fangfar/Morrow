@@ -34,33 +34,18 @@ public class TimetableExamsTest {
         assertEquals(EXAMS, second.getString("aiExams", null));
     }
 
-    @org.robolectric.annotation.Implements(className = "android.app.SharedPreferencesImpl$EditorImpl",
-            isInAndroidSdk = false)
-    public static class DiskFailure {
-        @org.robolectric.annotation.RealObject SharedPreferences.Editor editor;
-        static int failures;
-
-        @org.robolectric.annotation.Implementation protected boolean commit() {
-            // Model Android updating the in-memory map even when the disk write fails.
-            editor.apply();
-            if (failures == 0) return true;
-            failures--;
-            return false;
-        }
-    }
-
-    @Test @Config(shadows = DiskFailure.class)
+    @Test @Config(shadows = FailingPreferences.class)
     public void failedSaveRestoresSnapshotAndReportsRollbackFailures() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         SharedPreferences prefs = Timetables.preferences(context);
         prefs.edit().putString("aiExams", EXAMS).apply();
         TimetableExams snapshot = new TimetableExams(context);
-        DiskFailure.failures = 1;
+        FailingPreferences.failures = 1;
         assertEquals(TimetableExams.Result.FAILED, snapshot.delete(context, snapshot.records().all.get(0)));
         assertEquals(EXAMS, prefs.getString("aiExams", null));
-        DiskFailure.failures = 2;
+        FailingPreferences.failures = 2;
         assertEquals(TimetableExams.Result.ROLLBACK_FAILED, snapshot.clear(context));
-        assertEquals(0, DiskFailure.failures);
+        assertEquals(0, FailingPreferences.failures);
     }
 
     @Test public void displayFallbackNeverRewritesUnreadableRecords() {
