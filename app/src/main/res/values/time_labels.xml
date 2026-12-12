@@ -1,0 +1,4 @@
+<resources>
+    <string name="period_summary">每天 %1$d 节　·　%2$s – %3$s</string>
+    <string name="period_picker_title">第 %1$d 节 · %2$s</string>
+</resources>

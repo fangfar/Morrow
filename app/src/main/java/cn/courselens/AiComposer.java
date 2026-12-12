@@ -10,7 +10,7 @@ final class AiComposer extends LinearLayout {
  private EditText message;private LinearLayout tools;private View strength;private boolean expanded,initialized;
  final Motion.Progress motion=new Motion.Progress(0,this::render);
  AiComposer(Context context){
-  super(context);
+  super(context);motion.themed(Motion.of(context));
   ViewCompat.setWindowInsetsAnimationCallback(this,new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
    private int before;private float offset;
    @Override public void onPrepare(WindowInsetsAnimationCompat a){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())!=0)before=getBottom();}

@@ -4,26 +4,43 @@ import android.app.Activity;
 import android.content.*;
 import android.os.Bundle;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
 public class ParcelActivity extends Activity {
  static final String OPEN_SETTINGS="cn.courselens.PARCEL_SETTINGS";
  private SideNavigation sideNavigation;
  private ParcelPage page;
- private boolean navigatingMain;
+ private record Palette(Appearance.PageStyle style,int mode,int accent,boolean reduced){}
+ private Palette palette;
+ private Palette palette(){return new Palette(Appearance.pageStyle(this),Appearance.mode(this),Appearance.accent(this),Appearance.reduced(this));}
+ private boolean navigatingMain,pendingStyleIntent;
  @Override protected void attachBaseContext(Context base){super.attachBaseContext(Appearance.wrap(base));}
  @Override public void onCreate(Bundle state){
-  super.onCreate(state);SecondaryUi ui=new SecondaryUi(this);int ink=getColor(R.color.parcel_ink),muted=getColor(R.color.parcel_muted),card=getColor(R.color.parcel_card),surface=getColor(R.color.parcel_surface);
+  super.onCreate(state);SecondaryUi ui=new SecondaryUi(this);palette=palette();
+  int ink=(ui.glass||ui.paper)?ui.INK:getColor(R.color.parcel_ink),muted=(ui.glass||ui.paper)?ui.NAV_MUTED:getColor(R.color.parcel_muted);
+  int card=(ui.glass||ui.paper)?ui.CARD:getColor(R.color.parcel_card),surface=(ui.glass||ui.paper)?ui.SURFACE:getColor(R.color.parcel_surface);
   Appearance.edgeToEdge(this);
-  LinearLayout shell=new LinearLayout(this);shell.setOrientation(LinearLayout.VERTICAL);shell.setBackgroundColor(surface);
   page=new ParcelPage(this,state,()->sideNavigation.open(2));
-  shell.addView(page,new LinearLayout.LayoutParams(-1,0,1));
-  shell.addView(new AppNavigation(this,surface,ink,muted,2,this::selectBottomPage),new LinearLayout.LayoutParams(-1,-2));
-  shell.setOnApplyWindowInsetsListener((view,insets)->{ViewGroup group=(ViewGroup)view;View content=group.getChildAt(0);if(content!=null)content.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),0);View nav=group.getChildAt(1);if(nav!=null)nav.setPadding(insets.getSystemWindowInsetLeft(),0,insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
+  AppNavigation navigation=new AppNavigation(this,surface,ink,muted,2,this::selectBottomPage);
+  View shell;
+  if(ui.glass){
+   page.setBackground(LiquidGlassStyle.air(ui.dark));
+   shell=new GlassBackdrop(this,page,navigation,surface,page::setDockOverlap);
+  }else{
+   LinearLayout column=new LinearLayout(this);column.setOrientation(LinearLayout.VERTICAL);column.setBackgroundColor(surface);
+   column.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+   column.addView(navigation,new LinearLayout.LayoutParams(-1,-2));
+   shell=column;
+  }
+  shell.setOnApplyWindowInsetsListener((view,insets)->{
+   androidx.core.graphics.Insets safe=Appearance.safeBars(androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(insets,view));
+   page.setPadding(safe.left,safe.top,safe.right,ui.glass?safe.bottom:0);
+   navigation.setPadding(safe.left,0,safe.right,safe.bottom);
+   return insets;
+  });
   sideNavigation=new SideNavigation(this,shell,surface,card,ink,this::selectPrimaryPage,this::openMainSettings);
   sideNavigation.select(2);setContentView(sideNavigation);
-  if(state==null)page.handleIntent(getIntent());
+  if(state==null||state.getBoolean("pendingStyleIntent"))page.handleIntent(getIntent());
  }
  private void selectPrimaryPage(int selected){if(selected!=2)openMain(selected);}
  private void selectBottomPage(int selected){if(selected==2)return;openMain(selected);}
@@ -35,10 +52,18 @@ public class ParcelActivity extends Activity {
   startActivity(new Intent(this,MainActivity.class).setAction(MainActivity.OPEN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
  }
  @Override public void onBackPressed(){if(sideNavigation!=null&&sideNavigation.close(true))return;if(navigatingMain)return;super.onBackPressed();}
- @Override protected void onResume(){super.onResume();navigatingMain=false;page.resume();}
+ @Override protected void onResume(){
+  super.onResume();navigatingMain=false;
+  if(!palette.equals(palette())){recreate();return;}
+  page.resume();
+ }
  @Override protected void onPause(){page.pause();super.onPause();}
  @Override protected void onDestroy(){page.close();sideNavigation.dismiss();super.onDestroy();}
- @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);page.saveState(out);}
- @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);page.handleIntent(intent);}
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);page.saveState(out);out.putBoolean("pendingStyleIntent",pendingStyleIntent);}
+ @Override protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);setIntent(intent);
+  pendingStyleIntent=!palette.equals(palette());
+  if(!pendingStyleIntent)page.handleIntent(intent);
+ }
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){super.onRequestPermissionsResult(request,permissions,grants);page.onRequestPermissionsResult(request,permissions,grants);}
 }

@@ -3,6 +3,7 @@
  <color name="parcel_surface">@color/app_surface</color><color name="parcel_card">@color/app_card</color>
  <color name="parcel_ink">@color/app_ink</color><color name="parcel_muted">@color/app_muted</color>
  <style name="ParcelTheme" parent="android:style/Theme.Material.NoActionBar">
+  <item name="fieldFill">@color/app_field</item><item name="fieldEdge">@color/app_divider</item>
   <item name="android:fontFamily">sans</item><item name="android:colorAccent">#8CB9FF</item>
   <item name="android:windowLightStatusBar">false</item>
   <item name="android:windowActionModeOverlay">true</item><item name="android:windowSoftInputMode">adjustResize</item>

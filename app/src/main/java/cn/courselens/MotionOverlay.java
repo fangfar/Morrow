@@ -12,11 +12,12 @@ class MotionOverlay extends FrameLayout {
  boolean imeAnimating,overlapsAnchor;private VelocityTracker velocity;private ViewTreeObserver.OnPreDrawListener pending;
  private MotionOverlay parentSurface;
  private float menuPivotX=Float.NaN,menuPivotY=Float.NaN;
+ private final Motion.Profile profile;
  private Runnable dismiss=()->{};final Motion.Progress motion=new Motion.Progress(0f,this::renderMotion);
- MotionOverlay(Context context){super(context);setClickable(true);}
+ MotionOverlay(Context context){super(context);profile=Motion.of(context);motion.themed(profile);setClickable(true);}
  void bindMotion(View panel,View shade,boolean menu,Runnable dismiss){
   this.panel=panel;this.shade=shade;this.menu=menu;this.dismiss=dismiss;panelPaddingBottom=panel.getPaddingBottom();
-  ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=insets.getInsets(WindowInsetsCompat.Type.systemBars());safeTop=bars.top;setPadding(bars.left,0,bars.right,menu?Math.max(ime.bottom,bars.bottom):ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(menu||ime.bottom>0?0:bars.bottom));return insets;});
+  ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=Appearance.safeBars(insets);if(safeTop!=bars.top){safeTop=bars.top;requestLayout();}setPadding(bars.left,0,bars.right,menu?Math.max(ime.bottom,bars.bottom):ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(menu||ime.bottom>0?0:bars.bottom));return insets;});
   ViewCompat.setWindowInsetsAnimationCallback(this,new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
    @Override public void onPrepare(WindowInsetsAnimationCompat a){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())==0)return;imeAnimating=true;imeTop=panel.getTop();}
    @Override public WindowInsetsAnimationCompat.BoundsCompat onStart(WindowInsetsAnimationCompat a,WindowInsetsAnimationCompat.BoundsCompat bounds){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())!=0){imeOffset=imeTop-panel.getTop();imeTranslation=imeOffset;renderMotion(motion.value);}return bounds;}
@@ -42,6 +43,7 @@ class MotionOverlay extends FrameLayout {
   size.topMargin=bottomOrigin?aboveBottom-size.height:Math.min(belowTop,bottomLimit-size.height);
   panel.setPivotY(bottomOrigin?size.height:0);size.gravity=Gravity.TOP|Gravity.LEFT;
   size.leftMargin=Math.max(gap,Math.min(anchor.right-getPaddingLeft()-size.width,available-size.width-gap));size.rightMargin=0;
+  if(profile==Motion.Profile.GLASS){menuPivotX=Math.max(0,Math.min(size.width,anchor.exactCenterX()-getPaddingLeft()-size.leftMargin));menuPivotY=bottomOrigin?size.height:0;}
  }
  void placeMenuOverAnchor(int width,int height,Rect anchor){
   FrameLayout.LayoutParams size=(FrameLayout.LayoutParams)panel.getLayoutParams();int gap=Math.round(12*getResources().getDisplayMetrics().density),topLimit=safeTop+gap;
@@ -51,20 +53,31 @@ class MotionOverlay extends FrameLayout {
   bottomOrigin=true;menuPivotX=anchor.exactCenterX()-getPaddingLeft()-size.leftMargin;menuPivotY=anchor.exactCenterY()-size.topMargin;
  }
  void above(MotionOverlay parent){parentSurface=parent;renderMotion(motion.value);}
- private float distance(){return menu?getResources().getDisplayMetrics().density*6:Math.max(1,panel.getHeight());}
+ private float distance(){return menu?getResources().getDisplayMetrics().density*(profile==Motion.Profile.PAPER?3:6):Math.max(1,panel.getHeight());}
  private float baseTranslation(){return (menu&&!bottomOrigin?-1:1)*distance()*(1-motion.value);}
- private void renderMotion(float progress){if(panel==null)return;panel.setTranslationY(baseTranslation()+imeTranslation);panel.setAlpha(menu?progress:1f);panel.setScaleX(menu?.96f+.04f*progress:1f);panel.setScaleY(menu?.96f+.04f*progress:1f);shade.setAlpha(parentSurface!=null&&!parentSurface.menu?0:progress);}
+ private void renderMotion(float progress){
+  if(panel==null)return;
+  panel.setTranslationY(baseTranslation()+imeTranslation);panel.setAlpha(menu?progress:1f);
+  float remaining=1f-progress;
+  float classicScale=profile==Motion.Profile.PAPER?1f:.96f+.04f*progress;
+  panel.setScaleX(menu?(profile==Motion.Profile.GLASS?1f-.13f*remaining:classicScale):1f);
+  panel.setScaleY(menu?(profile==Motion.Profile.GLASS?1f-.19f*remaining:classicScale):1f);
+  shade.setAlpha(parentSurface!=null&&!parentSurface.menu?0:progress);
+ }
  void showMotion(){
   removePending();closing=false;
-  pending=()->{removePending();if(!closing&&isAttachedToWindow()){panel.setPivotX(Float.isNaN(menuPivotX)?panel.getWidth():menuPivotX);panel.setPivotY(Float.isNaN(menuPivotY)?(bottomOrigin?panel.getHeight():0):menuPivotY);motion.to(1,menu?Motion.MENU_IN:Motion.SHEET_IN,false,()->{});}return true;};getViewTreeObserver().addOnPreDrawListener(pending);requestApplyInsets();
+  pending=()->{removePending();if(!closing&&isAttachedToWindow()){panel.setPivotX(Float.isNaN(menuPivotX)?panel.getWidth():menuPivotX);panel.setPivotY(Float.isNaN(menuPivotY)?(bottomOrigin?panel.getHeight():0):menuPivotY);motion.to(1,menu?Motion.MENU_IN:Motion.SHEET_IN,profile==Motion.Profile.GLASS&&!menu,()->{});}return true;};getViewTreeObserver().addOnPreDrawListener(pending);requestApplyInsets();
  }
  void hideMotion(boolean animate,Runnable end){closing=true;removePending();if(animate&&isAttachedToWindow())motion.to(0,menu?Motion.MENU_OUT:Motion.SHEET_OUT,false,end);else{motion.set(0);end.run();}}
  void cancelMotion(){removePending();motion.stop();recycleVelocity();parentSurface=null;}
  void beginBack(){removePending();backStart=motion.value;motion.stop();}
  void backProgress(float progress){removePending();motion.set(backStart*(1-progress));}
- void cancelBack(){closing=false;motion.to(1,Motion.SHEET_IN,true,()->{});}
+ void cancelBack(){closing=false;motion.to(1,menu?Motion.MENU_IN:Motion.SHEET_IN,true,()->{});}
  private void removePending(){if(pending!=null){if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnPreDrawListener(pending);pending=null;}}
- @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);renderMotion(motion.value);}
+ @Override protected void onLayout(boolean changed,int l,int t,int r,int b){super.onLayout(changed,l,t,r,b);
+  // A backdrop has no touch controls that could collide with a cutout.
+  if(shade!=null)shade.layout(0,0,r-l,b-t);
+  renderMotion(motion.value);}
  private boolean scrollingAt(View view,float x,float y){
   if(view instanceof EditText)return true;
   if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=group.getChildCount()-1;i>=0;i--){View child=group.getChildAt(i);if(child.getVisibility()!=VISIBLE)continue;float cx=x+view.getScrollX()-child.getX(),cy=y+view.getScrollY()-child.getY();if(cx>=0&&cy>=0&&cx<child.getWidth()&&cy<child.getHeight()&&scrollingAt(child,cx,cy))return true;}}

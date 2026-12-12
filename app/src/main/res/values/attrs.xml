@@ -2,4 +2,6 @@
     <attr name="appAccent" format="color"/>
     <attr name="appOnAccent" format="color"/>
     <attr name="appSelection" format="color"/>
+    <attr name="fieldFill" format="color"/>
+    <attr name="fieldEdge" format="color"/>
 </resources>

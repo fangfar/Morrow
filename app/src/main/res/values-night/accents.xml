@@ -42,8 +42,8 @@
         <item name="android:colorControlActivated">?attr/appAccent</item>
     </style>
     <style name="AccentPink">
-        <item name="appAccent">#EE70AB</item>
-        <item name="appOnAccent">#FFFFFF</item>
+        <item name="appAccent">#FF97C3</item>
+        <item name="appOnAccent">#171717</item>
         <item name="appSelection">#482B3B</item>
         <item name="android:colorAccent">?attr/appAccent</item>
         <item name="android:colorControlActivated">?attr/appAccent</item>

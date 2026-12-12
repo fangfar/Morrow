@@ -29,9 +29,12 @@ final class SideNavigation extends FrameLayout {
  private float backStart,dragStart,dragY,dragProgress,releaseVelocity;private boolean dragging,verticalDrag;private VelocityTracker velocity;
 
  SideNavigation(Activity activity,View content,int surface,int card,int ink,IntConsumer navigate,Runnable settings){
-  super(activity);this.activity=activity;this.settings=settings;this.content=content;this.surface=surface;this.ink=ink;ui=new SecondaryUi(activity);setTag("side-navigation");setBackgroundColor(card);
+  super(activity);this.activity=activity;this.settings=settings;this.content=content;this.surface=surface;this.ink=ink;ui=new SecondaryUi(activity);motion.themed(ui.motion);setTag("side-navigation");setBackgroundColor(card);
   panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setFocusableInTouchMode(true);panel.setBackgroundColor(card);panel.setPadding(ui.dp(16),ui.dp(20),ui.dp(8),ui.dp(16));panel.setTag("side-navigation-panel");panel.setVisibility(GONE);if(Build.VERSION.SDK_INT>=28)panel.setAccessibilityPaneTitle("导航菜单");addView(panel,new LayoutParams(0,-1,Gravity.LEFT));
-  panel.setOnApplyWindowInsetsListener((view,insets)->{view.setPadding(ui.dp(16),insets.getSystemWindowInsetTop()+ui.dp(20),ui.dp(8),insets.getSystemWindowInsetBottom()+ui.dp(16));return insets;});
+  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(panel,(view,insets)->{
+   androidx.core.graphics.Insets safe=Appearance.safeBars(insets);
+   view.setPadding(safe.left+ui.dp(16),safe.top+ui.dp(20),ui.dp(8),safe.bottom+ui.dp(16));return insets;
+  });
   TextView title=ui.text("Morrow",28,ink);title.setPadding(ui.dp(8),ui.dp(16),0,ui.dp(16));panel.addView(title);
   ScrollView scroll=new ScrollView(activity);panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));items=new LinearLayout(activity);items.setOrientation(LinearLayout.VERTICAL);scroll.addView(items);
   String[] names={"课表","任务","快递","AI 助手"},tags={"drawer-timetable","drawer-tasks","drawer-parcels","drawer-ai"};int[] icons={R.drawable.ic_calendar,R.drawable.ic_tasks,R.drawable.ic_parcel,R.drawable.ic_chat_outline};
@@ -43,7 +46,7 @@ final class SideNavigation extends FrameLayout {
  void setExtra(View extra){while(items.getChildCount()>destinations.length)items.removeViewAt(destinations.length);if(extra!=null)items.addView(extra);}
  void setChatTools(Runnable newChat){
   footer.removeAllViews();footer.setGravity(Gravity.CENTER_VERTICAL);
-  Button fresh=ui.action(footer,"聊天",()->choose(newChat));fresh.setTag("ai-history-new-chat");fresh.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_new_chat,0,0,0);fresh.getCompoundDrawables()[0].setTint(ui.ON_PRIMARY);fresh.setCompoundDrawablePadding(ui.dp(8));fresh.setLayoutParams(new LinearLayout.LayoutParams(-2,ui.dp(48)));
+  Button fresh=ui.action(footer,"聊天",()->choose(newChat));fresh.setTag("ai-history-new-chat");fresh.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_new_chat,0,0,0);fresh.getCompoundDrawables()[0].setTint(fresh.getCurrentTextColor());fresh.setCompoundDrawablePadding(ui.dp(8));fresh.setLayoutParams(new LinearLayout.LayoutParams(-2,ui.dp(48)));
   footer.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
   Button avatar=ui.iconAction(footer,R.drawable.ic_person,"设置",()->choose(settings));avatar.setTag("drawer-settings");
 
@@ -80,10 +83,10 @@ final class SideNavigation extends FrameLayout {
  }
  private void animateTo(float target,boolean animate){
   if(!animate){motion.set(target);if(target==0)closed();return;}
-  float pixels=Math.abs(target-progress)*drawerWidth;int duration=routing?Motion.PAGE_IN:releaseVelocity==0?340:Math.max(180,Math.min(380,Math.round(pixels/Math.abs(releaseVelocity)*1000)));releaseVelocity=0;
+  float pixels=Math.abs(target-progress)*drawerWidth;int duration=routing?Motion.PAGE_IN:releaseVelocity==0?Motion.SHEET_IN:Math.max(180,Math.min(380,Math.round(pixels/Math.abs(releaseVelocity)*1000)));releaseVelocity=0;
   motion.to(target,duration,true,()->{if(target==0)closed();});
  }
- private void render(float value){progress=value;foreground.setTranslationX(drawerWidth*value);foreground.setClipToOutline(value>0);foreground.invalidateOutline();shade.setAlpha(.18f*value);panel.setAlpha(.65f+.35f*value);panel.setTranslationX(-ui.dp(12)*(1-value));}
+ private void render(float value){progress=value;foreground.setTranslationX(drawerWidth*value);foreground.setClipToOutline(value>0);foreground.invalidateOutline();shade.setAlpha(ui.dim*value);panel.setAlpha(1f-(ui.paper?.16f:.35f)*(1-value));panel.setTranslationX(-ui.dp(ui.motion.drawerOffset)*(1-value));}
  @Override public boolean onInterceptTouchEvent(MotionEvent event){
   if(!isOpen()||routing)return super.onInterceptTouchEvent(event);
   if(event.getActionMasked()==MotionEvent.ACTION_DOWN){recycleVelocity();velocity=VelocityTracker.obtain();velocity.addMovement(event);dragStart=event.getX();dragY=event.getY();dragProgress=progress;dragging=verticalDrag=false;}

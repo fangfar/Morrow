@@ -2,6 +2,7 @@ package cn.courselens;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Looper;
 import android.view.View;
 import android.widget.*;
 import org.junit.*;
@@ -10,6 +11,7 @@ import org.robolectric.*;
 import org.robolectric.annotation.*;
 import org.robolectric.android.controller.ActivityController;
 import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 @RunWith(RobolectricTestRunner.class) @Config(sdk=34)
@@ -29,6 +31,59 @@ public class AccentAndProviderTest {
   }
   try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup(state)){
    MainActivity a=c.get();assertEquals("外观",((View)getField(a,"root")).getTag());callInstanceMethod(a,"backPage");callInstanceMethod(a,"backPage");EditText input=((View)getField(a,"root")).findViewWithTag("ai-message");assertNotNull(input);assertEquals("保留颜色切换草稿",input.getText().toString());assertEquals(2,input.getSelectionStart());assertEquals(5,input.getSelectionEnd());
+  }
+ }
+ @Test public void pageStyleSwitchPersistsAndKeepsTheAppearancePageAndDraft(){
+  Appearance.mode(RuntimeEnvironment.getApplication(),Appearance.DARK);
+  Appearance.accent(RuntimeEnvironment.getApplication(),2);
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();
+   callInstanceMethod(activity,"aiAssistant");
+   EditText input=((View)getField(activity,"root")).findViewWithTag("ai-message");
+   input.setText("保留风格切换草稿");input.setSelection(2,5);
+   setField(activity,"settingsFromAi",true);
+   callInstanceMethod(activity,"menu");
+   ((View)getField(activity,"root")).findViewWithTag("dark-mode-setting").performClick();
+   View appearance=getField(activity,"root");
+   assertTrue(appearance.findViewWithTag("page-style-classic").isSelected());
+   appearance.findViewWithTag("page-style-liquid-glass").performClick();
+   assertTrue(Appearance.glass(activity));
+   shadowOf(Looper.getMainLooper()).idle();
+   activity=controller.get();
+   appearance=getField(activity,"root");
+   assertEquals("外观",appearance.getTag());
+   assertTrue(appearance.findViewWithTag("page-style-liquid-glass").isSelected());
+   assertEquals(Appearance.DARK,Appearance.mode(activity));
+   assertEquals(2,Appearance.accent(activity));
+   appearance.findViewWithTag("page-style-classic").performClick();
+   shadowOf(Looper.getMainLooper()).idle();
+   activity=controller.get();
+   assertFalse(Appearance.glass(activity));
+   callInstanceMethod(activity,"backPage");callInstanceMethod(activity,"backPage");
+   input=((View)getField(activity,"root")).findViewWithTag("ai-message");
+   assertNotNull(input);
+   assertEquals("保留风格切换草稿",input.getText().toString());
+   assertEquals(2,input.getSelectionStart());assertEquals(5,input.getSelectionEnd());
+  }
+ }
+ @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void temporaryChatAndUnsentAttachmentSurviveAStyleSwitchInMemory()throws Exception{
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();
+   callInstanceMethod(activity,"aiTemporaryChat");
+   AiChats temporaryChat=getField(activity,"aiTemporaryStore");
+   assertNotNull(temporaryChat);
+   AiAttachment attachment=AiAttachment.decode(activity,"synthetic.txt","合成附件".getBytes(java.nio.charset.StandardCharsets.UTF_8)).get(0);
+   java.util.List<AiAttachment> pending=getField(activity,"aiPendingAttachments");
+   pending.add(attachment);
+   setField(activity,"settingsFromAi",true);
+   callInstanceMethod(activity,"menu");callInstanceMethod(activity,"appearanceSettings");
+   ((View)getField(activity,"root")).findViewWithTag("page-style-liquid-glass").performClick();
+   shadowOf(Looper.getMainLooper()).idle();
+   activity=controller.get();
+   callInstanceMethod(activity,"backPage");callInstanceMethod(activity,"backPage");
+   assertSame(temporaryChat,getField(activity,"aiTemporaryStore"));
+   java.util.List<AiAttachment> restored=getField(activity,"aiPendingAttachments");
+   assertEquals(java.util.List.of(attachment),restored);
   }
  }
  @Test public void domesticPresetsAndCustomUseTheSameEditableForm()throws Exception{

@@ -23,4 +23,12 @@
         <item name="android:windowEnterAnimation">@anim/popup_sheet_enter</item>
         <item name="android:windowExitAnimation">@anim/popup_sheet_exit</item>
     </style>
+    <style name="GlassDialogMotion">
+        <item name="android:windowEnterAnimation">@anim/glass_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/glass_dialog_exit</item>
+    </style>
+    <style name="PaperDialogMotion">
+        <item name="android:windowEnterAnimation">@anim/paper_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/paper_dialog_exit</item>
+    </style>
 </resources>

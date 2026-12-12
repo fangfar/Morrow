@@ -7,14 +7,14 @@
         <item name="android:colorControlActivated">?attr/appAccent</item>
     </style>
     <style name="AccentCyan">
-        <item name="appAccent">#007F9E</item>
+        <item name="appAccent">#00708C</item>
         <item name="appOnAccent">#FFFFFF</item>
         <item name="appSelection">#E0F0F3</item>
         <item name="android:colorAccent">?attr/appAccent</item>
         <item name="android:colorControlActivated">?attr/appAccent</item>
     </style>
     <style name="AccentGreen">
-        <item name="appAccent">#007C66</item>
+        <item name="appAccent">#00715E</item>
         <item name="appOnAccent">#FFFFFF</item>
         <item name="appSelection">#E0EFED</item>
         <item name="android:colorAccent">?attr/appAccent</item>
@@ -42,7 +42,7 @@
         <item name="android:colorControlActivated">?attr/appAccent</item>
     </style>
     <style name="AccentPink">
-        <item name="appAccent">#EE70AB</item>
+        <item name="appAccent">#B32E6A</item>
         <item name="appOnAccent">#FFFFFF</item>
         <item name="appSelection">#FCE8F2</item>
         <item name="android:colorAccent">?attr/appAccent</item>
