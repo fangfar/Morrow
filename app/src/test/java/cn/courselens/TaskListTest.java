@@ -68,4 +68,43 @@ public class TaskListTest {
         assertEquals("可倒计时", timed.work().title);
         assertEquals(59, timed.timing().due().getSecond());
     }
+
+    @Test public void pageBoundariesPreserveEveryCourseAndNeverChangeTheSnapshot() {
+        Result local = new Result();
+        for (int i = 0; i < 103; i++) {
+            local.items.add(work("课程" + i % 3, "任务" + i, "11-12 12:34"));
+        }
+        TaskList all = TaskList.prepare(local, null, NOW);
+        var expected = new ArrayList<TaskDeadline.Entry>();
+        all.groups().values().forEach(expected::addAll);
+        var actual = new ArrayList<TaskDeadline.Entry>();
+        for (int i = 0; i < 3; i++) {
+            var page = all.page(i);
+            assertEquals(3, page.count());
+            assertEquals(i, page.index());
+            assertSame(i == 0 ? all.nearest() : null, page.nearest());
+            int before = actual.size();
+            page.groups().values().forEach(actual::addAll);
+            assertEquals(i == 2 ? 7 : 48, actual.size() - before);
+        }
+        assertEquals(expected, actual);
+        assertEquals("任务1", local.items.get(1).title);
+        assertEquals(0, all.page(-1).index());
+        assertEquals(2, all.page(Integer.MAX_VALUE).index());
+    }
+
+    @Test public void aFullPageDoesNotCreateAnExtraEmptyPage() {
+        Result local = new Result();
+        for (int i = 0; i < 96; i++) local.items.add(work("数学", "练习" + i, "截止时间未知"));
+        var last = TaskList.prepare(local, null, NOW).page(2);
+        assertEquals(2, last.count());
+        assertEquals(1, last.index());
+        assertEquals("练习48", last.groups().get("数学").get(0).work().title);
+        local.items.subList(48, 96).clear();
+        assertEquals(0, TaskList.prepare(local, null, NOW).page(1).index());
+        local.items.clear();
+        var empty = TaskList.prepare(local, null, NOW).page(1);
+        assertTrue(empty.groups().isEmpty());
+        assertEquals(0, empty.index());
+    }
 }

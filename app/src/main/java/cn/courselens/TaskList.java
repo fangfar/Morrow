@@ -11,6 +11,34 @@ import cn.courselens.TaskDeadline.Entry;
 
 /** Prepared from the two published cache snapshots, without touching any views. */
 record TaskList(Map<String, List<Entry>> groups, Entry nearest) {
+    static final int PAGE_SIZE = 48;
+
+    record Page(int index, int count, Map<String, List<Entry>> groups, Entry nearest) {}
+
+    // Slice the already grouped order. A large course can continue on the next page.
+    Page page(int requested) {
+        int size = 0;
+        for (var group : groups.values()) size += group.size();
+        int count = Math.max(1, (size + PAGE_SIZE - 1) / PAGE_SIZE);
+        int index = Math.max(0, Math.min(requested, count - 1));
+        if (count == 1) return new Page(0, 1, groups, nearest);
+        int skip = index * PAGE_SIZE, left = PAGE_SIZE;
+        Map<String, List<Entry>> visible = new LinkedHashMap<>();
+        for (var group : groups.entrySet()) {
+            List<Entry> rows = group.getValue();
+            if (skip >= rows.size()) {
+                skip -= rows.size();
+                continue;
+            }
+            int take = Math.min(left, rows.size() - skip);
+            visible.put(group.getKey(), new ArrayList<>(rows.subList(skip, skip + take)));
+            left -= take;
+            if (left == 0) break;
+            skip = 0;
+        }
+        return new Page(index, count, visible, index == 0 ? nearest : null);
+    }
+
     static TaskList prepare(Result local, Result platform, LocalDateTime now) {
         List<Work> pending = new ArrayList<>();
         for (Work work : local.items) if (!work.completed()) pending.add(work);

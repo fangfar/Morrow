@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
  private PrimaryPage primaryPage=PrimaryPage.TIMETABLE;
  private FrameLayout windowContent;private AppNavigation bottomNavigation;private SideNavigation sideNavigation;
  private int dockOverlap;
- private DeepSeekClient.Call aiCall;private Dialog aiStrengthDialog;private AiChats aiStore,aiTemporaryStore;private final ArrayList<AiAttachment> aiPendingAttachments=new ArrayList<>();private LinearLayout aiPendingView;private String aiPendingChat,aiPendingPhoneQuestion,aiPendingPhoneSource;private int aiPhoneWaits;private long aiPendingPhoneAt;private View aiAttachmentPage,aiPendingPhonePage;private java.io.File aiCaptureFile;private NavigationOverlay aiAttachmentMenu;private boolean aiKeyboardVisible;private LinearLayout aiPage;private final org.json.JSONArray aiChat=new org.json.JSONArray();private String aiChatTimetable;private LinearLayout settingsPage;private int settingsScrollY;private boolean settingsFromParcelActivity;
+ private DeepSeekClient.Call aiCall;private Dialog aiStrengthDialog;private AiChats aiStore,aiTemporaryStore;private final ArrayList<AiAttachment> aiPendingAttachments=new ArrayList<>();private LinearLayout aiPendingView;private String aiPendingChat,aiPendingPhoneQuestion,aiPendingPhoneSource;private int aiPhoneWaits;private long aiPendingPhoneAt;private View aiAttachmentPage,aiPendingPhonePage;private java.io.File aiCaptureFile;private NavigationOverlay aiAttachmentMenu;private boolean aiKeyboardVisible;private LinearLayout aiPage;private org.json.JSONArray aiChat=new org.json.JSONArray();private String aiChatTimetable;private LinearLayout settingsPage;private int settingsScrollY;private boolean settingsFromParcelActivity;
  private ScrollView timetableScroll;private int timetableScrollY;
  private float backPageX;
  private final PageMotion pageMotion=new PageMotion();private Object systemBack;private boolean backRegistered;
@@ -836,17 +836,39 @@ public class MainActivity extends Activity {
  private AiChats savedAiStore()throws Exception{if(aiStore==null)aiStore=new AiChats(this);return aiStore;}
  private AiChats aiStore()throws Exception{return aiTemporaryStore==null?savedAiStore():aiTemporaryStore;}
  private void aiTemporaryChat(){if(aiCall!=null){toast("请先停止当前回复");return;}try{aiTemporaryStore=aiTemporaryStore==null?new AiChats(this,true):null;aiChatTimetable=null;aiAssistant();}catch(Exception e){toast("临时聊天暂时无法打开。");}}
- private void loadAiChat()throws Exception{org.json.JSONArray messages=aiStore().chat().getJSONArray("messages");while(aiChat.length()>0)aiChat.remove(0);for(int i=0;i<messages.length();i++)aiChat.put(messages.getJSONObject(i));}
- private void rememberAi(String role,String value){try{aiChat.put(new org.json.JSONObject().put("role",role).put("content",value));aiStore().messages(aiChat);}catch(Exception e){toast("聊天记录未能保存，请重试。");}}
- private void rememberAiResponse(AiTurn.Reply reply) {
-  rememberAi("assistant", reply.historyText());
-  if (reply.reasoning().isEmpty()) return;
-  try {
-   aiChat.getJSONObject(aiChat.length()-1).put("reasoning_content", reply.reasoning());
-   aiStore().messages(aiChat);
-  } catch (Exception ignored) {}
+ private void loadAiChat() throws Exception {
+  JSONArray saved = aiStore().chat().getJSONArray("messages");
+  JSONArray next = new JSONArray();
+  for (int i = 0; i < saved.length(); i++) next.put(saved.getJSONObject(i));
+  aiChat = next;
  }
- private void aiNewChat(){if(aiCall!=null){toast("请先停止当前回复");return;}try{savedAiStore().newChat();aiTemporaryStore=null;loadAiChat();aiAssistant();}catch(Exception e){toast("新聊天未能创建，请重试。");}}
+
+ private void rememberAi(String role, String value) {
+  rememberAi(role, value, "");
+ }
+
+ private void rememberAi(String role, String value, String reasoning) {
+  try {
+   JSONObject entry = new JSONObject().put("role", role).put("content", value);
+   if (!reasoning.isEmpty()) entry.put("reasoning_content", reasoning);
+   aiChat.put(entry);
+   try {
+    aiStore().messages(aiChat);
+   } catch (Exception failed) {
+    // The visible answer may still fit when optional reasoning exceeds the storage limit.
+    if (reasoning.isEmpty()) throw failed;
+    entry.remove("reasoning_content");
+    aiStore().messages(aiChat);
+   }
+  } catch (Exception failed) {
+   toast("聊天记录未能保存，请重试。");
+  }
+ }
+
+ private void rememberAiResponse(AiTurn.Reply reply) {
+  rememberAi("assistant", reply.historyText(), reply.reasoning());
+ }
+ private void aiNewChat(){if(aiCall!=null){toast("请先停止当前回复");return;}try{savedAiStore().newChat();aiTemporaryStore=null;aiAssistant();}catch(Exception e){toast("新聊天未能创建，请重试。");}}
  private void aiHistory(){openSideMenu();}
  private View aiDrawerContent(){
   LinearLayout section=new LinearLayout(this);section.setOrientation(LinearLayout.VERTICAL);section.setPadding(dp(8),dp(12),dp(8),0);
@@ -854,26 +876,24 @@ public class MainActivity extends Activity {
   TextView heading=text("聊天",14,MUTED);heading.setPadding(dp(8),dp(16),0,dp(8));section.addView(heading);
   sideNavigation.setChatTools(this::aiNewChat);
   LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setTag("ai-history-list");section.addView(list);
-  Runnable render=()->{list.removeAllViews();try{org.json.JSONArray projects=savedAiStore().projects();String current=savedAiStore().chat().getString("id");for(int i=0;i<projects.length();i++){org.json.JSONObject project=projects.getJSONObject(i);String pid=project.getString("id"),name=project.getString("name");org.json.JSONArray chats=project.getJSONArray("chats");LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);for(int j=chats.length()-1;j>=0;j--){org.json.JSONObject chat=chats.getJSONObject(j);String cid=chat.getString("id"),caption=chat.getString("title");TextView row=text(caption,15,INK);row.setSingleLine(true);row.setEllipsize(TextUtils.TruncateAt.END);row.setMinHeight(dp(52));row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(8),dp(8),dp(8));row.setBackground(cid.equals(current)?bg(SOFT,12):null);row.setOnClickListener(v->{if(aiCall!=null){toast("可以先停止当前回复，再切换聊天");return;}try{savedAiStore().select(pid,cid);aiTemporaryStore=null;sideNavigation.route(()->{loadAiChatSafely();aiAssistant();});}catch(Exception e){toast("聊天暂时无法打开。");}});row.setOnLongClickListener(v->{aiDeleteChat(pid,cid,caption);return true;});rows.addView(row);}if(rows.getChildCount()>0){TextView title=text(name,13,MUTED);title.setPadding(dp(8),dp(16),0,dp(4));list.addView(title);list.addView(rows);}}}catch(Exception e){list.addView(text("聊天记录暂时无法读取。",14,MUTED));}};
+  Runnable render=()->{list.removeAllViews();try{org.json.JSONArray projects=savedAiStore().projects();String current=savedAiStore().chat().getString("id");for(int i=0;i<projects.length();i++){org.json.JSONObject project=projects.getJSONObject(i);String pid=project.getString("id"),name=project.getString("name");org.json.JSONArray chats=project.getJSONArray("chats");LinearLayout rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);for(int j=chats.length()-1;j>=0;j--){org.json.JSONObject chat=chats.getJSONObject(j);String cid=chat.getString("id"),caption=chat.getString("title");TextView row=text(caption,15,INK);row.setSingleLine(true);row.setEllipsize(TextUtils.TruncateAt.END);row.setMinHeight(dp(52));row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(8),dp(8),dp(8));row.setBackground(cid.equals(current)?bg(SOFT,12):null);row.setOnClickListener(v->{if(aiCall!=null){toast("可以先停止当前回复，再切换聊天");return;}try{savedAiStore().select(pid,cid);aiTemporaryStore=null;sideNavigation.route(this::aiAssistant);}catch(Exception e){toast("聊天暂时无法打开。");}});row.setOnLongClickListener(v->{aiDeleteChat(pid,cid,caption);return true;});rows.addView(row);}if(rows.getChildCount()>0){TextView title=text(name,13,MUTED);title.setPadding(dp(8),dp(16),0,dp(4));list.addView(title);list.addView(rows);}}}catch(Exception e){list.addView(text("聊天记录暂时无法读取。",14,MUTED));}};
   render.run();return section;
  }
  private void aiDeleteChat(String projectId,String chatId,String caption){
-  if(aiCall!=null){toast("请先停止当前回复");return;}AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("删除聊天？").setMessage("删除“"+caption+"”及其消息，项目记忆会保留。此操作无法撤销。").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->{if(aiCall!=null){toast("请先停止当前回复");return;}try{boolean active=aiTemporaryStore==null&&savedAiStore().chat().getString("id").equals(chatId);savedAiStore().deleteChat(projectId,chatId);if(active)sideNavigation.route(()->{loadAiChatSafely();aiAssistant();});else sideNavigation.setExtra(aiDrawerContent());}catch(Exception e){toast("聊天未能删除，原数据已保留。");}}).create();dialog.show();styleDialog(dialog,true);
+  if(aiCall!=null){toast("请先停止当前回复");return;}AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("删除聊天？").setMessage("删除“"+caption+"”及其消息，项目记忆会保留。此操作无法撤销。").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->{if(aiCall!=null){toast("请先停止当前回复");return;}try{boolean active=aiTemporaryStore==null&&savedAiStore().chat().getString("id").equals(chatId);savedAiStore().deleteChat(projectId,chatId);if(active)sideNavigation.route(this::aiAssistant);else sideNavigation.setExtra(aiDrawerContent());}catch(Exception e){toast("聊天未能删除，原数据已保留。");}}).create();dialog.show();styleDialog(dialog,true);
  }
  private void aiProjects(){
   if(aiCall!=null){toast("请先停止当前回复");return;}
   LinearLayout body=secondary("项目","不同项目分别保存聊天与项目记忆。",this::aiAssistant);
   action(body,"新建项目",this::aiCreateProject).setTag("ai-history-new-project");
-  try{org.json.JSONArray projects=aiStore().projects();for(int i=0;i<projects.length();i++){org.json.JSONObject project=projects.getJSONObject(i);String id=project.getString("id");option(body,R.drawable.ic_notes,project.getString("name"),project.getJSONArray("chats").length()+" 个聊天",()->{try{savedAiStore().select(id,null);aiTemporaryStore=null;loadAiChat();aiAssistant();}catch(Exception e){toast("项目暂时无法打开。");}});}}catch(Exception e){body.addView(text("项目暂时无法读取。",14,MUTED));}
+  try{org.json.JSONArray projects=aiStore().projects();for(int i=0;i<projects.length();i++){org.json.JSONObject project=projects.getJSONObject(i);String id=project.getString("id");option(body,R.drawable.ic_notes,project.getString("name"),project.getJSONArray("chats").length()+" 个聊天",()->{try{savedAiStore().select(id,null);aiTemporaryStore=null;aiAssistant();}catch(Exception e){toast("项目暂时无法打开。");}});}}catch(Exception e){body.addView(text("项目暂时无法读取。",14,MUTED));}
  }
  private void aiCreateProject(){
   LinearLayout body=secondary("新建项目","将同一主题的聊天放在一起，共享项目记忆。",this::aiProjects);
   EditText name=field("项目名称",false);name.setTag("ai-project-name");name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});body.addView(name);
-  Button create=action(body,"创建项目",()->{if(aiCall!=null){toast("请先停止当前回复");return;}try{savedAiStore().newProject(name.getText().toString());aiTemporaryStore=null;loadAiChat();aiAssistant();}catch(Exception e){name.setError("未能创建，请检查名称或稍后重试。");}});create.setTag("ai-project-create");create.setEnabled(false);
+  Button create=action(body,"创建项目",()->{if(aiCall!=null){toast("请先停止当前回复");return;}try{savedAiStore().newProject(name.getText().toString());aiTemporaryStore=null;aiAssistant();}catch(Exception e){name.setError("未能创建，请检查名称或稍后重试。");}});create.setTag("ai-project-create");create.setEnabled(false);
   name.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int st,int c,int a){}public void onTextChanged(CharSequence t,int st,int b,int c){create.setEnabled(!t.toString().trim().isEmpty());}public void afterTextChanged(android.text.Editable t){}});
  }
- private void loadAiChatSafely(){try{loadAiChat();}catch(Exception e){toast("聊天记录无法读取，原数据已保留。");}}
- private void aiScroll(ScrollView scroll){View content=scroll.getChildAt(0);if(content!=null&&content.getHeight()-scroll.getHeight()-scroll.getScrollY()<dp(160))scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
  private void aiMemory(){if("设置".equals(root.getTag()))aiMemoryFromMenu=true;else if(root==aiPage)aiMemoryFromMenu=false;if(aiCall!=null){toast("请等待本次回复结束");return;}try{AiChats store=aiStore();LinearLayout body=secondary("项目记忆","该项目的聊天会使用这些记忆。",aiMemoryFromMenu?this::menu:this::showAiTab);EditText memory=field("输入项目记忆",false);memory.setTag("ai-memory-editor");memory.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);memory.setSingleLine(false);memory.setGravity(Gravity.TOP|Gravity.START);memory.setPadding(dp(16),dp(16),dp(16),dp(16));memory.setLineSpacing(dp(4),1);memory.setMinLines(8);memory.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8000)});memory.setText(store.project().getString("memory"));body.addView(memory);LinearLayout actions=secondaryUi.actionRow(body);body.removeView(actions);actions.setPadding(dp(16),dp(8),dp(16),dp(16));root.addView(actions,new LinearLayout.LayoutParams(-1,-2));if(store.project().has("memory_previous"))action(actions,"撤销上次记忆修改",()->{try{store.undoMemory();aiMemory();}catch(Exception e){toast("记忆未能撤销，请重试。");}});action(actions,"保存",()->{try{store.memory(memory.getText().toString());backPage();}catch(Exception e){toast("记忆未能保存，内容最多8000字。");}});}catch(Exception e){toast("项目记忆无法读取。");}}
  private void aiStrengthState(TextView button,int level){AiStrengthIcon icon=new AiStrengthIcon(level,PRIMARY);int size=dp(secondaryUi.glass?20:24);icon.setBounds(0,0,size,size);button.setCompoundDrawables(icon,null,null,null);button.setContentDescription("推理强度："+new String[]{"即时","轻度","深入","最高"}[Math.max(0,Math.min(3,level))]);}
  private void aiStrength(TextView label){
@@ -959,6 +979,18 @@ public class MainActivity extends Activity {
    welcome.addView(spark,sparkSize);secondaryUi.paperTitle(title,34);
   }
   welcome.addView(title);TextView hint=text(aiTemporaryStore==null?"可以直接聊天，也可以让我管理你的安排。":"临时聊天不保留历史，关闭后清除。",14,MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(16),0,dp(24));welcome.addView(hint);TextView privacy=text("API · 数据与费用说明",12,MUTED);privacy.setGravity(Gravity.CENTER);privacy.setMinHeight(dp(48));privacy.setOnClickListener(v->{AlertDialog dialog=new AlertDialog.Builder(this,R.style.SecondaryDialog).setTitle("数据与费用").setMessage(AI_DATA_INFO).setPositiveButton("知道了",null).create();dialog.show();styleDialog(dialog,false);});welcome.addView(privacy);history.addView(welcome,new LinearLayout.LayoutParams(-1,-2));}
+ private void bindAiMessage(LinearLayout history, JSONObject entry) {
+  String role = entry.optString("role");
+  StringBuilder content = new StringBuilder(entry.optString("content"));
+  JSONArray files = entry.optJSONArray("attachments");
+  if (files != null) for (int j = 0; j < files.length(); j++) {
+   JSONObject file = files.optJSONObject(j);
+   if (file != null) content.append("\n[附件：").append(file.optString("name")).append("]");
+  }
+  TextView reply = aiMessage(history, content.toString(), role.equals("user"));
+  if (secondaryUi.paper && role.equals("assistant")) paperReplyActions(history, reply);
+ }
+
  private TextView aiMessage(LinearLayout history,String content,boolean user){TextView line=text("",16,INK);line.setTag(user?"ai-user-message":"ai-assistant-message");line.setText(user?content:AiText.format(content));if(!user)secondaryUi.paperTitle(line,17);line.setLineSpacing(dp(6),1);line.setPadding(user?dp(16):0,dp(12),user?dp(16):0,dp(12));line.setTextIsSelectable(true);if(user)line.setBackground(bg(AQUA,secondaryUi.paper?18:24));LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(user?-2:-1,-2);size.gravity=user?Gravity.END:Gravity.START;size.topMargin=dp(user?20:12);if(user)line.setMaxWidth(Math.round(getResources().getDisplayMetrics().widthPixels*(secondaryUi.paper?.75f:.8f)));history.addView(line,size);return line;}
  private void paperReplyActions(LinearLayout history,TextView reply){
   if(reply.length()==0)return;
@@ -1021,7 +1053,7 @@ public class MainActivity extends Activity {
  private void aiOpenAttachment(int item){
   aiAttachmentPage=aiPage;try{if(item==0){aiOpenCamera();}else if(item==1)ImagePicker.open(this,901);else if(item==2)startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","text/*","application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document"}),902);}catch(Exception e){aiClearCapture();toast("无法打开，请检查相应系统应用后重试。");}
  }
- private void aiStageAttachment(android.net.Uri uri,boolean capture){View page=aiAttachmentPage;worker.execute(()->{try{java.util.List<AiAttachment> files=AiAttachment.read(this,uri);runOnUiThread(()->{if(page!=root||page!=aiPage){toast("聊天已切换，请重新添加。");return;}if(aiPendingAttachments.size()+files.size()>4){toast("一次最多添加 4 个附件或 PDF 页面。");return;}aiPendingAttachments.addAll(files);aiRenderAttachments();});}catch(Exception e){runOnUiThread(()->toast(e instanceof java.io.IOException?e.getMessage():"附件无法读取，请重试。"));}finally{if(capture)runOnUiThread(this::aiClearCapture);}});}
+ private void aiStageAttachment(android.net.Uri uri,boolean capture){View page=aiAttachmentPage;aiAttachmentPage=null;worker.execute(()->{try{java.util.List<AiAttachment> files=AiAttachment.read(this,uri);runOnUiThread(()->{if(page!=root||page!=aiPage){toast("聊天已切换，请重新添加。");return;}if(aiPendingAttachments.size()+files.size()>4){toast("一次最多添加 4 个附件或 PDF 页面。");return;}aiPendingAttachments.addAll(files);aiRenderAttachments();});}catch(Exception e){runOnUiThread(()->toast(e instanceof java.io.IOException?e.getMessage():"附件无法读取，请重试。"));}finally{if(capture)runOnUiThread(this::aiClearCapture);}});}
  private void aiAttachmentResult(int request,int result,Intent data){
   if(result!=RESULT_OK){aiClearCapture();return;}if(aiAttachmentPage==null||aiAttachmentPage!=root||root!=aiPage){aiClearCapture();toast("聊天已切换，请重新添加。");return;}
   if(request==900){if(aiCaptureFile!=null)aiStageAttachment(androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".ocr.files",aiCaptureFile),true);return;}
@@ -1060,16 +1092,26 @@ public class MainActivity extends Activity {
  }
  private void aiAssistant(){
   primaryPage=PrimaryPage.AI;
+  // A replacement chat must not retain a previous page through a picker or permission callback.
+  aiAttachmentPage = null;
+  aiPendingPhonePage = null;
+  aiPendingPhoneQuestion = null;
+  aiPendingPhoneSource = null;
+  aiChat = new JSONArray();
   String active=Timetables.active(this);try{loadAiChat();if(aiChatTimetable!=null&&!aiChatTimetable.equals(active))rememberAi("system","当前课表已切换，请以最新快照为准。");}catch(Exception e){toast("聊天记录无法读取，原数据已保留。");}aiChatTimetable=active;try{String chatId=aiStore().chat().getString("id");if(!chatId.equals(aiPendingChat)){aiPendingAttachments.clear();aiPendingChat=chatId;}}catch(Exception ignored){}
   LinearLayout body=secondary("AI 助手","",null);pageBack=null;updateSystemBack();final LinearLayout chatPage=root;aiPage=chatPage;LinearLayout bar=(LinearLayout)root.getChildAt(0);bar.setPadding(dp(16),dp(8),dp(16),dp(6));bar.removeView(bar.findViewWithTag("header-spacer"));bar.addView(new View(this),1,new LinearLayout.LayoutParams(dp(56),1));TextView historyButton=(TextView)bar.getChildAt(0);secondaryUi.styleIcon(historyButton,R.drawable.ic_menu);historyButton.setContentDescription("打开导航和聊天侧栏");historyButton.setTag("ai-history-button");historyButton.setOnClickListener(v->aiHistory());TextView fresh=icon(R.drawable.ic_temporary,"切换临时聊天",this::aiTemporaryChat);fresh.setTag("ai-temporary-chat");fresh.setSelected(aiTemporaryStore!=null);bar.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView more=icon(R.drawable.ic_more,"AI 设置",()->{NavigationOverlay menu=new NavigationOverlay(true,"AI 助手菜单",chatPage.findViewWithTag("ai-menu"));menuItem(menu,"项目","ai-projects",this::aiProjects);menuItem(menu,"项目记忆","ai-memory",this::aiMemory);menuItem(menu,"API 配置","ai-settings",this::aiSettings);menuItem(menu,"考试记录","ai-exams",this::aiExams);});more.setTag("ai-menu");LinearLayout.LayoutParams menuBounds=new LinearLayout.LayoutParams(dp(48),dp(48));menuBounds.leftMargin=dp(8);bar.addView(more,menuBounds);LinearLayout.LayoutParams temporaryBounds=(LinearLayout.LayoutParams)fresh.getLayoutParams();temporaryBounds.leftMargin=dp(8);secondaryUi.headerStyle(bar);
-  bottomNavigation.setVisibility(View.VISIBLE);updateBottomNavigation();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();ScrollView conversationScroll=(ScrollView)root.getChildAt(1);LinearLayout history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);body.addView(history,new LinearLayout.LayoutParams(-1,-2));history.setTag("ai-history");if(aiChat.length()==0)aiWelcome(history);for(int i=0;i<aiChat.length();i++){org.json.JSONObject entry=aiChat.optJSONObject(i);if(entry==null)continue;String role=entry.optString("role"),content=entry.optString("content");org.json.JSONArray files=entry.optJSONArray("attachments");if(files!=null)for(int j=0;j<files.length();j++)content+="\n[附件："+files.optJSONObject(j).optString("name")+"]";TextView reply=aiMessage(history,content,role.equals("user"));if(secondaryUi.paper&&role.equals("assistant"))paperReplyActions(history,reply);}TextView status=text("",13,DANGER);status.setTag("ai-status");status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(status);AiComposer composer=new AiComposer(this);composer.setTag("ai-composer");composer.setOrientation(LinearLayout.VERTICAL);composer.setGravity(Gravity.BOTTOM);composer.setPadding(dp(8),dp(4),dp(4),dp(4));composer.setBackground(secondaryUi.glass?secondaryUi.glassAction(false):secondaryUi.paper?secondaryUi.paperSurface(CARD,28):bg(CARD,28));LinearLayout.LayoutParams composerSize=new LinearLayout.LayoutParams(-1,-2);composerSize.setMargins(dp(16),dp(8),dp(16),dp(12));root.addView(composer,composerSize);EditText message=field("消息",false);message.setBackground(null);message.setPadding(dp(12),dp(12),dp(8),dp(12));message.setTag("ai-message");message.setContentDescription("输入消息");message.setSingleLine(false);message.setMinLines(2);message.setMaxLines(4);message.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});if(aiRestoredDraft!=null){try{if(aiStore().chat().getString("id").equals(aiRestoredDraftChat)){message.setText(aiRestoredDraft);message.setSelection(Math.max(0,Math.min(message.length(),aiRestoredStart)),Math.max(0,Math.min(message.length(),aiRestoredEnd)));}}catch(Exception ignored){}aiRestoredDraft=null;aiRestoredDraftChat=null;}composer.addView(message,new LinearLayout.LayoutParams(-1,-2));HorizontalScrollView pendingScroll=new HorizontalScrollView(this);pendingScroll.setHorizontalScrollBarEnabled(false);aiPendingView=new LinearLayout(this);pendingScroll.addView(aiPendingView);composer.addView(pendingScroll,0,new LinearLayout.LayoutParams(-1,-2));aiRenderAttachments();
+  bottomNavigation.setVisibility(View.VISIBLE);updateBottomNavigation();if(Build.VERSION.SDK_INT>=30)getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);stage.requestApplyInsets();ScrollView conversationScroll=(ScrollView)root.getChildAt(1);
+  AiHistory timeline = new AiHistory(body, conversationScroll, secondaryUi, aiChat, this::bindAiMessage);
+  LinearLayout history = timeline.live;
+  if (aiChat.length() == 0) aiWelcome(history);
+  TextView status=text("",13,DANGER);status.setTag("ai-status");status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(status);AiComposer composer=new AiComposer(this);composer.setTag("ai-composer");composer.setOrientation(LinearLayout.VERTICAL);composer.setGravity(Gravity.BOTTOM);composer.setPadding(dp(8),dp(4),dp(4),dp(4));composer.setBackground(secondaryUi.glass?secondaryUi.glassAction(false):secondaryUi.paper?secondaryUi.paperSurface(CARD,28):bg(CARD,28));LinearLayout.LayoutParams composerSize=new LinearLayout.LayoutParams(-1,-2);composerSize.setMargins(dp(16),dp(8),dp(16),dp(12));root.addView(composer,composerSize);EditText message=field("消息",false);message.setBackground(null);message.setPadding(dp(12),dp(12),dp(8),dp(12));message.setTag("ai-message");message.setContentDescription("输入消息");message.setSingleLine(false);message.setMinLines(2);message.setMaxLines(4);message.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2000)});if(aiRestoredDraft!=null){try{if(aiStore().chat().getString("id").equals(aiRestoredDraftChat)){message.setText(aiRestoredDraft);message.setSelection(Math.max(0,Math.min(message.length(),aiRestoredStart)),Math.max(0,Math.min(message.length(),aiRestoredEnd)));}}catch(Exception ignored){}aiRestoredDraft=null;aiRestoredDraftChat=null;}composer.addView(message,new LinearLayout.LayoutParams(-1,-2));HorizontalScrollView pendingScroll=new HorizontalScrollView(this);pendingScroll.setHorizontalScrollBarEnabled(false);aiPendingView=new LinearLayout(this);pendingScroll.addView(aiPendingView);composer.addView(pendingScroll,0,new LinearLayout.LayoutParams(-1,-2));aiRenderAttachments();
   TextView title=(TextView)bar.getChildAt(2);title.setTag("primary-page-title");title.setTextSize(secondaryUi.glass?27:24);secondaryUi.paperTitle(title,26);title.setText(aiTemporaryStore==null?"Morrow AI":"临时聊天");title.setOnClickListener(null);title.setContentDescription(aiTemporaryStore==null?"Morrow AI":"临时聊天，关闭后不保留记录");
   LinearLayout tools=new LinearLayout(this);tools.setTag("ai-tools");tools.setGravity(Gravity.CENTER_VERTICAL);composer.addView(tools,new LinearLayout.LayoutParams(-1,dp(48)));
   TextView add=icon(R.drawable.ic_add,"添加附件",()->{});add.setTag("ai-attach");add.setBackground(null);add.setOnClickListener(v->aiAttachments(add,(TextView)chatPage.findViewWithTag("ai-strength")));tools.addView(add,new LinearLayout.LayoutParams(dp(48),dp(48)));tools.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
   TextView strength=icon(R.drawable.ic_strength,"选择思考强度",()->{});strength.setTag("ai-strength");strength.setBackground(null);try{aiStrengthState(strength,aiStore().chat().optInt("strength",0));}catch(Exception ignored){aiStrengthState(strength,0);}strength.setOnClickListener(v->aiStrength(strength));tools.addView(strength,new LinearLayout.LayoutParams(dp(48),dp(48)));
   ImageButton send = new ImageButton(this);
   tools.addView(send);
-  ChatUi ui = new ChatUi(chatPage, history, conversationScroll, message, status, send);
+  ChatUi ui = new ChatUi(chatPage, history, conversationScroll, message, status, send, timeline);
   send.setOnClickListener(v -> sendOrStop(ui));
   send.setTag("ai-send");
   send.setStateListAnimator(null);
@@ -1084,7 +1126,7 @@ public class MainActivity extends Activity {
  }
 
  private record ChatUi(LinearLayout page, LinearLayout history, ScrollView scroll,
-                       EditText message, TextView status, ImageButton send) {}
+                       EditText message, TextView status, ImageButton send, AiHistory timeline) {}
 
  private AiTurn.Baseline aiBaseline() {
   return new AiTurn.Baseline(timetableSnapshot(), timetable.exams(), taskPage == null ? null : taskPage.platformCache());
@@ -1148,6 +1190,7 @@ public class MainActivity extends Activity {
   byte[] screenBytes = AiScreenService.frame();
   if (screenBytes != null) pending.add(AiAttachment.screen(screenBytes, AiScreenService.capturedAt));
 
+  ui.timeline.beforeSend();
   rememberAi("user", input);
   aiPendingAttachments.clear();
   aiRenderAttachments();
@@ -1184,7 +1227,7 @@ public class MainActivity extends Activity {
      runOnUiThread(() -> {
       if (aiCall != turn.call || turn.call.cancelled || aiPage != ui.page || isDestroyed()) return;
       streaming.setText(AiText.format(partial));
-      aiScroll(ui.scroll);
+      ui.timeline.followReply();
      });
     });
     runOnUiThread(() -> finishAiReply(ui, turn, streaming, reply));
@@ -1259,7 +1302,7 @@ public class MainActivity extends Activity {
   }
   streaming.setText(AiText.format(reply.displayText(root == ui.page)));
   if (secondaryUi.paper) paperReplyActions(ui.history, streaming);
-  aiScroll(ui.scroll);
+  ui.timeline.followReply();
   rememberAiResponse(reply);
   if (reply.plan() != null && reply.plan().module instanceof AiModulePlan.PhoneAccess access) {
    try {

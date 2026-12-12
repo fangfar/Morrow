@@ -188,6 +188,77 @@ public class TaskPageDesignTest {
   }
  }
 
+ @Test public void detachedRefreshReplacesAndReleasesPendingLayoutCallbacks() throws Exception {
+  try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+   var page = new TaskPage(controller.get(), null);
+   try {
+    ExecutorService worker = getField(page, "worker");
+    worker.submit(() -> {}).get();
+    shadowOf(android.os.Looper.getMainLooper()).idle();
+    ScrollView scroll = getField(page, "pager");
+    View.OnLayoutChangeListener previous = getField(page, "pendingScroll");
+    assertNotNull(previous);
+    callInstanceMethod(page, "render");
+    View.OnLayoutChangeListener current = getField(page, "pendingScroll");
+    assertNotSame(previous, current);
+    previous.onLayoutChange(scroll, 0, 0, 10, 10, 0, 0, 0, 0);
+    assertSame(current, getField(page, "pendingScroll"));
+    page.close();
+    assertNull(getField(page, "pendingScroll"));
+   } finally { page.close(); }
+  }
+ }
+
+ @Test public void taskPageRestoresPageNumberAndClampsAfterDeletion() throws Exception {
+  try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+   MainActivity activity = controller.get();
+   callInstanceMethod(activity, "tasks");
+   TaskPage page = getField(activity, "taskPage");
+   ExecutorService worker = getField(page, "worker");
+   worker.submit(() -> {}).get();
+   var ui = shadowOf(android.os.Looper.getMainLooper());
+   ui.idle();
+   var data = new ChaoxingClient.Result();
+   for (int i = 0; i < 49; i++) data.items.add(new ChaoxingClient.Work("数学", "题目" + i, "未交", ""));
+   setField(page, "localTasks", data);
+   callInstanceMethod(page, "render");
+   worker.submit(() -> {}).get();
+   ui.idleFor(java.time.Duration.ofSeconds(6));
+   View next = page.findViewWithTag("task-next");
+   next.performClick();
+   worker.submit(() -> {}).get();
+   ui.idleFor(java.time.Duration.ofSeconds(2));
+   assertEquals("题目48", ((TextView) page.findViewWithTag("task-work-title")).getText().toString());
+   assertFalse(page.findViewWithTag("task-next").isEnabled());
+   android.os.Bundle state = new android.os.Bundle();
+   page.saveState(state);
+   assertEquals(1, state.getInt("taskPageIndex"));
+   assertEquals(0, state.getIntArray("filterScrollY")[0]);
+   next.performClick();
+   assertNull(getField(page, "renderNext"));
+   new ChaoxingCache(activity, "").save(data);
+   TaskPage restored = new TaskPage(activity, state);
+   try {
+    ExecutorService restoredWorker = getField(restored, "worker");
+    restoredWorker.submit(() -> {}).get();
+    ui.idle();
+    restoredWorker.submit(() -> {}).get();
+    ui.idleFor(java.time.Duration.ofSeconds(2));
+    assertEquals("题目48", ((TextView) restored.findViewWithTag("task-work-title")).getText().toString());
+   } finally { restored.close(); }
+   var shortened = new ChaoxingClient.Result();
+   shortened.items.add(data.items.get(0));
+   setField(page, "localTasks", shortened);
+   callInstanceMethod(page, "render");
+   worker.submit(() -> {}).get();
+   ui.idleFor(java.time.Duration.ofSeconds(2));
+   assertNull(page.findViewWithTag("task-next"));
+   assertEquals("题目0", ((TextView) page.findViewWithTag("task-work-title")).getText().toString());
+   page.saveState(state);
+   assertEquals(0, state.getInt("taskPageIndex"));
+  }
+ }
+
  @Test public void pendingRenderCannotReplaceANewerListOrReattachAfterClose() throws Exception {
   try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
    MainActivity activity = controller.get();
