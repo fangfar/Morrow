@@ -74,9 +74,10 @@ final class ChaoxingCache {
    result = merge(before, fresh);
    save(result);
   }
+  TaskMatches.History history = new TaskMatches.History(before == null ? Collections.emptyList() : before.items);
   int added = 0, updated = 0;
   for (ChaoxingClient.Work item : result.items) {
-   ChaoxingClient.Work previous = before == null ? null : find(before.items, item);
+   ChaoxingClient.Work previous = history.find(item);
    if (previous == null) added++;
    else if (!previous.title.equals(item.title) || !previous.deadline.equals(item.deadline)
      || !previous.status.equals(item.status)) updated++;
@@ -85,43 +86,93 @@ final class ChaoxingCache {
  }
 
  static ChaoxingClient.Work copy(ChaoxingClient.Work value){ChaoxingClient.Work copy=new ChaoxingClient.Work(value.course,value.title,value.status,value.url);copy.deadline=value.deadline;copy.courseKey=value.courseKey;copy.workKey=value.workKey;copy.deletedAt=value.deletedAt;copy.edited=value.edited;copy.deadlineEdited=value.deadlineEdited;copy.originalTitle=value.originalTitle;return copy;}
- private static ChaoxingClient.Work previous(ChaoxingClient.Work item,List<ChaoxingClient.Work> old,List<ChaoxingClient.Work> fresh){
-  ChaoxingClient.Work match=null;
-  if(!item.workKey.isEmpty()){for(ChaoxingClient.Work candidate:old)if(item.workKey.equals(candidate.workKey)){if(match!=null)return null;match=candidate;}if(match!=null)return match;}
-  int oldCount=0,newCount=0;for(ChaoxingClient.Work candidate:old)if(item.title.equals(candidate.originalTitle.isEmpty()?candidate.title:candidate.originalTitle)){oldCount++;if(item.workKey.isEmpty()||candidate.workKey.isEmpty())match=candidate;}for(ChaoxingClient.Work candidate:fresh)if(item.title.equals(candidate.title))newCount++;
-  return oldCount==1&&newCount==1?match:null;
- }
- static ChaoxingClient.Work find(List<ChaoxingClient.Work> items,ChaoxingClient.Work target){
-  List<ChaoxingClient.Work> course=new ArrayList<>();for(ChaoxingClient.Work item:items)if(!target.courseKey.isEmpty()&&!item.courseKey.isEmpty()?target.courseKey.equals(item.courseKey):target.course.equals(item.course))course.add(item);
-  ChaoxingClient.Work lookup=new ChaoxingClient.Work(target.course,target.originalTitle.isEmpty()?target.title:target.originalTitle,target.status,"");lookup.workKey=target.workKey;return previous(lookup,course,Collections.singletonList(lookup));
+ static ChaoxingClient.Work find(List<ChaoxingClient.Work> items, ChaoxingClient.Work target) {
+  return TaskMatches.find(items, target);
  }
  static ChaoxingClient.Result copy(ChaoxingClient.Result source){
   ChaoxingClient.Result result=new ChaoxingClient.Result();if(source==null)return result;result.total=source.total;result.checked=source.checked;result.courses.addAll(source.courses);result.warnings.addAll(source.warnings);result.disabledCourses.addAll(source.disabledCourses);result.intervalMinutes=source.intervalMinutes;result.lastAttempt=source.lastAttempt;for(ChaoxingClient.Work item:source.items)result.items.add(copy(item));for(ChaoxingClient.Work item:source.deleted)result.deleted.add(copy(item));return result;
  }
- private static String courseKey(ChaoxingClient.Work work,List<ChaoxingClient.Subject> courses){
-  if(work.courseKey.isEmpty()){ChaoxingClient.Subject found=null;int matches=0;for(ChaoxingClient.Subject course:courses)if(course.name.equals(work.course)){found=course;matches++;}if(matches==1)work.courseKey=found.key();}return work.courseKey.isEmpty()?"legacy:"+work.course:work.courseKey;
+ private static Map<String, String> courseNames(List<ChaoxingClient.Subject> courses) {
+  Map<String, String> names = new HashMap<>();
+  for (ChaoxingClient.Subject course : courses) names.merge(course.name, course.key(), (a, b) -> "");
+  return names;
  }
- static boolean visible(ChaoxingClient.Result result,ChaoxingClient.Work work){
-  if(result.disabledCourses.contains(work.courseKey))return false;
-  if(work.courseKey.isEmpty()){int matches=0;String key="";for(ChaoxingClient.Subject course:result.courses)if(course.name.equals(work.course)){matches++;key=course.key();}if(matches==1&&result.disabledCourses.contains(key))return false;}return true;
+
+ private static String courseKey(ChaoxingClient.Work work, Map<String, String> names) {
+  if (work.courseKey.isEmpty()) work.courseKey = names.getOrDefault(work.course, "");
+  return work.courseKey.isEmpty() ? "legacy:" + work.course : work.courseKey;
+ }
+ static java.util.function.Predicate<ChaoxingClient.Work> visibility(ChaoxingClient.Result result) {
+  if (result.disabledCourses.isEmpty()) return work -> true;
+  Map<String, String> names = courseNames(result.courses);
+  return work -> !result.disabledCourses.contains(work.courseKey.isEmpty()
+    ? names.getOrDefault(work.course, "") : work.courseKey);
+ }
+
+ static boolean visible(ChaoxingClient.Result result, ChaoxingClient.Work work) {
+  if (!work.courseKey.isEmpty()) return !result.disabledCourses.contains(work.courseKey);
+  return visibility(result).test(work);
  }
  static ChaoxingClient.Result merge(ChaoxingClient.Result old,ChaoxingClient.Result fresh){
-  ChaoxingClient.Result result=copy(old);result.items.clear();result.total=fresh.total;result.checked=fresh.checked;result.warnings.clear();result.warnings.addAll(fresh.warnings);
-  Map<String,ChaoxingClient.Subject> courses=new LinkedHashMap<>();for(ChaoxingClient.Subject course:result.courses)courses.put(course.key(),course);for(ChaoxingClient.Subject course:fresh.courses)courses.put(course.key(),new ChaoxingClient.Subject(course.name,course.id,course.clazz,""));result.courses.clear();result.courses.addAll(courses.values());
+  ChaoxingClient.Result result = new ChaoxingClient.Result();
+  result.total = fresh.total;
+  result.checked = fresh.checked;
+  result.warnings.addAll(fresh.warnings);
+  Map<String, ChaoxingClient.Subject> courses = new LinkedHashMap<>();
+  if (old != null) {
+   result.intervalMinutes = old.intervalMinutes;
+   result.lastAttempt = old.lastAttempt;
+   result.disabledCourses.addAll(old.disabledCourses);
+   for (ChaoxingClient.Work row : old.deleted) result.deleted.add(copy(row));
+   for (ChaoxingClient.Subject course : old.courses) courses.put(course.key(), course);
+  }
+  for (ChaoxingClient.Subject course : fresh.courses)
+   courses.put(course.key(), new ChaoxingClient.Subject(course.name, course.id, course.clazz, ""));
+  result.courses.addAll(courses.values());
+  Map<String, String> names = courseNames(result.courses);
   Map<String,List<ChaoxingClient.Work>> before=new LinkedHashMap<>(),after=new LinkedHashMap<>(),deleted=new LinkedHashMap<>();
-  if(old!=null)for(ChaoxingClient.Work value:old.items){ChaoxingClient.Work work=copy(value);String key=courseKey(work,result.courses);before.computeIfAbsent(key,k->new ArrayList<>()).add(work);}
-  for(ChaoxingClient.Work work:result.deleted)deleted.computeIfAbsent(courseKey(work,result.courses),k->new ArrayList<>()).add(work);
+  if(old!=null)for(ChaoxingClient.Work value:old.items){ChaoxingClient.Work work=copy(value);String key=courseKey(work,names);before.computeIfAbsent(key,k->new ArrayList<>()).add(work);}
+  for(ChaoxingClient.Work work:result.deleted)deleted.computeIfAbsent(courseKey(work,names),k->new ArrayList<>()).add(work);
   for(ChaoxingClient.Work work:fresh.items)after.computeIfAbsent(work.courseKey,k->new ArrayList<>()).add(work);
   Set<String> keys=new LinkedHashSet<>(before.keySet());keys.addAll(after.keySet());int retained=0;
   for(String key:keys){List<ChaoxingClient.Work> previous=before.getOrDefault(key,Collections.emptyList()),updated=after.getOrDefault(key,Collections.emptyList());
-   Map<ChaoxingClient.Work,ChaoxingClient.Work> matches=new IdentityHashMap<>();Set<ChaoxingClient.Work> replaced=Collections.newSetFromMap(new IdentityHashMap<>());for(ChaoxingClient.Work work:updated){ChaoxingClient.Work earlier=previous(work,previous,updated);matches.put(work,earlier);if(earlier!=null)replaced.add(earlier);}
-   for(ChaoxingClient.Work work:previous)if(!replaced.contains(work)&&(work.edited||!Boolean.TRUE.equals(fresh.readCourses.get(key))))result.items.add(work);if(!Boolean.TRUE.equals(fresh.readCourses.get(key))&&!previous.isEmpty()&&!fresh.requested.contains(key)&&!result.disabledCourses.contains(key))retained++;
-   for(ChaoxingClient.Work value:updated){ChaoxingClient.Work work=copy(value),earlier=matches.get(value);if(earlier!=null&&earlier.edited){work=copy(earlier);if(!earlier.deadlineEdited&&earlier.deadline.equals("截止时间未知"))work.deadline=value.deadline;work.courseKey=value.courseKey;work.workKey=value.workKey;}else if(work.deadline.equals("截止时间未知")&&earlier!=null)work.deadline=earlier.deadline;result.items.add(work);}
+   TaskMatches.Course index = new TaskMatches.Course(previous, updated);
+   Set<ChaoxingClient.Work> replaced = Collections.newSetFromMap(new IdentityHashMap<>());
+   List<ChaoxingClient.Work> incoming = new ArrayList<>(updated.size());
+   for (ChaoxingClient.Work value : updated) {
+    ChaoxingClient.Work earlier = index.previous(value);
+    if (earlier != null) replaced.add(earlier);
+    ChaoxingClient.Work work;
+    if (earlier != null && earlier.edited) {
+     work = copy(earlier);
+     if (!earlier.deadlineEdited && earlier.deadline.equals("截止时间未知")) work.deadline = value.deadline;
+     work.courseKey = value.courseKey;
+     work.workKey = value.workKey;
+    } else {
+     work = copy(value);
+     if (earlier != null && work.deadline.equals("截止时间未知")) work.deadline = earlier.deadline;
+    }
+    incoming.add(work);
+   }
+   boolean complete = Boolean.TRUE.equals(fresh.readCourses.get(key));
+   for (ChaoxingClient.Work work : previous)
+    if (!replaced.contains(work) && (work.edited || !complete)) result.items.add(work);
+   if (!complete && !previous.isEmpty() && !fresh.requested.contains(key)
+     && !result.disabledCourses.contains(key)) retained++;
+   result.items.addAll(incoming);
   }
-  Map<String,List<ChaoxingClient.Work>> combined=new LinkedHashMap<>();for(ChaoxingClient.Work work:result.items)combined.computeIfAbsent(courseKey(work,result.courses),k->new ArrayList<>()).add(work);
-  for(Map.Entry<String,List<ChaoxingClient.Work>> group:combined.entrySet())for(ChaoxingClient.Work work:group.getValue()){
-   ChaoxingClient.Work removed=previous(work,deleted.getOrDefault(group.getKey(),Collections.emptyList()),group.getValue());if(removed!=null){if(removed.workKey.isEmpty())removed.workKey=work.workKey;result.items.remove(work);}
+  // Resolve legacy keys before filtering. Only courses with deletion history need another index.
+  Map<String, List<ChaoxingClient.Work>> combined = new HashMap<>();
+  for (ChaoxingClient.Work work : result.items) {
+   String key = courseKey(work, names);
+   if (deleted.containsKey(key)) combined.computeIfAbsent(key, k -> new ArrayList<>()).add(work);
   }
+  Set<ChaoxingClient.Work> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
+  for (Map.Entry<String, List<ChaoxingClient.Work>> group : combined.entrySet()) {
+   TaskMatches.Course index = new TaskMatches.Course(deleted.get(group.getKey()), group.getValue());
+   for (ChaoxingClient.Work work : group.getValue()) if (index.deleted(work)) hidden.add(work);
+  }
+  if (!hidden.isEmpty()) result.items.removeIf(hidden::contains);
   if(retained>0)result.warnings.add("另有 "+retained+" 门课程本次未刷新，继续显示本机作业。");return result;
  }
 }

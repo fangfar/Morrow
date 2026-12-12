@@ -25,7 +25,8 @@ record AiTaskPlan(String type, Target expected, TaskChange.Fields fields, String
         JSONArray rows = new JSONArray();
         for (Work work : manual.items) rows.put(item(work));
         if (platform != null) {
-            for (Work work : platform.items) if (ChaoxingCache.visible(platform, work)) rows.put(item(work));
+            var visible = ChaoxingCache.visibility(platform);
+            for (Work work : platform.items) if (visible.test(work)) rows.put(item(work));
         }
         return rows;
     }

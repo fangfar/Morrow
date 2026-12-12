@@ -37,7 +37,8 @@ final class ChaoxingClient implements AutoCloseable {
   final String course,title,status,url;String deadline="截止时间未知",courseKey="",workKey="",originalTitle="";long deletedAt;boolean edited,deadlineEdited;
   Work(String course,String title,String status,String url){this.course=course;this.title=title;this.status=status;this.url=url;}
   boolean local(){return workKey.startsWith("local:");}
-  boolean completed(){return status.matches(".*(已完成|已提交|已批阅|待批阅|已批改).*");}
+  private static final Pattern COMPLETED = Pattern.compile(".*(已完成|已提交|已批阅|待批阅|已批改).*");
+  boolean completed(){return COMPLETED.matcher(status).matches();}
  }
  static final class Result {
   final List<Work> items=new ArrayList<>();final List<String> warnings=new ArrayList<>();int total,checked;

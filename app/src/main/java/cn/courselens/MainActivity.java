@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
    if(appearanceFrame!=null){appearanceFrame.reveal(this,stage,secondaryUi.motion);appearanceFrame=null;}
   }
   View decor=getWindow().getDecorView();decor.getViewTreeObserver().addOnScrollChangedListener(remoteScroll);
-  decor.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener(){boolean drawn;public void onDraw(){if(drawn)return;drawn=true;decor.post(()->{if(decor.getViewTreeObserver().isAlive())decor.getViewTreeObserver().removeOnDrawListener(this);remoteHandler.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){remote=RemoteConfigClient.get(MainActivity.this);remote.listen(remoteListener);if(state==null||!remote.loaded)remote.opened();refreshRemoteStatus();}},1500);Looper.myQueue().addIdleHandler(()->{prepareTasks();prepareParcels();return false;});});}});
+  decor.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener(){boolean drawn;public void onDraw(){if(drawn)return;drawn=true;decor.post(()->{if(decor.getViewTreeObserver().isAlive())decor.getViewTreeObserver().removeOnDrawListener(this);remoteHandler.postDelayed(()->{if(!isDestroyed()&&!isFinishing()){remote=RemoteConfigClient.get(MainActivity.this);remote.listen(remoteListener);if(state==null||!remote.loaded)remote.opened();refreshRemoteStatus();}},1500);prepareTabsWhenIdle(decor);});}});
  }
  @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putInt("timetableWeek",week);state.putInt("timetableScrollY",timetableScrollPosition());boolean appearance="外观".equals(root.getTag())||(navigationOverlay!=null&&"外观".equals(navigationOverlay.underneath.getTag()));state.putBoolean("appearanceVisible",appearance);
   if(appearance){
@@ -270,6 +270,19 @@ public class MainActivity extends Activity {
    selectPrimaryPage(intent.getIntExtra(PrimaryPage.EXTRA, PrimaryPage.TIMETABLE.index));
   }
  }
+ // Do not inflate and measure two hidden pages in one main-thread callback.
+ private void prepareTabsWhenIdle(View decor) {
+  Looper.myQueue().addIdleHandler(() -> {
+   if (isDestroyed() || isFinishing()) return false;
+   prepareTasks();
+   decor.postOnAnimation(() -> Looper.myQueue().addIdleHandler(() -> {
+    prepareParcels();
+    return false;
+   }));
+   return false;
+  });
+ }
+
  // Prepare cached task content after the first home frame; due refreshes run on the task worker.
  private void prepareTasks(){
   if(isDestroyed()||isFinishing()||taskPage!=null)return;

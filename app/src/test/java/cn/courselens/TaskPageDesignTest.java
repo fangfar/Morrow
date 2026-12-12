@@ -163,16 +163,61 @@ public class TaskPageDesignTest {
   }
  }
 
+ private void addRow(TaskPage page, LinearLayout card, ChaoxingClient.Work work) {
+  var timing = TaskDeadline.resolve(work.deadline, java.time.LocalDateTime.now());
+  callInstanceMethod(page, "addWork", ClassParameter.from(LinearLayout.class, card),
+    ClassParameter.from(TaskDeadline.Entry.class, new TaskDeadline.Entry(work, timing)));
+ }
+
+ private void addHero(TaskPage page, LinearLayout list, ChaoxingClient.Result data) {
+  var tasks = TaskList.prepare(new ChaoxingClient.Result(), data, java.time.LocalDateTime.now());
+  if (tasks.nearest() != null) callInstanceMethod(page, "addDeadlineHero", ClassParameter.from(LinearLayout.class, list),
+    ClassParameter.from(TaskDeadline.Entry.class, tasks.nearest()));
+ }
+
  @Test public void taskRowAnnouncesExpandedActions(){
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    TaskPage page=new TaskPage(controller.get(),null);
    try{
     LinearLayout card=new LinearLayout(controller.get());card.setOrientation(LinearLayout.VERTICAL);ChaoxingClient.Work work=new ChaoxingClient.Work("合成课程","合成任务","未完成","");
-    callInstanceMethod(page,"addWork",ClassParameter.from(LinearLayout.class,card),ClassParameter.from(ChaoxingClient.Work.class,work),ClassParameter.from(int.class,0));
+    addRow(page,card,work);
     TextView deadline=card.findViewWithTag("task-work-deadline");assertEquals("截止时间未知，可补录",deadline.getContentDescription());assertEquals(View.GONE,((View)deadline.getParent()).getVisibility());
-    work.deadline="10-29 10:26";LinearLayout partial=new LinearLayout(controller.get());callInstanceMethod(page,"addWork",ClassParameter.from(LinearLayout.class,partial),ClassParameter.from(ChaoxingClient.Work.class,work),ClassParameter.from(int.class,0));assertTrue(((TextView)partial.findViewWithTag("task-work-deadline")).getText().toString().contains("10-29 10:26"));assertEquals(View.VISIBLE,((View)partial.findViewWithTag("task-work-deadline").getParent()).getVisibility());
+    work.deadline="10-29 10:26";LinearLayout partial=new LinearLayout(controller.get());addRow(page,partial,work);assertTrue(((TextView)partial.findViewWithTag("task-work-deadline")).getText().toString().contains("10-29 10:26"));assertEquals(View.VISIBLE,((View)partial.findViewWithTag("task-work-deadline").getParent()).getVisibility());
     View content=(View)card.findViewWithTag("task-work-title").getParent();content.performClick();assertTrue(content.getContentDescription().toString().contains("收起"));content.performClick();assertTrue(content.getContentDescription().toString().contains("展开"));
    }finally{page.close();}
+  }
+ }
+
+ @Test public void pendingRenderCannotReplaceANewerListOrReattachAfterClose() throws Exception {
+  try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+   MainActivity activity = controller.get();
+   callInstanceMethod(activity, "tasks");
+   TaskPage page = getField(activity, "taskPage");
+   ExecutorService worker = getField(page, "worker");
+   worker.submit(() -> {}).get();
+   var ui = shadowOf(android.os.Looper.getMainLooper());
+   ui.idle();
+   var old = new ChaoxingClient.Result();
+   old.items.add(new ChaoxingClient.Work("合成课程", "旧任务", "未交", ""));
+   var latest = new ChaoxingClient.Result();
+   latest.items.add(new ChaoxingClient.Work("合成课程", "新任务", "未交", ""));
+   setField(page, "snapshot", old);
+   callInstanceMethod(page, "render");
+   worker.submit(() -> {}).get();
+   setField(page, "snapshot", latest);
+   callInstanceMethod(page, "render");
+   worker.submit(() -> {}).get();
+   ui.idleFor(java.time.Duration.ofSeconds(1));
+   TextView title = page.findViewWithTag("task-work-title");
+   assertEquals("新任务", title.getText().toString());
+   assertNull(getField(page, "renderNext"));
+   setField(page, "snapshot", old);
+   callInstanceMethod(page, "render");
+   worker.submit(() -> {}).get();
+   page.close();
+   ui.idleFor(java.time.Duration.ofSeconds(1));
+   assertSame(title, page.findViewWithTag("task-work-title"));
+   assertNull(getField(page, "renderNext"));
   }
  }
 
@@ -183,13 +228,13 @@ public class TaskPageDesignTest {
     MainActivity activity=controller.get();View root=activity.findViewById(android.R.id.content);root.findViewWithTag("nav-tasks").performClick();TaskPage page=root.findViewWithTag("tasks-page");
     ExecutorService worker=getField(page,"worker");worker.submit(()->{}).get();shadowOf(android.os.Looper.getMainLooper()).idle();
     ChaoxingClient.Result data=new ChaoxingClient.Result();ChaoxingClient.Work work=new ChaoxingClient.Work("合成课程","第五章课后练习与实验报告","未完成","");work.deadline=java.time.LocalDateTime.now().plusDays(2).withSecond(0).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));data.items.add(work);data.items.add(new ChaoxingClient.Work("合成课程","待补录截止时间的任务","未完成",""));data.items.add(new ChaoxingClient.Work("合成课程","已经完成的任务","已完成",""));setField(page,"snapshot",data);
-    layout(root,activity);callInstanceMethod(page,"render");shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));layout(root,activity);
+    layout(root,activity);callInstanceMethod(page,"render");worker.submit(()->{}).get();shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));layout(root,activity);
     assertNull(root.findViewWithTag("task-complete-toggle"));assertNull(root.findViewWithTag("task-filter-0"));assertNull(root.findViewWithTag("task-filter-pager"));LinearLayout[] lists=getField(page,"lists");assertEquals(1,lists.length);assertEquals(2,countRows(lists[0]));assertEquals(3,data.items.size());assertNotNull(root.findViewWithTag("task-deadline-hero"));assertNotNull(root.findViewWithTag("task-work-title"));snapshot(root,font==1f?"task-cards":"task-dark-large");
     LinearLayout group=root.findViewWithTag("task-course-group");assertNotNull(group.getBackground());assertTrue(group.getClipToOutline());assertEquals(2,group.getChildCount());View first=group.getChildAt(0),second=group.getChildAt(1);assertNull(first.getBackground());assertEquals(View.GONE,first.findViewWithTag("task-divider").getVisibility());assertEquals(View.VISIBLE,second.findViewWithTag("task-divider").getVisibility());
-    View firstContent=(View)first.findViewWithTag("task-work-title").getParent(),secondContent=(View)second.findViewWithTag("task-work-title").getParent();View firstActions=first.findViewWithTag("task-inline-actions"),secondActions=second.findViewWithTag("task-inline-actions");assertEquals(View.GONE,firstActions.getVisibility());int collapsed=group.getHeight();if(font>1f){ScrollView[] scrolls=getField(page,"scrolls");scrolls[0].scrollTo(0,group.getTop()-(int)(36*activity.getResources().getDisplayMetrics().density));layout(root,activity);snapshot(root,"task-dark-large");}
+    View firstContent=(View)first.findViewWithTag("task-work-title").getParent(),secondContent=(View)second.findViewWithTag("task-work-title").getParent();View firstActions=first.findViewWithTag("task-inline-actions"),secondActions=second.findViewWithTag("task-inline-actions");assertEquals(View.GONE,firstActions.getVisibility());assertEquals(0,((ViewGroup)firstActions).getChildCount());int collapsed=group.getHeight();if(font>1f){ScrollView[] scrolls=getField(page,"scrolls");scrolls[0].scrollTo(0,group.getTop()-(int)(36*activity.getResources().getDisplayMetrics().density));layout(root,activity);snapshot(root,"task-dark-large");}
     firstContent.performClick();settleActions(first);layout(root,activity);assertEquals(View.VISIBLE,firstActions.getVisibility());assertTrue(group.getHeight()>collapsed);assertTrue(firstActions.getBottom()<=first.getHeight());assertSame(lists[0],group.getParent());assertNull(first.findViewWithTag("task-work-status"));snapshot(root,font==1f?"task-cards-expanded":"task-dark-large-expanded");
     secondContent.performClick();settleActions(first);settleActions(second);assertEquals(View.GONE,firstActions.getVisibility());assertEquals(View.VISIBLE,secondActions.getVisibility());secondContent.performClick();settleActions(first);settleActions(second);assertEquals(View.GONE,secondActions.getVisibility());
-    firstContent.performClick();callInstanceMethod(page,"render");shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));layout(root,activity);assertEquals(View.VISIBLE,root.findViewWithTag("task-inline-actions").getVisibility());
+    firstContent.performClick();callInstanceMethod(page,"render");worker.submit(()->{}).get();shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));layout(root,activity);assertEquals(View.VISIBLE,root.findViewWithTag("task-inline-actions").getVisibility());
    }
   }
  }
@@ -199,9 +244,9 @@ public class TaskPageDesignTest {
    try{
     ExecutorService worker=getField(page,"worker");worker.submit(()->{}).get();shadowOf(android.os.Looper.getMainLooper()).idle();
     ChaoxingClient.Result data=new ChaoxingClient.Result();ChaoxingClient.Work later=new ChaoxingClient.Work("合成课程","较晚的月日任务","未完成","");later.deadline="11-02 12:00";ChaoxingClient.Work earlier=new ChaoxingClient.Work("合成课程","较早的月日任务","未完成","");earlier.deadline="10-29 10:25";data.items.add(later);data.items.add(earlier);setField(page,"snapshot",data);
-    LinearLayout list=new LinearLayout(controller.get());callInstanceMethod(page,"addDeadlineHero",ClassParameter.from(LinearLayout.class,list));LinearLayout hero=list.findViewWithTag("task-deadline-hero");assertNotNull(hero);assertEquals(earlier.title,((TextView)hero.getChildAt(1)).getText().toString());assertEquals("10-29 10:25 截止",((TextView)hero.getChildAt(2)).getText().toString());assertTrue(hero.getChildAt(4) instanceof ProgressBar);
-    ChaoxingClient.Work full=new ChaoxingClient.Work("合成课程","完整日期任务","未完成","");full.deadline=java.time.LocalDateTime.now().getYear()+"-12-01 12:00";data.items.add(full);list.removeAllViews();callInstanceMethod(page,"addDeadlineHero",ClassParameter.from(LinearLayout.class,list));hero=list.findViewWithTag("task-deadline-hero");assertEquals(earlier.title,((TextView)hero.getChildAt(1)).getText().toString());data.items.clear();data.items.add(full);list.removeAllViews();callInstanceMethod(page,"addDeadlineHero",ClassParameter.from(LinearLayout.class,list));hero=list.findViewWithTag("task-deadline-hero");assertEquals("12-01 12:00 截止",((TextView)hero.getChildAt(2)).getText().toString());assertTrue(hero.getChildAt(4) instanceof ProgressBar);
-    data.items.clear();ChaoxingClient.Work invalid=new ChaoxingClient.Work("合成课程","无有效时间","未完成","");invalid.deadline="02-30 12:00";data.items.add(invalid);list.removeAllViews();callInstanceMethod(page,"addDeadlineHero",ClassParameter.from(LinearLayout.class,list));assertNull(list.findViewWithTag("task-deadline-hero"));
+    LinearLayout list=new LinearLayout(controller.get());addHero(page,list,data);LinearLayout hero=list.findViewWithTag("task-deadline-hero");assertNotNull(hero);assertEquals(earlier.title,((TextView)hero.getChildAt(1)).getText().toString());assertEquals("10-29 10:25 截止",((TextView)hero.getChildAt(2)).getText().toString());assertTrue(hero.getChildAt(4) instanceof ProgressBar);
+    ChaoxingClient.Work full=new ChaoxingClient.Work("合成课程","完整日期任务","未完成","");full.deadline=java.time.LocalDateTime.now().getYear()+"-12-01 12:00";data.items.add(full);list.removeAllViews();addHero(page,list,data);hero=list.findViewWithTag("task-deadline-hero");assertEquals(earlier.title,((TextView)hero.getChildAt(1)).getText().toString());data.items.clear();data.items.add(full);list.removeAllViews();addHero(page,list,data);hero=list.findViewWithTag("task-deadline-hero");assertEquals("12-01 12:00 截止",((TextView)hero.getChildAt(2)).getText().toString());assertTrue(hero.getChildAt(4) instanceof ProgressBar);
+    data.items.clear();ChaoxingClient.Work invalid=new ChaoxingClient.Work("合成课程","无有效时间","未完成","");invalid.deadline="02-30 12:00";data.items.add(invalid);list.removeAllViews();addHero(page,list,data);assertNull(list.findViewWithTag("task-deadline-hero"));
    }finally{page.close();}
   }
  }
@@ -211,7 +256,7 @@ public class TaskPageDesignTest {
    try{
     ExecutorService worker=getField(page,"worker");worker.submit(()->{}).get();shadowOf(android.os.Looper.getMainLooper()).idle();
     LinearLayout first=new LinearLayout(controller.get()),second=new LinearLayout(controller.get());ChaoxingClient.Work a=new ChaoxingClient.Work("课程甲","任务甲","未完成",""),b=new ChaoxingClient.Work("课程乙","任务乙","未完成","");
-    callInstanceMethod(page,"addWork",ClassParameter.from(LinearLayout.class,first),ClassParameter.from(ChaoxingClient.Work.class,a),ClassParameter.from(int.class,0));callInstanceMethod(page,"addWork",ClassParameter.from(LinearLayout.class,second),ClassParameter.from(ChaoxingClient.Work.class,b),ClassParameter.from(int.class,0));
+    addRow(page,first,a);addRow(page,second,b);
     View ac=(View)first.findViewWithTag("task-work-title").getParent(),bc=(View)second.findViewWithTag("task-work-title").getParent();for(int i=0;i<5;i++){ac.performClick();bc.performClick();settleActions(first.getChildAt(0));settleActions(second.getChildAt(0));assertEquals(View.GONE,first.findViewWithTag("task-inline-actions").getVisibility());assertEquals(View.VISIBLE,second.findViewWithTag("task-inline-actions").getVisibility());}
     ViewGroup actions=second.findViewWithTag("task-inline-actions");assertEquals(2,actions.getChildCount());actions.getChildAt(1).performClick();android.app.AlertDialog dialog=getField(page,"deleteDialog");assertTrue(dialog.isShowing());dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(android.os.Looper.getMainLooper()).idle();assertNull(getField(page,"deleteDialog"));assertEquals(View.VISIBLE,actions.getVisibility());assertSame(b,getField(page,"expandedTask"));assertFalse((boolean)getField(page,"busy"));
    }finally{page.close();}
