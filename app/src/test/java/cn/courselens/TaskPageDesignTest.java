@@ -61,7 +61,8 @@ public class TaskPageDesignTest {
    }finally{page.close();}
   }
  }
- @Test public void failedManualTaskWriteRetriesTheSameLocalChangeWithoutAnAccount()throws Exception{
+ @Test @Config(shadows=DataManagementTest.AtomicRename.class)
+ public void failedManualTaskWriteRetriesTheSameLocalChangeWithoutAnAccount()throws Exception{
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity activity=controller.get();
    ChaoxingClient.Work task=new ChaoxingClient.Work("合成分类","合成待办","未完成","");
@@ -89,7 +90,8 @@ public class TaskPageDesignTest {
    }finally{page.close();}
   }
  }
- @Test public void unreadableLocalTasksCanBeReloadedWithoutAnAccount()throws Exception{
+ @Test @Config(shadows=DataManagementTest.AtomicRename.class)
+ public void unreadableLocalTasksCanBeReloadedWithoutAnAccount()throws Exception{
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity activity=controller.get();
    ChaoxingCache cache=new ChaoxingCache(activity,"");

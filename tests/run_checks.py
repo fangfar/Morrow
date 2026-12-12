@@ -8,11 +8,19 @@ root = Path(__file__).resolve().parent.parent
 manifest = ET.parse(root / "app/src/main/AndroidManifest.xml")
 android_name = "{http://schemas.android.com/apk/res/android}name"
 assert any(action.get(android_name) == "android.provider.Telephony.SMS_DELIVER" for action in manifest.findall("./queries/intent/action")), "default SMS package visibility missing"
-models = ("Course", "ClassTimes", "CourseDisplay", "NextClass", "CourseAdjustment", "WidgetSchedule", "ChaoxingHomework", "TaskRefresh", "ParcelRules")
+source_root = root / "app/src/main/java"
 tests = sorted((root / "tests").glob("*Test.java"))
+if not tests:
+    raise RuntimeError("No Java business tests found")
 with tempfile.TemporaryDirectory() as output:
-    sources = [root / f"app/src/main/java/cn/courselens/{name}.java" for name in models]
-    subprocess.run(["javac", "-encoding", "UTF-8", "-d", output, *map(str, sources + tests)], cwd=root, check=True)
+    # Let javac follow each test's dependencies. The output path includes its actual Java package.
+    subprocess.run(
+        ["javac", "-encoding", "UTF-8", "-sourcepath", str(source_root), "-d", output, *map(str, tests)],
+        cwd=root, check=True,
+    )
     for test in tests:
-        name = "cn.courselens." + test.stem if test.stem in ("ChaoxingHomeworkTest", "TaskRefreshTest", "ParcelRulesTest") else test.stem
+        matches = list(Path(output).rglob(test.stem + ".class"))
+        if len(matches) != 1:
+            raise RuntimeError(f"Expected one compiled class for {test.name}, found {len(matches)}")
+        name = ".".join(matches[0].relative_to(output).with_suffix("").parts)
         subprocess.run(["java", "-ea", "-cp", output, name], cwd=root, check=True)
