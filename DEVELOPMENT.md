@@ -35,7 +35,7 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 | 聊天请求与回复 | `AiChats`、`AiTurn`、`DeepSeekClient` | `AiTurnTest`、`AiChatsTest`、`DeepSeekStreamTest`、`DeepSeekAssistantTest` |
 | AI 供应商与操作确认 | `AiProviders`、`DeepSeekClient`、`DeepSeekPlan`、`AiModulePlan`、`JsonFields` | `AiProvidersTest`、`DeepSeekPlanTest`、`AiModulesIntegrationTest` |
 | AI 任务与快递操作 | `AiModulePlan`、`AiTaskPlan`、`AiParcelPlan` | `AiModulePlanTest`、`AiModulesIntegrationTest`、`TaskMutationTest` |
-| 任务列表与截止时间 | `TaskList`、`TaskDeadline`、`TaskPage` | `TaskListTest`、`TaskDeadlineTest`、`TaskPageDesignTest`、`TabStartupChecks` |
+| 任务列表与截止时间 | `TaskList`、`TaskDeadline`、`TaskPage` | `TaskListTest`、`TaskDeadlineTest`、`TaskPageDesignTest`、`TabStartupChecks`、`LongListChecks` |
 | 任务编辑、删除与恢复 | `TaskPage`、`TaskChange` | `TaskChangeTest`、`TaskMutationTest`、`TaskPageDesignTest`、`DataManagementTest` |
 | 学习通刷新与缓存 | `TaskRefresh`、`ChaoxingClient`、`ChaoxingCache`、`TaskMatches`、`AtomicStorage` | `TaskStorageTest`、`TaskRefreshTest`、`TaskMatchesTest`、`ChaoxingDeadlineTest` |
 | 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`ParcelWidget`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
@@ -98,7 +98,7 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - `ChaoxingCache.beginRefresh` 为每次请求建立独立标识。同一账号只允许最近一次请求提交一次，清空任务时所有旧请求失效。保存失败后重试会重新读取本机编辑。`TaskStorageTest` 覆盖乱序响应、跨账号隔离、重试和清空后重建。
 - `AtomicStorage` 限制任务缓存和旧版 `.bak` 文件大小，每个文件最多 10 MiB。缓存写入前按读取规则校验字段。任务和恢复文件都在写入后分块核对内容，避免文件替换失败时误报成功。
 - `TaskMatches` 为每门课程建立作业标识和原始标题索引，标识重复时不靠标题猜测。合并时，只有至少一方缺少标识且新旧两边标题均唯一，才按标题匹配。刷新计数与单条编辑沿用相同的课程匹配规则。
-- `TaskList` 在任务工作线程上筛选、解析截止时间、排序和分组，最近截止卡片与每行共用同一份结果。已交给界面的缓存快照只替换、不原地编辑。主线程分帧创建控件，切换列表时读取当前滚动位置，刷新或关闭页面后忽略过期回调。
+- `TaskList` 在任务工作线程上筛选、解析截止时间、排序和分组，最近截止卡片与每行共用同一份结果。仅翻页和跳页可以复用同一份排序结果。本机或平台快照被替换、年份变化时重新准备，倒计时在绑定行时按当前时间计算。已交给界面的缓存快照只替换、不原地编辑。主线程分帧创建控件，切换列表时读取当前滚动位置，刷新或关闭页面后忽略过期回调。
 - 待交任务超过 48 项时按课程分组后的顺序分页，页面上下均可翻页，点页码可跳转。跨页课程显示本页数量，最近截止卡片保留在第一页。重建时恢复页码和滚动位置，任务减少后回到有效页。隐藏页面只保留最后一次布局恢复回调。
 - 缓存沿用 schema 1 兼容旧数据，并使用 AtomicFile 保存。按课程 / 作业标识合并；失败、分页未读和无法唯一对应的数据不删除，用户明确编辑或清除的截止时间不被覆盖。
 - 按课程分组展示未完成任务，删除支持撤销和恢复，不改变平台提交状态。无年份的有效截止日期按当前年份计算倒计时，不修改原始数据；未知截止时间不显示时间行，开始时间不能充当截止时间。
@@ -210,7 +210,12 @@ adb -s SERIAL shell am instrument -w -e saveOnly true cn.courselens.qa.test/cn.c
 
 `-e glassStyleOnly true` 在新建的独立 QA 模拟器上运行。测试使用合成课表、任务、快递和聊天，覆盖设置内切换、减少动态效果、四个主页面、深色与恢复经典、时间取消和跨年微调。Android 13 及以上使用硬件渲染时验证底栏对移动内容的实际折射。验收截图保存在 QA 应用内，导出至仓库外。
 
-`longListsOnly` 在空白 QA 环境中使用内存里的合成任务和临时聊天。检查当前页控件上限及完整数据，分别在首次渲染、第 8 次和第 16 次切换后请求 GC，记录 Java 堆占用。采样仅用于同一环境的多次对比，受 GC 和页面动效影响，不能代替进程总内存或长时间泄漏测试。
+`longListsOnly` 在空白 QA 环境中使用内存里的合成任务和临时聊天。检查当前页控件上限及完整数据，每次翻页都核对首条任务顺序和返回最新消息后的行数。默认切换 16 次，分别在首次渲染、第 8 次和第 16 次切换后请求 GC 并记录 Java 堆占用。单独传 `-e longListSoak true` 可在同一进程中连续切换 128 次，增加第 32、64、96 次采样，最终值记录在 `afterSwitchesKiB`。比较同一设备的多个独立进程，Java 堆采样受 GC 和动画影响，不能代表进程总内存或排除泄漏。
+
+- `pageWaitMedianMs` 和 `pageWaitP95Ms` 从发起任务页切换计到翻页渲染结束并等待主线程空闲，包含 32 ms 轮询间隔的误差。`switchesMs` 包括聊天历史往返和中间采样。录制跟踪时的结果单独分析。
+- `rebuild16CpuUs` 与 `slice16CpuUs` 在同一测试线程上分别累计 16 次完整计算和复用排序后取页的 CPU 时间，单位为微秒。逐页核对两种方式的输出。这组数据只衡量列表准备成本，界面响应还受控件创建、布局、绘制和系统调度影响。
+
+默认仪器测试用 `saveTimetableFixture` 将合成课表同步写进 QA 偏好，再修改实验课教师并核对持久化的实验内容和班级。测试嵌套页面返回时等待转场结束，选择器和表单应在同一窗口。最后一步读取学校 HTTPS 登录页，不提交账号或密码，运行时需要能访问该页面。
 
 测试使用合成数据；正式 Activity 与 QA Activity 的偏好文件名不同，按实际包与文件核实。测试结束或中断后恢复并比较备份，不能仅凭测试的 PASS 推断用户数据未变化。小组件添加、尺寸和点击另在真实启动器验收，测试宿主不能替代它。
 
