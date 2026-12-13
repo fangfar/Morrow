@@ -207,11 +207,13 @@ final class LiquidGlassChecks {
     main(runner,()->{
      check(find(lightPaper,tag).isShown(),"Paper tab did not open: "+page);
      TextView title=(TextView)find(lightPaper,"primary-page-title");
-     check(title.getTypeface().equals(lightPaper.getResources().getFont(R.font.noto_serif_sc)),"Paper title missing bundled font");
+     android.graphics.Typeface headingFont = lightPaper.getResources().getFont(R.font.paper_titles);
+     check(headingFont.equals(title.getTypeface()) == !page.equals("timetable"),
+       "Unexpected Paper typeface on " + page);
      if(page.equals("timetable"))check(hasFixtureCourse(find(lightPaper,"week-grid-1")),"Paper timetable missing fixture");
      if(page.equals("ai")){
       TextView reply=(TextView)find(lightPaper,"ai-assistant-message");
-      check(reply.getTypeface().equals(lightPaper.getResources().getFont(R.font.noto_serif_sc))
+      check(!headingFont.equals(reply.getTypeface())
        &&find(lightPaper,"paper-reply-actions").isShown(),"Paper reply typography or actions missing");
      }
     });

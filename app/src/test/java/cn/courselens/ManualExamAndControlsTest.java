@@ -15,7 +15,16 @@ import static org.robolectric.util.ReflectionHelpers.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=34)
 public class ManualExamAndControlsTest {
  private static final String EXAMS="[{\"name\":\"合成考试甲\",\"date\":\"2026-11-07\",\"time\":\"\",\"room\":\"\"},{\"name\":\"合成考试乙\",\"date\":\"2026-11-08\",\"time\":\"09:00\",\"room\":\"A101\"}]";
- private AlertDialog confirm(MainActivity a)throws Exception{callInstanceMethod(a,"examDetails",ClassParameter.from(JSONObject.class,new JSONArray(EXAMS).getJSONObject(0)));AlertDialog details=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();assertNotNull(details.getButton(AlertDialog.BUTTON_NEUTRAL));details.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();}
+ private AlertDialog confirm(MainActivity a) {
+  callInstanceMethod(a, "aiExams");
+  View root = getField(a, "root");
+  root.findViewWithTag("exam-record-0").performClick();
+  AlertDialog details = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+  assertNotNull(details.getButton(AlertDialog.BUTTON_NEUTRAL));
+  details.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+  org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+ }
  @Test public void deletingOneExamRequiresConfirmationAndPreservesOtherRecords()throws Exception{
   try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity a=c.get();a.getPreferences(0).edit().putString("aiExams",EXAMS).putString("courses","1|1|2|合成课程|A101|1-16").commit();confirm(a).getButton(AlertDialog.BUTTON_NEGATIVE).performClick();assertEquals(EXAMS,a.getPreferences(0).getString("aiExams",""));confirm(a).getButton(AlertDialog.BUTTON_POSITIVE).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();JSONArray remaining=new JSONArray(a.getPreferences(0).getString("aiExams",""));assertEquals("Delete result: "+org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),1,remaining.length());assertEquals("合成考试乙",remaining.getJSONObject(0).getString("name"));assertEquals("1|1|2|合成课程|A101|1-16",a.getPreferences(0).getString("courses",""));

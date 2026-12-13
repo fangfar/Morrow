@@ -13,35 +13,72 @@
 
 ## 正式与预研隔离
 
-- 任务页及学习通基础作业功能纳入正式开发范围：账号验证、本机加密配置、主动刷新、课程名称与作业展示、按账号离线保存。合并源码不等于发布 APK；正式签名与公开发布仍需单独授权。后续未开放的平台和社交继续隔离开发。
-- 日常维护使用当前正式仓库，以最新 `origin/main` 为基线。`codex/development-isolation` 仅保存本隔离约定。
-- 已开放的任务页、底部导航和学习通基础功能在正式线维护；未开放的平台、新界面与未来社交存放在独立 Git worktree，分支为 `codex/task-page-navigation`。使用 `git worktree list` 查找目录，不复制另一套仓库；只把正式修复同步进预研分支，不把预研分支合入日常分支。
-- 用户未明确指定新功能时，“修复、推送、打包 App”均针对正式开发线；预研分支只在用户明确要求时推送。开放某项功能需单独授权、整理差异、验收并通过 PR 合入，合并及公开发布沿用既有授权边界。
-- 每次打包前核对工作目录、`git status --short --branch`、来源提交和相对 `origin/main` 的差异；从已提交源码构建，交付注明正式或预览、分支和提交。正式构建不得直接使用预研 worktree，既有签名发布工作流仍只允许 `main`。
+- 课表、任务、学习通基础作业、快递和 AI 已纳入正式开发范围。默认的修复、推送、打包请求针对正式线，授权范围沿用上文。
+- 未开放的平台、界面试验和社交功能使用独立分支与 worktree。用 `git worktree list` 和 `git branch -avv` 核对实际位置，不依赖历史分支名。正式修复可同步到预研分支，日常分支不合入整条预研线。
+- 预研分支仅按明确要求推送。开放功能需单独授权、整理差异、验收并通过 PR 合入。合入、正式签名和公开发布分别确认。
+- 交付安装包前核对目录、工作区状态、来源提交和相对 `origin/main` 的差异。从已提交源码构建，注明正式或预览、分支和提交。正式包不从预研工作树构建，签名发布工作流只允许 `main`。
+
+## 代码与测试入口
+
+Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试见 [JVM 与 Robolectric](app/src/test/java/cn/courselens)、[设备专项](app/src/androidTest/java/cn/courselens) 和 [纯 Java 业务回归](tests)。下表按改动定位入口，完整命令见[本地检查](#本地检查)。
+
+| 改动 | 主要实现 | 相关测试 |
+| --- | --- | --- |
+| 主页面与返回 | `PrimaryPage`、`AppNavigation`、`SideNavigation`、`MainActivity`、`ParcelActivity` | `AppNavigationTest`、`SideNavigationTest`、`AiChatControlsTest` |
+| 外观与动效 | `Appearance`、`SecondaryUi`、`Motion` | `ThemeMotionTest`、`MotionSystemTest`、`AccentAndProviderTest` |
+| 课程、调课与周视图 | `Course`、`CourseAdjustment`、`CourseDisplay`、`ClassTimes`、`TimetableAxis` | `run_checks.py`、`TimetableAxisTest`、`TimetableOpenTest` |
+| 考试记录与周内排布 | `ExamRecords`、`TimetableExams`、`TimetableWeek` | `ExamRecordsTest`、`TimetableExamsTest`、`TimetableExamTest`、`ManualExamAndControlsTest` |
+| 多课表、编辑与清空 | `Timetables`、`TimetableStore`、`TimetableWrite` | `TimetableEditsTest`、`TimetableStoreTest`、`DataManagementTest` |
+| 学校与网页来源 | `SchoolAccount`、`SchoolClient`、`WebCourseParser`、`WebTimetableSync` | `GenericWebCourseTest`、`WebTimetableSyncTest`、`TimetableSyncIntegrationTest` |
+| 课表合并与写入 | `TimetableSnapshot`、`TimetableSync`、`TimetableSyncStore` | `TimetableSyncTest`、`TimetableSyncStoreTest`、`TimetableSyncIntegrationTest` |
+| 聊天历史与长列表 | `AiHistory`、`AiChats`、`TaskList`、`TaskPage` | `AiHistoryTest`、`AiChatsTest`、`LongListChecks` |
+| 聊天请求与回复 | `AiChats`、`AiTurn`、`DeepSeekClient` | `AiTurnTest`、`AiChatsTest`、`DeepSeekStreamTest`、`DeepSeekAssistantTest` |
+| AI 供应商与操作确认 | `AiProviders`、`DeepSeekClient`、`DeepSeekPlan`、`AiModulePlan`、`JsonFields` | `AiProvidersTest`、`DeepSeekPlanTest`、`AiModulesIntegrationTest` |
+| AI 任务与快递操作 | `AiModulePlan`、`AiTaskPlan`、`AiParcelPlan` | `AiModulePlanTest`、`AiModulesIntegrationTest`、`TaskMutationTest` |
+| 任务列表与截止时间 | `TaskList`、`TaskDeadline`、`TaskPage` | `TaskListTest`、`TaskDeadlineTest`、`TaskPageDesignTest`、`TabStartupChecks`、`LongListChecks` |
+| 任务编辑、删除与恢复 | `TaskPage`、`TaskChange` | `TaskChangeTest`、`TaskMutationTest`、`TaskPageDesignTest`、`DataManagementTest` |
+| 学习通刷新与缓存 | `TaskRefresh`、`ChaoxingClient`、`ChaoxingCache`、`TaskMatches`、`AtomicStorage` | `TaskStorageTest`、`TaskRefreshTest`、`TaskMatchesTest`、`ChaoxingDeadlineTest` |
+| 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`ParcelWidget`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
+| 备份与启动恢复 | `BackupCrypto`、`LocalBackup`、`AtomicStorage`、`MorrowApplication` | `LocalBackupTest`、`DataManagementTest` |
+
+## 考试记录与课表
+
+- 每份课表的 `aiExams` 保存手动考试记录，不自动查询或同步学校考试。`ExamRecords` 统一校验读取、AI 提议和备份导入。日期必填，时间可未知，保留旧记录缺省的 `end_time`。最多 500 条，达到上限仍可修改和删除。
+- `TimetableExams` 按当前课表 ID 和原始记录复用快照。单条删除与全部清空先确认，写入前复核快照，失败尝试回退并提示结果。读取异常时保留原记录，课程仍可见，考试列表提示错误。用户仍可确认清空。
+- `TimetableWeek` 按开学日和周次确定日期列，`TimetableAxis` 按作息定位卡片。时间未知的考试仅在日期标记和详情中展示，缺少结束时间时注明待定。考试和重叠课程分列，跨节次不插入课间行，课外考试保留边界空间。卡片保留实际时间和可换行名称。
+- 切周同步调整网格高度。复用课表页面时核对考试和作息，重新挂载后完成 `WeekPager` 布局。隔离包 `aiOnly` 中的 `TimetableReturnChecks` 检查返回后的首次横滑，`manualExamOnly` 检查手动删除、取消与课程保留。
 
 ## AI 助手
 
+### 配置与发送
+
 - AI 页没有当前 API 配置时显示「前往配置」引导，普通聊天、临时聊天和已有历史均覆盖；发送时发现缺少配置也直接进入 API 配置页。返回聊天复用原页面、草稿与选区，配置保存后移除引导，删除最后一份配置后恢复引导。读取失败显示检查配置提示，保留原配置。`AiSetupGuideTest` 覆盖引导、保存返回、取消、删除后回显及读取失败；供应商加密存储与真实联网另行验收。
+- `AiProviders` 使用 `ai_providers` 保存供应商配置与密钥，旧版 `deepseek_key` 仍可读。密钥不进入备份、日志、课表或对话。发送时，当前课表、有效单次调整、手动考试、任务、快递及最近对话发往所选 API，界面提示数据范围和费用。
+- API 配置支持最多 20 份供应商配置，包含可编辑的名称、HTTPS 基础地址、模型、协议、推理能力与密码遮罩下的原密钥，可新增、选择、编辑及确认删除。配置和密钥整体使用 Android Keystore + AES-GCM 加密并原子保存；首次从原 DeepSeek 密钥构造默认配置，持久化后保留其他配置，删除旧 DeepSeek 配置同时移除旧密钥。请求开始时固定所选配置，禁止跟随 HTTP 重定向，不向其他供应商转发已有远端文件 ID。DeepSeek 附件保留 Files API；兼容接口采用压缩图片 data URL，受现有聊天容量上限约束。参照 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 和 [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat)。
+- API 添加页提供 DeepSeek、通义千问、智谱 GLM、Kimi、豆包及硅基流动预设，并提供空白自定义配置；预设只填表，不自动保存、选择、发请求或改写已有密钥。豆包需填账号已开通的模型 ID，其余预填模型也可编辑。地址参照 [百炼](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)、[智谱](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)、[Kimi](https://platform.kimi.com/docs/api/overview)、[火山方舟](https://console.volcengine.com/ark/region:cn-beijing/docs/text-generation)、[硅基流动](https://docs.siliconflow.cn/docs/api/chat-completions-post)。兼容接口默认关闭推理强度参数，避免将供应商特有字段混用。各平台实际账号调用需单独验证。
 
-- AI 与课表底栏切换保留聊天草稿、滚动及正在生成的回复；考试按真实时间放在对应日期列，与重叠课程分列；连续考试直接跨原有节次，课间不插入额外行或时间列表；课表范围外的考试保留边界展示空间，实际时间写在卡片中，不单独增加考试时间轴。考试名称与详情按课程字号连续排版，名称可充分换行。未知开始时间仅在日期标记及详情显示，未知结束时间明确标注；可选 end_time 保留旧考试数据兼容。切周同步调整网格高度，课表缓存检查考试和作息变化。缓存课表重新挂载时须让 WeekPager 完成布局，避免首次横滑才重置位置。回归包含 `TimetableExamTest` 与隔离包 `aiOnly` 仪器检查；`TimetableReturnChecks` 覆盖 AI 返回后的首次左右滑动。
+### 聊天与附件
 
-- 聊天主界面顶部提供统一侧栏、独立临时聊天和菜单；强度通过输入框内轮盘选择。AI 主页面返回直接退出，课表右上角菜单不再重复提供 AI 入口；发送和停止共用居中的 ImageButton，强调色统一使用 PRIMARY；思考强度使用保持键盘的分档滑杆浮层，粉色填充跟随滑块，切换沿用 Motion 动效；加号菜单不夺取输入焦点或收起键盘。侧栏与底栏共用四项导航的描边 / 实心图标，未选中弱化，选中使用前景色；侧栏合并模块导航与项目聊天列表，底部左侧新聊天、右侧头像设置；项目菜单进入独立项目列表与新建页。临时聊天仅存内存，不读取已有项目记忆，不写入聊天历史；切回普通聊天或进程结束后清除。已移除应用内语音识别、麦克风按钮、设置入口及识别活动声明；不申请 RECORD_AUDIO。附件加号提供拍照、照片、文件与强度入口；手机信息与相机权限统一在设置 → 权限管理。菜单使用共享 MotionOverlay，左下方覆盖加号，去除空白底栏和 × 控件，原加号位置的重复触摸由覆盖面板处理；重复点击加号或收起键盘关闭；强度档位同步更新轮盘指针。图片直接上传 DeepSeek Files API，文件 ID 随多模态消息发送，上传在按发送时发生，失败可重试，远端文件 30 天自动过期。图片不再需要 OCR 插件；单图限 8 MB / 3200 万像素，文件读取限 10 MB；UTF-8 文本和 DOCX 提取正文（最多 64000 字），PDF 由系统渲染为图片（最多 4 页），每次最多 4 个手选附件或页面，独立于 2000 字输入框。聊天长按确认后可删除，保留项目记忆；最后一个聊天删除后补空聊天。所有主页面与二级页使用共享顶部边距，主页面大字号标题放到按钮下方；菜单不改变输入框行数。主题默认粉色，用户可在外观选择强调色，删除动作保留警示色。用户消息使用主题浅粉气泡，助手正文无背景框；标题按级别区分字号和粗细，正文、加粗与等宽代码分别呈现，流式与历史消息使用同一排版。对话滚动层铺满聊天页面，允许文字滚入顶部按钮和输入框后方；上下渐变保留透明度，不以实色区域截断正文，首尾仍留有完整阅读的滚动空间。考试详情与考试记录提供手动删除，确认时校验当前课表和完整记录快照，保存成功后刷新课表及小组件。具体周次按钮保持无阴影；任务分类采用字段内的下拉箭头，课程选择复用强调色菜单相同的锚点浮层，保持草稿和输入焦点、右侧标记当前分类。未显示键盘时输入框收成单行胶囊，显示键盘后展开工具区；切换保留草稿与选区，菜单不改变展开状态。流式回复期间发送按钮切换为停止，取消后的工具建议不能执行；用户向上阅读时不强制滚到末尾。
+- AI 主页面返回直接退出。侧栏与底栏共用四项导航，侧栏还展示项目聊天、新聊天和设置。项目菜单进入项目列表与新建页。切换底栏保留聊天草稿、滚动和生成状态，从侧栏设置返回时恢复原聊天和选区。
+- 临时聊天仅存内存，不读项目记忆、不写历史，切回普通聊天或结束进程后清除。普通聊天长按确认后可删除，保留项目记忆，最后一个聊天删除后补空聊天。
+- `AiHistory` 初次打开只排版最近 32 条消息。向前翻阅时另显示一组最多 32 条的历史消息，保留当前回复与输入框，回到最新消息后释放旧控件。连续发送时按批次重建最近的对话视图。显示范围不影响本地记录和 `AiTurn` 的请求范围。
+- `AiChats` 保存时复制可变 JSON 容器，附件字符串直接复用。正常情况下正文和推理内容一起保存，超出容量时尝试仅保存正文。
+- 输入框随键盘展开工具区，切换保留草稿与选区。发送和停止共用按钮，取消后不执行工具建议。强度滑杆使用主题强调色并同步轮盘。加号菜单复用 `MotionOverlay`，提供拍照、照片、文件与强度入口，保留焦点、键盘与输入框行数，再次点击或收起键盘时关闭。不申请 `RECORD_AUDIO`。
+- 用户消息使用主题气泡，助手正文无背景框，标题、加粗与等宽代码分层排版。流式和历史消息共用排版。对话可滚入顶部按钮和输入框后方，保留透明渐变与首尾阅读空间。向上阅读时不强制滚到末尾。
+- 图片在发送时按所选协议处理。DeepSeek 文件上传失败可重试，按服务器返回的 `expires_at` 判断文件 ID 有效期，未返回时本地按 30 天估算。单图限 8 MB / 3200 万像素，文件读取限 10 MB。UTF-8 文本和 DOCX 最多提取 64000 字，PDF 最多渲染 4 页，每次最多选择 4 个附件或页面，独立于 2000 字输入框。
+- 设置直接提供 API 配置、项目记忆和数据说明。手机信息与相机权限在设置 → 权限管理。拍照使用 CameraX 1.4.2（兼容当前 compileSdk 34）的应用内底部取景面板，按需请求相机权限；取景不显示操作提示，PreviewView 提供双指缩放和轻点对焦，支持前后镜头切换。离开应用或关闭面板释放相机；照片只存私有缓存，读取后清理。附件显示缩略图，点开可在应用内缩放、拖动与双击还原。真实相机需手机验收。参见 [CameraX 架构](https://developer.android.com/media/camera/camerax/architecture)。
+
+### 上下文与操作
+
+- `AiTurn` 负责单次请求的消息范围、回复校验和建议操作。只有校验未通过时才追加一次纠正请求，纠正消息不写入聊天记录。网络错误直接返回，取消后丢弃迟到的建议。`AiTurnTest` 通过模拟响应验证这些行为，不联网。
+- `MainActivity` 负责更新界面与确认操作。聊天请求和确认窗口共用 `AiTurn.Baseline`，包含 `TimetableSnapshot`、原始考试记录和仅用于本机校验的学习通缓存引用。完成回调核对请求和聊天页面，执行建议前再次检查课表与考试数据。`TimetableStore` 通过 `TimetableSnapshot.matchesStored` 核对页面内容和本地记录，避免旧页面确认操作时覆盖其他入口的编辑。
 
 - 普通对话使用流式文本，应用变更通过工具调用单独解析和确认；DeepSeek 强度分别对应关闭思考与 low/high/max，兼容协议仅在配置声明支持时传递 none/low/medium/high。聊天、项目和项目记忆保存在私有 `ai_chats` 偏好中，跨重启保留；每次请求使用最近32条消息及当前项目记忆，并由设备时钟即时提供日期、时间、星期、时区与偏移量。手机上下文另含机型、Android 版本、电量；日历与通知分别启用并取得系统授权后才在发送时读取，日历范围为昨天起未来 30 天 / 最多 100 条，通知仅当前最多 20 条且屏蔽验证码正文。独立 AI 通知监听器不复用或改变快递监听行为。MediaProjection 屏幕共享每次由系统授权，使用前台服务、持续通知和停止入口；只在内存保存最近外部画面，返回 Morrow 时暂停更新，发送问题时上传该快照并附捕获时间，停止共享清空帧，不自动重启或持久化投屏令牌。项目记忆可编辑、清空，模型可按用户授权自主追加、去重、替换和清空项目记忆，显示保存状态并提供一次撤销；写入前比较项目及记忆快照，临时聊天不保存长期记忆，凭据和验证码不得自动记忆。网络响应与工具参数仍在本机校验，不直接执行模型返回的文本。
-
-- 底部 AI 与课表、任务、快递并列；跨模块请求提供当前本机任务和快递快照。任务操作沿用 TaskPage 的串行保存、账号隔离与恢复历史；快递沿用 ParcelRepository 的校验、去重、恢复、通知和组件更新。目标变化时拒绝写入。平台任务只变更本机记录，不代表向学习通提交作业。缺少手机读取授权时直接请求系统日历、通知或屏幕共享权限，返回后继续原问题，不跳转 Morrow 权限页。手机操作经确认后使用原生 Intent 打开已安装应用、设置、拨号器、闹钟、计时器，或调整媒体音量；不直接拨出电话，闹钟与计时器保留系统确认界面，不支持任意第三方界面点击，不让模型接触密码或密钥。
-- API 配置支持最多 20 份供应商配置，包含可编辑的名称、HTTPS 基础地址、模型、协议、推理能力与密码遮罩下的原密钥，可新增、选择、编辑及确认删除。配置和密钥整体使用 Android Keystore + AES-GCM 加密并原子保存；首次从原 DeepSeek 密钥构造默认配置，持久化后保留其他配置，删除旧 DeepSeek 配置同时移除旧密钥。请求开始时固定所选配置，禁止跟随 HTTP 重定向，不向其他供应商转发已有远端文件 ID。DeepSeek 附件保留 Files API；兼容接口采用压缩图片 data URL，受现有聊天容量上限约束。参照 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 和 [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat)。
-- 共享独立主操作占满内容宽度，成组的保存、删除、取消、恢复等操作使用 `SecondaryUi.actionRow` 横排并保留 48dp 触控高度；API 编辑、项目记忆、快递读取与提醒复用该布局。聊天侧栏进入设置须记录 AI 来源，返回时复用原聊天及草稿；不保留应用内语音识别入口。
-- 全局操作检查包括 `AiModulePlanTest`、`AiModulesIntegrationTest`、底部/侧栏导航测试；Windows 文件替换测试复用 `DataManagementTest.AtomicRename`。
-
-- 目前接入 DeepSeek Chat Completions，以用户自行提供的 API 密钥认证；密钥用 Android Keystore 加密保存在 `deepseek_key` 中，可在助手设置中删除，不进入备份、日志、课表或对话。发送时将当前课表、有效单次调整、当前课表的手动考试记录、任务与快递数据及最近对话发给 DeepSeek；界面需明确告知和提示费用。
-- 考试记录保存在对应课表偏好的 `aiExams`，日期必填，时间可未知；数据管理可单独清空。它不代表学校考试查询，也不自动同步。模型只能提出一个操作，所有添加、修改和删除都先展示并确认；应用校验字段、节次与日期，确认前检查当前课表和快照是否变化，保存失败时尝试恢复原数据。修改或删除课程可能使单次调整失效，须提示。
-- 执行 `DeepSeekPlanTest`、`DeepSeekAssistantTest` 和相关界面测试；真实 DeepSeek 连接、密钥加密与设备键盘交互需另行验收。模型回复可能出错，不能把自然语言回答或确认前的建议当作已执行结果。
-
-- 设置移除重复的 AI 助手跳转，直接提供 API 配置、项目记忆及简要数据说明。拍照使用 CameraX 1.4.2（兼容当前 compileSdk 34）的应用内底部取景面板，按需请求相机权限；取景不显示操作提示，PreviewView 提供双指缩放和轻点对焦，支持前后镜头切换。离开应用或关闭面板释放相机；照片只存私有缓存，读取后清理。附件显示缩略图，点开可在应用内缩放、拖动与双击还原。真实相机需手机验收。参见 [CameraX 架构](https://developer.android.com/media/camera/camerax/architecture)。
-
-- 外观提供十种强调色（默认粉色），选择保存在独立偏好键 `accentColor`。共享 `Appearance` / `SecondaryUi` 与主题属性统一控制按钮、焦点边框、原生控件、选中面和聊天气泡；黑色在深色模式下使用浅色前景，明暗模式分别配置对比。切换重建后保留外观页和普通聊天草稿、选区。
-- API 添加页提供 DeepSeek、通义千问、智谱 GLM、Kimi、豆包及硅基流动预设，并提供空白自定义配置；预设只填表，不自动保存、选择、发请求或改写已有密钥。豆包需填账号已开通的模型 ID，其余预填模型也可编辑。地址参照 [百炼](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)、[智谱](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)、[Kimi](https://platform.kimi.com/docs/api/overview)、[火山方舟](https://console.volcengine.com/ark/region:cn-beijing/docs/text-generation)、[硅基流动](https://docs.siliconflow.cn/docs/api/chat-completions-post)。兼容接口默认关闭推理强度参数，避免将供应商特有字段混用。各平台实际账号调用需单独验证。
+- `AiModulePlan` 按操作类型解析建议。`AiTaskPlan` 只向新请求提供手动任务及可见课程的任务，预览与写入使用同一份校验结果。平台任务在确认前和写入缓存前核对账号，只修改本机记录，不向学习通提交作业。`AiParcelPlan` 在数据库事务内检查原快递快照，复用 `ParcelRepository` 保存和删除。目标已变化时拒绝写入。
+- 用户确认后，`AiChats.Destination` 记录原项目和聊天。任务与快递的异步结果写回原聊天，不切换当前选择。原聊天已删除或临时聊天已关闭时丢弃回执。操作成功与否以任务缓存或快递数据库的写入结果为准。
+- 缺少手机读取授权时直接请求系统日历、通知或屏幕共享权限，返回后继续原问题，不跳转 Morrow 权限页。手机操作经确认后使用原生 Intent 打开已安装应用、设置、拨号器、闹钟、计时器，或调整媒体音量；不直接拨出电话，闹钟与计时器保留系统确认界面，不支持任意第三方界面点击，不让模型接触密码或密钥。
+- 每次最多提出一个操作。课程与考试变更先展示并确认，检查字段、节次、日期和当前课表快照，保存失败尝试恢复。修改或删除课程可能使单次调整失效时须提示。不能将自然语言回答或尚未确认的建议视为已执行。
+- 相关测试包括 `DeepSeekPlanTest`、`DeepSeekAssistantTest`、`AiModulePlanTest`、`AiModulesIntegrationTest` 和导航测试。实际供应商请求、设备密钥加密和键盘交互另行验收。
 
 ## 本地加密备份
 
@@ -49,13 +86,20 @@
 - `LocalBackup` 显式列出可导出的偏好键，沿用课表、调整、考试、账号隔离任务缓存和 Room 快递记录格式，包括删除历史与通知去重。包含主题、强调色、更新开关及快递设置；不包含学校 / 学习通凭据、API 配置、聊天、网页会话、系统授权或桌面绑定。已有凭据不被恢复覆盖；其他设备上的学习通缓存需登录相同账号后查看。
 - 导入先在后台解密并复用业务解析器校验完整内容，再明确确认覆盖。确认后用随机本机秘密重新加密待恢复数据，该秘密复用 `DeepSeekKey` 的 Keystore 包装，放入独立偏好；关闭进程，用户重新打开时执行。`MorrowApplication.onCreate` 在业务组件与后台任务初始化前等待恢复线程；WorkManager 复用官方按需初始化方式，移除自动初始化器并提供默认 Configuration，避免旧页面 / 请求回写；普通启动没有待恢复文件时只检查文件存在性。
 - 写入前用 AtomicFile 保存加密的完整回退日志，数据库写入使用 Room 事务。失败立即回退；进程中断后先依据日志回退，完成前不启动业务组件。日志与待恢复文件均在 noBackupFilesDir，不提交、不通过系统备份。若存储持续失败而不能回退，保留日志并阻止业务启动，释放空间后重试，不能清空应用数据。成功或回退后重排提醒、取消旧通知并刷新小组件。
-- 回归为 `LocalBackupTest`，涵盖密文往返、随机化、密码错误、篡改、截断、未知版本、路径边界、敏感配置排除、多课表、任务和删除快递、写入故障回退及启动中断恢复。真实设备仍需验证 Android Keystore、系统文件提供器、关闭重启、低空间和跨设备迁移；JVM 合成测试不能代替这些验收。
+- 待恢复文件或回退日志仍在时，禁止再次准备恢复，以免替换原密钥。写入回退日志失败时取消本次导入。启动时只要有日志，就优先回退，回退再次中断仍保留日志。完成后先清除待恢复文件，再清除回退日志，防止重复导入。
+- 回归为 `LocalBackupTest`，涵盖密文往返、随机化、密码错误、篡改、截断、未知版本、路径边界、敏感配置排除、多课表、任务和删除快递、日志写入失败、恢复中断、回退再中断及损坏日志。真实设备仍需验证 Android Keystore、系统文件提供器、关闭重启、低空间和跨设备迁移；JVM 合成测试不能代替这些验收。
 
 ## 任务与学习通
 
 - 学校账号、学习通账号与 API 配置复用二级页、表单字段及底部固定操作区；学习通账号不再使用登录对话框，离开时清空密码并解除该页防截屏标记，验证中禁止返回，验证失败保留原配置。
 - 账号验证成功后才使用 Android Keystore 加密保存凭据；密码不回填、不记录日志或导出。学习通接口只信任指定域名和标准端口，禁止跨域转发凭据；错误信息不暴露响应、地址、Cookie 或签名。
-- 先读取本机缓存，刷新失败保留任务；网络响应须与最新本地数据合并，不能覆盖用户编辑、删除、恢复或设置。手动任务独立保存，切换账号不影响；课程关闭时隐藏其任务，重新开启可恢复。
+- 学习通支持主动刷新、课程名称与作业展示、按账号离线保存。先读取本机缓存，刷新失败保留任务；网络响应须与最新本地数据合并，不能覆盖用户编辑、删除、恢复或设置。手动任务独立保存，切换账号不影响；课程关闭时隐藏其任务，重新开启可恢复。
+- `TaskChange` 让表单和 AI 共用字段校验、记录匹配和保存逻辑。修改、删除、恢复和重新打开任务时核对最新记录，包括截止时间编辑标记与删除时间。过期表单保留草稿。`ChaoxingCache.update` 和 `mergeAndSave` 在同一进程内串行完成读取、更新与保存，缓存已清空时不从旧页面重建任务列表。
+- `ChaoxingCache.beginRefresh` 为每次请求建立独立标识。同一账号只允许最近一次请求提交一次，清空任务时所有旧请求失效。保存失败后重试会重新读取本机编辑。`TaskStorageTest` 覆盖乱序响应、跨账号隔离、重试和清空后重建。
+- `AtomicStorage` 限制任务缓存和旧版 `.bak` 文件大小，每个文件最多 10 MiB。缓存写入前按读取规则校验字段。任务和恢复文件都在写入后分块核对内容，避免文件替换失败时误报成功。
+- `TaskMatches` 为每门课程建立作业标识和原始标题索引，标识重复时不靠标题猜测。合并时，只有至少一方缺少标识且新旧两边标题均唯一，才按标题匹配。刷新计数与单条编辑沿用相同的课程匹配规则。
+- `TaskList` 在任务工作线程上筛选、解析截止时间、排序和分组，最近截止卡片与每行共用同一份结果。仅翻页和跳页可以复用同一份排序结果。本机或平台快照被替换、年份变化时重新准备，倒计时在绑定行时按当前时间计算。已交给界面的缓存快照只替换、不原地编辑。主线程分帧创建控件，切换列表时读取当前滚动位置，刷新或关闭页面后忽略过期回调。
+- 待交任务超过 48 项时按课程分组后的顺序分页，页面上下均可翻页，点页码可跳转。跨页课程显示本页数量，最近截止卡片保留在第一页。重建时恢复页码和滚动位置，任务减少后回到有效页。隐藏页面只保留最后一次布局恢复回调。
 - 缓存沿用 schema 1 兼容旧数据，并使用 AtomicFile 保存。按课程 / 作业标识合并；失败、分页未读和无法唯一对应的数据不删除，用户明确编辑或清除的截止时间不被覆盖。
 - 按课程分组展示未完成任务，删除支持撤销和恢复，不改变平台提交状态。无年份的有效截止日期按当前年份计算倒计时，不修改原始数据；未知截止时间不显示时间行，开始时间不能充当截止时间。
 - 修改任务功能时检查 `TaskDeadlineTest`、`TaskPageDesignTest`、`ChaoxingDeadlineTest` 和相关缓存、刷新测试；第三方平台适配还需实际账号验证，本地测试不代表平台端到端通过。
@@ -67,16 +111,22 @@
 - 面向用户的名称统一为 **Morrow**，官网为 `https://morrow.xvyan.cn/`，仓库为 `fangfar/Morrow`；`cn.courselens` 包名、偏好键、签名、发布资产和工具参数保留兼容名称。
 - `app/` 维护原生 Java/View 界面；`web/` 为官网源码，`remote/` 为发布配置；业务检查在 `tests/`，Android 单元与仪器检查分别在 `app/src/test/`、`app/src/androidTest/`。生成目录与验收截图不提交。
 - README 介绍功能、安装、隐私与反馈；官网展示实际产品及下载；开发约定集中在本文，更新记录使用 Releases。历史发布说明按对应版本保留，不将新源码能力写成已发布能力。
-- 系统无衬线字体，主页面标题 24sp、二级页标题 18sp、正文 14–16sp、元信息 12–13sp；用字重、对齐和间距分层，课程分组不再套装饰性胶囊。课表周网格、课程配色与底栏直接切换保留。
+- 经典风格使用系统无衬线字体，主页面标题 24sp、二级页标题 18sp、正文 14–16sp、元信息 12–13sp。液态玻璃和暖纸沿用各自的标题尺寸与字体。各风格保留课表周网格、课程配色、底栏直接切换和清晰的课程分组。
 - 手机竖屏、原始可用宽度为 360–599dp 时，`Appearance.wrap` 在各 Activity 独立的配置上下文中统一为 400dp 设计宽度，使不同系统显示密度下的页面比例接近；保留系统字体缩放、主题和真实像素尺寸，不修改系统或 Application 的显示指标。横屏、平板及小于 360dp 的小窗口沿用系统比例；桌面组件和通知沿用宿主比例。`PhoneScaleTest` 覆盖三个 Activity、主题重建与聊天草稿、系统资源隔离及比例一致性；显示密度变化还需隔离模拟器验收，键盘、手势与其他厂商设备需另行验证。
 - Android 色板以 `values/colors.xml` 与 `values-night/colors.xml` 为准，快递色值通过资源别名复用；官网同步墨色 `#171717`、次要文字 `#626870`、浅底 `#F3F4F5`、动作蓝 `#0866D9`。仅状态和操作使用强调色，课程颜色继续承担区分课程的功能。
+- 外观提供十种强调色（默认粉色），选择保存在独立偏好键 `accentColor`。共享 `Appearance` / `SecondaryUi` 与主题属性统一控制按钮、焦点边框、原生控件、选中面和聊天气泡；黑色在深色模式下使用浅色前景，明暗模式分别配置对比。切换重建后保留外观页和普通聊天草稿、选区。
+- 独立主操作占满内容宽度。保存、删除、取消、恢复等操作共用 `SecondaryUi.actionRow`，按可用宽度和实际字号横排或纵排，保留 48dp 触控高度。具体周次按钮无阴影。任务分类下拉菜单保留草稿、焦点和选中标记。
 - 「设置 → 外观 → 页面风格」默认使用经典风格。液态玻璃由 `SecondaryUi` 提供浅深色材质和共用控件，正文使用实色表面，主控件使用单色。悬浮底栏通过 `GlassBackdrop` 在 Android 13 及以上且硬件支持时采样页面，其他环境使用半透明材质。选择保存在本机 `appSettings.pageStyle`，与明暗模式和强调色独立。
-- 「暖纸」使用象牙色画布、线条图标与宋体阅读排版，深色沿用暖灰色系。中文衬线字体随应用提供，来源为 [Noto Serif CJK SC 2.003](https://github.com/notofonts/noto-cjk/releases/tag/Serif2.003)，许可随 APK 放在 `assets/licenses/noto-serif-cjk.txt`。
+- 启动图标的原图保存在 `app/artwork/launcher_art.png`，APK 只打包 `drawable-nodpi/launcher_art.webp`。更新时保持原始分辨率，使用无损 WebP。`UiConsistencyTest.adaptiveLauncherPreservesOriginalArtwork` 校验自适应图标加载和解码像素。比较 APK 大小时，使用相同构建类型与独立的全新输出目录，避免增量打包留下的空隙干扰结果。
+- 「暖纸」仅对固定标题使用宋体，深色沿用暖灰色系。日期、课表摘要、课程与任务名称、AI 回复及其他动态文字使用系统字体，保留原字号和行距。动态文字即使碰巧与固定标题重名，也不要调用 `paperTitle`。
+- 固定标题清单位于 `app/src/main/res/values/paper_titles.xml`。新增或修改固定标题时同步更新清单，在安装了 `fonttools==4.67.0` 的环境运行 `python app/artwork/build_paper_font.py`，再用 `python app/artwork/build_paper_font.py --check` 核对。将生成的 `res/font/paper_titles.otf` 一并提交。常规构建直接使用此文件，无需安装字体工具。完整原字体仅在 `app/artwork/` 中保留，来源为 [Noto Serif CJK SC 2.003](https://github.com/notofonts/noto-cjk/releases/tag/Serif2.003)，许可随 APK 放在 `assets/licenses/noto-serif-cjk.txt`。
 - 复用 `SecondaryUi` 的尺寸常量、按钮、焦点和弹窗：间距按 4dp / 8dp 网格，普通操作至少 48dp，主要表单输入与课程选择控件至少 56dp；普通卡片使用 16dp 内边距与圆角，大面板使用 24dp 圆角。方形组件保持 1:1，横向区域由父容器宽度及内容决定尺寸；桌面组件按系统分配尺寸适配。Web 点击范围至少 44px，内容变窄时换行或纵向排列。动效沿用 `Motion`，遵循系统关闭动画及网页减少动画设置。
 - 空状态提供清楚的状态和可执行操作；删除重复标题、标语与操作说明，不删除错误恢复、隐私、授权、数据覆盖提示和无障碍名称。总设置一级页依次按课表、AI 助手、外观与桌面、隐私与数据、关于分组，设置项只显示名称，不显示下方说明；模块配置继续由各模块菜单直接进入。
 - UI 修改同时验证原调用方、返回来源、草稿、滚动与状态恢复。可用 `UiConsistencyTest`、`TaskPageDesignTest`、`ParcelPageDesignTest` 和 `ModuleSettingsStyleTest` 覆盖布局及本机交互；原生 Canvas 渲染不能代替设备手势、键盘、系统安装器或真实启动器验收。截图使用合成数据，输出至仓库外；官网三张截图由 `UiConsistencyTest.productScreensUseSyntheticDataAndKeepActions` 的 360dp / xhdpi 场景生成，不使用私人课表。
 
 ### 交互与动效
+
+- 底栏、侧栏、独立快递页和 `OPEN_TAB` 共用 `PrimaryPage` 的编号、标签和图标。课表、任务、快递、AI 分别沿用 0、1、2、3。收到同一目标时，仅当主页面已显示才忽略重复跳转。若设置页仍在前台，应返回对应主页面。重建时兼容旧版 Bundle 键。
 
 - 保留现有导航、返回来源、滚动位置、编辑草稿和无障碍焦点；删除数据分别确认，失败保留原数据。弹窗、按钮和动效复用 `SecondaryUi`、`Motion` 及现有面板组件，遵循系统动画设置。
 - 三套页面风格共用 `Motion.Profile` 和可中断的进度控制。设置 → 外观 → 减少动态效果保存在本机 `appSettings.reduceMotion`，与风格、明暗、强调色独立。系统动画关闭时直接到达终态，拖动和键盘仍跟手。手动换色仅在内存短暂保留外观页画面，避免采集其他页面。手动切换外观后保留一级设置与外观页滚动位置。
@@ -84,18 +134,24 @@
 - 课程详情保留半屏；选择面板挂载在外层 `windowContent`，系统栏和键盘边距只处理一次。拖动、预测性返回和嵌套面板须支持取消，已改草稿退出前确认。
 - 界面变更运行相关 `UiConsistencyTest`、`TaskPageDesignTest`、`PopupGeometryTest` 或 `MotionSystemTest`；JVM 检查不代替设备手势、键盘、系统安装器或真实启动器验收。
 
+### 本地检查
+
 安装 JDK 17、Python 3、Android SDK 34 与 build-tools 34.0.0。配置 `ANDROID_HOME`，或在被忽略的 `local.properties` 指定 `sdk.dir`。
 
 ```powershell
+python tests/CheckScopeTest.py
+python tests/RemoteConfigChecksTest.py
 python tests/run_checks.py
 python tests/ReleaseChecksTest.py
 python tests/SigningChecks.py
-.\gradlew.bat --no-daemon -PqaBuild assembleDebug :app:assembleLiteDebugAndroidTest :app:lintLiteDebug
+.\gradlew.bat --no-daemon -PqaBuild :app:assembleLiteDebug :app:assembleLiteDebugAndroidTest :app:testLiteDebugUnitTest :app:lintLiteDebug
 ```
 
-Linux 使用 `python3` 和 `sh gradlew`。`run_checks.py` 是本地与 CI 共用的 Java 业务回归入口，另含本实验的学习通解析检查；Gradle 单元测试的 `NO-SOURCE` 不代表它们通过。
+Linux 使用 `python3` 和 `sh gradlew`。`run_checks.py` 编译并执行 `tests/*Test.java`。`javac` 根据引用查找业务源码，脚本从编译结果识别测试包名。`:app:testLiteDebugUnitTest` 另行执行 `app/src/test/` 下的 JUnit 与 Robolectric 测试。设备专项需安装 QA 主包和测试包后运行。
 
-普通贡献者使用 `-PqaBuild`：Debug 包名为 `cn.courselens.qa`，使用开发签名；测试数据在测试 APK 中，Release 变体禁用。正式构建保持 `cn.courselens`，必须提供既有签名密钥并通过固定证书检查。
+Windows 上运行涉及 `AtomicFile` 覆盖已有文件的 Robolectric 测试时，可复用 `DataManagementTest.AtomicRename` 模拟 Android 文件替换行为。保留写入失败、重试与数据恢复断言。偏好保存与回退失败可用 `FailingPreferences` 注入。
+
+本地验证使用 `-PqaBuild`，Debug 包名为 `cn.courselens.qa`，使用开发签名，Release 变体禁用。正式构建保持 `cn.courselens`，必须提供既有签名密钥并通过固定证书检查。
 
 ## 快递中心
 
@@ -120,10 +176,16 @@ adb -s SERIAL shell am instrument -w -e parcelOnly true cn.courselens.qa.test/cn
 
 ## 多份课表与学校适配
 
+- `TimetableStore` 绑定打开时的课表 ID。`MainActivity` 启动、切换课表和 `CourseWidget` 渲染共用 `read()`，组件点击携带读取时的 ID。首次启动按当天日期确定教学周，切换课表时恢复该课表的显示周次。
+- 手动编辑课程、开学日期、作息或调课时，表单打开后保留 `TimetableSnapshot`。保存前核对当前课表和本地记录，只写入本次编辑的字段。写入失败保留草稿。清空前再次核对课表、备注和学校，保存成功后再退出学校账号。清空保留考试、学期、作息和显示周次。
+- `TimetableWrite` 将同一偏好文件的相关字段一起提交。提交失败时只回退本次写入的键，原先不存在的键恢复为缺失。回退失败要提示用户核对数据。学校和网页首次导入一起保存课程与来源基线，旧版导入标记由 `Timetables.imported` 统一识别。网页重新绑定后若课程合并失败，`SchoolAccount` 尝试恢复原加密地址。两个文件之间的回退无法覆盖进程突然退出的情况。
+- 仪器测试用 `NativeChecks.saveTimetableFixture` 预置合成课表。验证保存行为时通过表单提交并检查存储结果。`TimetableEditsTest` 复现跨页面编辑与课表切换，`TimetableStoreTest` 和 `TimetableSyncStoreTest` 覆盖保存故障及重试。
+
 - 当前课表 ID 和名称列表放在 `timetables` SharedPreferences；原有课表继续使用 Activity 原偏好文件，不复制或改写已有课程格式。课表右上角菜单顶部显示当前课表名称与绑定来源，提供切换课表入口；切换列表和课表管理以副文案显示来源，并标记当前项。已适配学校显示校名，已知学校的网页来源保留校名及网页导入标记，其他网页只显示站点域名，不根据用户自定义课表名猜测学校；未导入或未绑定的本地课表明确显示未绑定来源。设置中的当前课表与切换列表支持长按名称改名，名称校验沿用 1–40 个字；只更新索引，不搬移课程数据。从设置进入新增页，取消或手动创建后返回设置；首页入口返回课表页。新增课表使用独立偏好文件，课程、学期、备注、冲突选择、调课与 `classTimes` 随课表切换。小组件读取同一当前 ID，旧课表的小组件点击不会误匹配新课表。学习通账号和作业仍使用原有独立存储。
 - `ClassTimes` 以每行 `HH:mm-HH:mm` 保存作息，1–30 节，检查顺序、重叠与课程节次上界。作息页按节次显示上课 / 下课时间，使用 24 小时选择器，支持新增一节与移除末节，并沿用保存 / 放弃草稿提示。未保存该字段的旧课表沿用宿迁学院 12 节作息。新增可手动创建或选择学校导入；徐州工程学院通过个人课表接口读取已选课程及各校区日节次，支持分段周次、单双周、单周调课与无时间实践备注。不同校区作息不一致时明确拒绝合并，保留旧课表。
 - 徐工院仅放行 `jwglxt.xzit.edu.cn` 的标准 HTTP/HTTPS 端口，禁止跨域或 URL 用户信息，密码使用学校 RSA/PKCS1 协议；登录成功后按课表使用 Android Keystore 加密保存账号密码，供静默刷新，不保存 Cookie。学校自动登录客户端仍限制精确域名；为兼容其他学校的网页导入，Android 网络配置允许 HTTP，其他模块继续执行各自的地址校验。该校当前 HTTP 服务不提供传输完整性和会话保密性，登录页及 README 明示限制；HTTPS 可用后应移除此例外。
 - 使用 `-e timetablesOnly true` 运行多课表与徐工院合成专项，涵盖旧数据保留、新建与切换、重建恢复、14 节编辑与小组件、RSA/解析及域名边界；测试只使用临时合成课表，结束恢复索引。真实账号读取只验证第三方链路，不把私人课表或凭据放入测试资产。
+- `SchoolClient.refreshCourses` 和 `WebTimetableSync` 分别负责账号与网页读取，完成后统一交给 `MainActivity.completeRefresh` 核对当前页面和课表。`TimetableSync` 负责三方合并，`TimetableSyncStore` 检查请求期间的界面与存储变化，提交合并结果。课程、作息、学期、调课、来源或保护记录变化时放弃写入。更改显示周、备注或考试不影响本次同步。若页面已经落后于本地记录，重新打开该课表后再同步。
 - 学校课表同步位于课表下拉菜单的「同步课表」，课表管理页不显示刷新入口；`schoolImported` 随各课表保存，旧数据通过学校同步备注识别。每个课表绑定各自学校账号：登录成功后使用 Android Keystore 加密保存，刷新先复用当前会话，会话过期或进程重启后读取凭据静默登录；验证码、凭据失效或学校不匹配时停止后台同步并提示用户在学校账号中重新登录，不自动跳转登录页。清空当前课表时删除该课表保存的账号。同步按每份课表绑定的学校或网页来源执行，只由课表下拉菜单手动触发。导入保存未编辑的来源快照 `syncCourses`，刷新进行三方合并：来源未改动过的课程应用学校更新，用户新增、修改、删除及单次调课按课程名称整组保护；保护名称持续保存，避免学校删除后重新出现的课程被恢复。来源与本地同时出现无法可靠对应的改名时停止写入。作息被本地修改时保留，备注、学期与调整记录不覆盖。旧课表缺少来源快照时首次只建立基线，保留现有课程。课程、来源快照和保护记录同次提交，失败回滚；无效数据、空结果、同步期间课表变化或页面切换均不写入。`timetablesOnly` 同时覆盖刷新入口、后台读取、成功保存、失败保留、静默登录、验证码回退和凭据存取。
 
 - 其他学校通过「网页导入」自行登录 HTTP / HTTPS 教务网页，读取当前页及同源框架，按系统特征调用 `WebCourseParser`：新正方网格 / 列表及 kbList JSON、旧正方 Table1、强智 kbcontent、URP 合并明细表和新 URP 周掩码 JSON，通用结构分析不依赖学校 ID：根据星期标题与节次行重建普通 / 转置周网格，展开合并单元格；明细表支持表头别名、多级表头、合并行及复合上课时间列；表格外有明确课程名标记的卡片也可解析。最后保留原有通用表格作为补充。支持明确字段、合并单元格、同格多课和非连续节次，不猜测缺失周次或节次；未标明教师或教室的文字保留为原文补充并在预览展示。同格课程无法分开、星期 / 节次与位置冲突、存在未解析的周次片段时整次导入失败，不以部分结果覆盖。网页采集脚本仅对已识别的新正方 / 新 URP 页面调用对应的只读课表接口，使用同源会话，拒绝重定向并限制大小和等待时间；返回接口数据优先于同页 DOM。宿迁学院 VPN 个人课表页复用 `SchoolClient` 的 get-data / print-data 接口及 JSON 解析，仅读取对应域名的当前网页 Cookie，在内存使用后释放，不保存网页密码；其他网页按系统解析器及通用表格规则处理，识别到不支持的系统变体时停止导入。结果必须预览并核对作息后保存；空结果、解析失败或返回时课表已改变均不覆盖数据。不支持图片、Canvas、PDF 及跨域框架。网页顶部使用紧凑操作栏与网址行，正文占满剩余空间和可用宽度；开启宽视口、整页概览与双指缩放以兼容电脑端教务页面。网页提供「上一页」与「关闭网页」操作，允许 HTTP 网页及其资源，界面提示 HTTP 连接不加密。网页不注入原生桥、不读取密码、不放行证书错误、文件或外部应用跳转；WebView 保留 Cookie 与网站存储，进入 / 退出网页导入不自动清理，离开时刷新持久 Cookie；登录是否过期由学校会话策略决定。普通课表偏好只保存站点根地址；用户确认导入时，将准确课表页 URL 使用既有 SchoolAccount 的 Android Keystore + AES-GCM 加密、按课表隔离保存（不保存网页密码），用于后台手动同步。隐藏 WebView 只读取该来源同源网页及接口，复用 Cookie 与网站存储，不弹出浏览器；证书错误、跨源登录跳转或 30 秒超时均停止，原课表保留。旧网页课表需重新进入课表页并确认导入一次以绑定地址，导入会保留已有本地改动。总设置 → 数据管理 → 清理网页数据，经确认后清除所有网页导入站点的 Cookie、网站存储、HTTP 认证和缓存，不删除课表或单独保存的学校 / 学习通账号；已适配学校继续复用各课表的加密账号，学习通继续复用其独立加密凭据。
@@ -144,11 +206,18 @@ adb -s SERIAL install -r app/build/outputs/apk/androidTest/lite/debug/app-lite-d
 adb -s SERIAL shell am instrument -w -e saveOnly true cn.courselens.qa.test/cn.courselens.NativeChecks
 ```
 
-`SERIAL` 替换为已核验序列号，手机保持解锁和 App 前台。参数可换为 `manualExamOnly`（考试详情手动删除、取消、记录与课程保留）、`chatMotionOnly`（合成聊天草稿、真实键盘升降、输入框连续高度、附件菜单与设置权限入口）、`tabStartupOnly`（冷进程下 54 份合成缓存作业的首次 / 后续底栏点击、首帧及主线程停顿）、`capsuleOnly`（冷启动恢复非零筛选、加载布局变化后的首次滑动、反向取消、点击动画及底栏无水波纹）、`chaoxingOnly`（学习通只读客户端、课程开关、删除恢复与刷新保留的合成检查）、`navigationOnly`（任务页导航、紧凑操作及普通 / 大字体布局）、`choiceOnly`（课程与调课选择器、取消和草稿保留）、`dialogLayoutOnly`（普通与大字体弹窗正文、按钮分区）、`courseSlotsOnly`、`scrollOnly`、`conflictOnly`、`adjustmentOnly`、`widgetOnly`、`widgetGuideOnly`、`widgetPinOnly`、`motionOnly`、`gestureOnly`、`performanceOnly` 或 `remoteOnly`；不指定专项参数运行全量入口。`nextClassOnly` 是历史名称，首页已无下一节提示。
+`SERIAL` 替换为已核验序列号，手机保持解锁和 App 前台。参数可换为 `longListsOnly`（240 条手动任务和 480 条临时对话，检查视图数量、双向翻页和切页后的 Java 堆采样）、`manualExamOnly`（考试详情手动删除、取消、记录与课程保留）、`chatMotionOnly`（合成聊天草稿、真实键盘升降、输入框连续高度、附件菜单与设置权限入口）、`tabStartupOnly`（冷进程下 54 份合成缓存作业的首次 / 后续底栏点击、首帧及主线程停顿）、`capsuleOnly`（冷启动恢复非零筛选、加载布局变化后的首次滑动、反向取消、点击动画及底栏无水波纹）、`chaoxingOnly`（学习通只读客户端、课程开关、删除恢复与刷新保留的合成检查）、`navigationOnly`（任务页导航、紧凑操作及普通 / 大字体布局）、`choiceOnly`（课程与调课选择器、取消和草稿保留）、`dialogLayoutOnly`（普通与大字体弹窗正文、按钮分区）、`courseSlotsOnly`、`scrollOnly`、`conflictOnly`、`adjustmentOnly`、`widgetOnly`、`widgetGuideOnly`、`widgetPinOnly`、`motionOnly`、`gestureOnly`、`performanceOnly` 或 `remoteOnly`；不指定专项参数运行全量入口。`nextClassOnly` 是历史名称，首页已无下一节提示。
 
 `navigationOnly`、`choiceOnly`、`dialogLayoutOnly` 可追加 `-e normalFontOnly true`，只检查设备当前字号，不临时放大字体；未指定时仍覆盖普通与大字体。
 
 `-e glassStyleOnly true` 在新建的独立 QA 模拟器上运行。测试使用合成课表、任务、快递和聊天，覆盖设置内切换、减少动态效果、四个主页面、深色与恢复经典、时间取消和跨年微调。Android 13 及以上使用硬件渲染时验证底栏对移动内容的实际折射。验收截图保存在 QA 应用内，导出至仓库外。
+
+`longListsOnly` 在空白 QA 环境中使用内存里的合成任务和临时聊天。检查当前页控件上限及完整数据，每次翻页都核对首条任务顺序和返回最新消息后的行数。默认切换 16 次，分别在首次渲染、第 8 次和第 16 次切换后请求 GC 并记录 Java 堆占用。单独传 `-e longListSoak true` 可在同一进程中连续切换 128 次，增加第 32、64、96 次采样，最终值记录在 `afterSwitchesKiB`。比较同一设备的多个独立进程，Java 堆采样受 GC 和动画影响，不能代表进程总内存或排除泄漏。
+
+- `pageWaitMedianMs` 和 `pageWaitP95Ms` 从发起任务页切换计到翻页渲染结束并等待主线程空闲，包含 32 ms 轮询间隔的误差。`switchesMs` 包括聊天历史往返和中间采样。录制跟踪时的结果单独分析。
+- `rebuild16CpuUs` 与 `slice16CpuUs` 在同一测试线程上分别累计 16 次完整计算和复用排序后取页的 CPU 时间，单位为微秒。逐页核对两种方式的输出。这组数据只衡量列表准备成本，界面响应还受控件创建、布局、绘制和系统调度影响。
+
+默认仪器测试用 `saveTimetableFixture` 将合成课表同步写进 QA 偏好，再修改实验课教师并核对持久化的实验内容和班级。测试嵌套页面返回时等待转场结束，选择器和表单应在同一窗口。最后一步读取学校 HTTPS 登录页，不提交账号或密码，运行时需要能访问该页面。
 
 测试使用合成数据；正式 Activity 与 QA Activity 的偏好文件名不同，按实际包与文件核实。测试结束或中断后恢复并比较备份，不能仅凭测试的 PASS 推断用户数据未变化。小组件添加、尺寸和点击另在真实启动器验收，测试宿主不能替代它。
 
@@ -183,7 +252,7 @@ try {
 - `Remote configuration`：PR 只验证配置，main 上相关文件变化后部署现有 Pages；不构建或发布 APK。
 - `Prepare signed release`：仅手动选择 main，拒绝已存在标签及不递增的 versionCode，构建与验证正式 APK，生成校验文件和来源元数据，创建**草稿** Release。
 
-合入迁移 PR 后，为 main 启用 PR 与必需检查 `checks`，禁止强推；个人维护不要求第二位审批人。配置 `release` Environment 的部署分支仅允许 main，然后才放入以下 Environment secrets：
+个人维护不要求第二位审批人，App 合入走 PR 与必需检查 `checks`，禁止强推。`release` 环境只允许 `main` 部署。以下变量仅配置在签名环境中。
 
 ```text
 COURSELENS_KEYSTORE_BASE64
@@ -192,13 +261,13 @@ COURSELENS_KEY_ALIAS
 COURSELENS_KEY_PASSWORD
 ```
 
-使用既有密钥，不生成新密钥；先完成仓库外的安全备份。密钥不提供给普通检查。工作流生成后不会自动迁移私有仓库 secrets，也不执行任何发布。
+使用既有密钥，不生成新密钥；先完成仓库外的安全备份。密钥不提供给普通检查。签名工作流需手动触发，产物先进入草稿。
 
 ## 正式发布
 
 1. 合入已批准并完成适用设备验收的源码；提高 versionCode 和 versionName。保留包名、偏好名称、存储格式及签名指纹；修改存储时另做旧数据兼容检查。提前并行核对版本与标签、准备隔离模拟器及合成数据；本地独立检查与远端 CI 可并行，不重复运行已通过且源码未改变的检查。
 2. 经发布授权后，main 必需检查通过即运行 `Prepare signed release`，选择 main 和与 versionName 对应的新标签；在授权范围内处理 release 环境审核。签名构建和独立的隔离覆盖升级准备可并行，检查结果中的来源提交必须是获准提交。
-3. 核对草稿 APK、`SHA256SUMS`、`release-metadata-lite.json`、证书及使用说明，完成隔离覆盖升级验证；经明确授权后公开草稿。现有标签和 APK 不替换。
+3. 核对草稿 APK、`SHA256SUMS`、`release-metadata.json`、证书及使用说明，完成隔离覆盖升级验证；经明确授权后公开草稿。现有标签和 APK 不替换。
 4. 发布成功且 APK 可下载后，再通过 PR 更新 `remote/config.json` 中的版本、更新日志和 APK 地址，保留公告及人工维护的网盘地址。CI 成功或草稿 Release 不等于发布成功。
 5. 核验 Pages 与 Raw 均返回 200，配置与 Git blob 一致；检查 APK 下载及旧客户端更新入口。网盘分享由维护者核对内容和有效期。
 
@@ -232,6 +301,6 @@ COURSELENS_KEY_PASSWORD
 
 ## 原私有仓库归档条件
 
-从公开 main 干净检出通过构建与业务回归、关键设备验收、签名和覆盖更新验证；确认必要文件、受控发布 secrets 及密钥备份齐全后，才切换本地远程。保留私有 Git 历史的安全备份，经单独授权后保持私有并归档，不删除。
+归档前核验公开 `main` 的干净构建、业务回归、关键设备、签名与覆盖更新，确认必要文件、受控发布 secrets、密钥与私有 Git 历史的安全备份齐全。原私有仓库仅经单独授权后保持私有并归档，不删除。
 
 公开历史和 v2.6 APK 曾包含真实样例课表。新源码改为合成测试数据不会清除旧记录；历史清理及旧发布资产处理需单独评估和授权，不以镜像推送、强推或重新公开私有历史解决。

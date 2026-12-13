@@ -16,9 +16,14 @@ final class Timetables {
   SharedPreferences registry=registry(context);Map<String,String> names=new LinkedHashMap<>();names.put("",registry.getString("name.","我的课表"));
   for(String id:registry.getString("ids","").split("\n"))if(!id.isEmpty())names.put(id,registry.getString("name."+id,"课表"));return names;
  }
+ static boolean imported(SharedPreferences prefs) {
+  String notes = prefs.getString("notes", "");
+  return prefs.contains("syncSource") || prefs.getBoolean("schoolImported",
+    notes.startsWith("已从学校同步") || notes.startsWith("已从网页导入"));
+ }
  static String sourceLabel(Context context,String id){
-  SharedPreferences prefs=preferences(context,id);String notes=prefs.getString("notes","");
-  if(!prefs.getBoolean("schoolImported",notes.startsWith("已从学校同步")||notes.startsWith("已从网页导入"))&&!prefs.contains("syncSource"))return "本地课表 · 未绑定来源";
+  SharedPreferences prefs=preferences(context,id);
+  if(!imported(prefs))return "本地课表 · 未绑定来源";
   String school=prefs.getString("syncSource",prefs.getString("school","squ"));
   if(school.equals("squ"))return "宿迁学院";
   if(school.equals("xzit"))return "徐州工程学院";
@@ -31,18 +36,29 @@ final class Timetables {
  }
  static void select(Context context,String id){
   if(!names(context).containsKey(id))throw new IllegalArgumentException("课表不存在。");SharedPreferences prefs=preferences(context,id);ClassTimes times=ClassTimes.parse(prefs.getString("classTimes",""));times.validate(Course.parse(prefs.getString("courses","")));
-  if(!registry(context).edit().putString("active",id).commit())throw new IllegalStateException("课表切换未保存，请重试。");
+  new TimetableWrite(registry(context)).put("active",id).commit();
  }
  private static String checkedName(String name){name=name.trim();if(name.isEmpty()||name.length()>40)throw new IllegalArgumentException("课表名称请填写 1–40 个字。");return name;}
  static void rename(Context context,String id,String name){
   if(!names(context).containsKey(id))throw new IllegalArgumentException("课表不存在。");
-  if(!registry(context).edit().putString("name."+id,checkedName(name)).commit())throw new IllegalStateException("课表名称未保存，请重试。");
+  new TimetableWrite(registry(context)).put("name."+id,checkedName(name)).commit();
  }
  static void add(Context context,String name,String school,ClassTimes times,String term){
   name=checkedName(name);
   String id=UUID.randomUUID().toString();
-  if(!preferences(context,id).edit().putString("school",school).putString("classTimes",times.encode()).putString("term",term).putInt("week",1).commit())throw new IllegalStateException("新增课表未保存，请重试。");
-  SharedPreferences registry=registry(context);String ids=registry.getString("ids","");
-  if(!registry.edit().putString("ids",ids.isEmpty()?id:ids+"\n"+id).putString("name."+id,name).putString("active",id).commit())throw new IllegalStateException("新增课表未保存，请重试。");
+  new TimetableWrite(preferences(context,id)).put("school", school).put("classTimes", times.encode())
+    .put("term", term).put("week", 1).commit();
+  SharedPreferences registry = registry(context);
+  String ids = registry.getString("ids", "");
+  try {
+   new TimetableWrite(registry).put("ids", ids.isEmpty() ? id : ids+"\n"+id)
+     .put("name."+id, name).put("active", id).commit();
+  } catch (TimetableWrite.RollbackFailure uncertain) {
+   // The on-disk index may still reference the new table.
+   throw uncertain;
+  } catch (TimetableWrite.Failure failed) {
+   context.deleteSharedPreferences(preferenceName(context,id));
+   throw failed;
+  }
  }
 }

@@ -82,7 +82,23 @@ public class DataManagementTest {
  }
  @Test public void clearingTimetableKeepsDataManagementPage()throws Exception {
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
-   MainActivity activity=controller.get();setField(activity,"data","1|1|2|合成课程|A101|1");callInstanceMethod(activity,"menu");((View)getField(activity,"root")).findViewWithTag("data-management").performClick();View data=getField(activity,"root");data.findViewWithTag("clear-timetable").performClick();org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(Looper.getMainLooper()).idle();assertSame(data,getField(activity,"root"));assertEquals("",getField(activity,"data"));
+   MainActivity activity = controller.get();
+   activity.getPreferences(0).edit().putString("courses", "1|1|2|合成课程|A101|1")
+     .putString("notes", "合成备注").putString("aiExams", "[]").putInt("week", 6).commit();
+   callInstanceMethod(activity, "reloadTimetable");
+   callInstanceMethod(activity, "menu");
+   ((View) getField(activity, "root")).findViewWithTag("data-management").performClick();
+   View data = getField(activity, "root");
+   data.findViewWithTag("clear-timetable").performClick();
+   org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+     .getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+   shadowOf(Looper.getMainLooper()).idle();
+   assertSame(data, getField(activity, "root"));
+   assertEquals("", getField(activity, "data"));
+   assertEquals("", activity.getPreferences(0).getString("courses", null));
+   assertEquals("", activity.getPreferences(0).getString("notes", null));
+   assertEquals("[]", activity.getPreferences(0).getString("aiExams", null));
+   assertEquals(6, activity.getPreferences(0).getInt("week", 0));
   }
  }
  @Test public void browserDataIsClearedOnlyAfterConfirmationAndKeepsAccountsAndTimetable(){

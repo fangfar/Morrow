@@ -8,6 +8,8 @@ import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import java.time.LocalDateTime;
+import cn.courselens.TaskDeadline.Entry;
 import java.util.concurrent.*;
 
 @android.annotation.SuppressLint("ViewConstructor")
@@ -22,7 +24,10 @@ final class TaskPage extends LinearLayout {
  private final ScrollView pager;
  private final ScrollHeader content;
  private int[] restoredScrollY,renderRestoreY;
- private Runnable renderNext;private int renderGeneration;
+ private volatile Render renderNext;
+ private int renderGeneration, taskPageIndex;
+ private AlertDialog pageDialog;
+ private OnLayoutChangeListener pendingScroll;
  private ChaoxingClient.Work expandedTask;
  private TaskRow expandedRow;
  private AlertDialog deleteDialog,discardDialog;
@@ -37,6 +42,8 @@ final class TaskPage extends LinearLayout {
  private boolean localReady,platformReady;private long retryAfter;
  private final ProgressBar progress;
  private ChaoxingClient client;
+ private volatile ChaoxingCache platformCache;
+ ChaoxingCache platformCache() { return platformCache; }
  private volatile ChaoxingClient.Result snapshot;private ChaoxingClient.Result localTasks=new ChaoxingClient.Result();
  private LinearLayout configuration;private AlertDialog deadlineDialog;
  private EditText passwordField;
@@ -60,7 +67,7 @@ final class TaskPage extends LinearLayout {
   for(int i=0;i<scrolls.length;i++){ScrollView scroll=new ScrollView(context);scroll.setTag("task-filter-page-"+i);scroll.setFillViewport(true);scroll.setClipToPadding(false);scrolls[i]=scroll;LinearLayout list=new LinearLayout(context);list.setOrientation(VERTICAL);list.setPadding(ui.dp(16),0,ui.dp(16),ui.dp(16));list.setTag("chaoxing-results");lists[i]=list;scroll.addView(list,new ScrollView.LayoutParams(-1,-2));}
   pager=scrolls[0];content=new ScrollHeader(context,pinned,pager,ui.SURFACE,scrolls);addView(content,new LayoutParams(-1,0,1));
   snack=new LinearLayout(context);snack.setPadding(ui.dp(16),ui.dp(6),ui.dp(8),ui.dp(6));snack.setGravity(Gravity.CENTER_VERTICAL);snack.setBackground(ui.bg(ui.INK,16));snack.setVisibility(GONE);snack.setTag("task-undo-bar");FrameLayout.LayoutParams snackSize=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);snackSize.setMargins(ui.dp(16),0,ui.dp(16),ui.dp(20));content.addView(snack,snackSize);
-  if(state!=null){int[] old=state.getIntArray("filterScrollY");int index=state.getInt("filter",0);restoredScrollY=new int[]{old!=null&&old.length>0?old[Math.max(0,Math.min(old.length-1,index))]:state.getInt("scrollY",0)};}render();
+  if(state!=null){taskPageIndex=state.getInt("taskPageIndex",0);int[] old=state.getIntArray("filterScrollY");int index=state.getInt("filter",0);restoredScrollY=new int[]{old!=null&&old.length>0?old[Math.max(0,Math.min(old.length-1,index))]:state.getInt("scrollY",0)};}render();
   connected(false);if(account.configured()){chip("学习通 · 已配置",false);}loadLocal();
  }
  void setDockOverlap(int overlap){
@@ -77,15 +84,24 @@ final class TaskPage extends LinearLayout {
   @Override protected void onMeasure(int width,int height){float needed=getPaddingLeft()+getPaddingRight();for(int i=0;i<getChildCount();i++){TextView text=(TextView)getChildAt(i);LayoutParams size=(LayoutParams)text.getLayoutParams();needed+=Math.max(text.getMinimumWidth(),text.getPaint().measureText(text.getText().toString())+text.getCompoundPaddingLeft()+text.getCompoundPaddingRight())+size.rightMargin+(i>0?ui.dp(8):0);}boolean wrap=needed>MeasureSpec.getSize(width);setOrientation(wrap?VERTICAL:HORIZONTAL);for(int i=1;i<getChildCount();i++){LayoutParams size=(LayoutParams)getChildAt(i).getLayoutParams();size.leftMargin=wrap?0:ui.dp(8);size.topMargin=wrap?ui.dp(4):0;}super.onMeasure(width,height);}
  }
  private final class TaskRow extends LinearLayout {
-  final ChaoxingClient.Work work;View content,actions,divider;boolean open;
+  final ChaoxingClient.Work work;View content,divider;TaskMetadata actions;boolean open;
   final Motion.Progress expansion=new Motion.Progress(0,p->{if(actions==null)return;actions.setAlpha(p);actions.setVisibility(p==0?GONE:VISIBLE);requestLayout();});
   TaskRow(ChaoxingClient.Work work){super(TaskPage.this.getContext());this.work=work;expansion.themed(ui.motion);setOrientation(VERTICAL);}
   void expanded(boolean open){expanded(open,false);}
-  void expanded(boolean open,boolean animate){this.open=open;content.setContentDescription(work.title+(open?"，点击收起操作":"，点击展开编辑与删除"));if(android.os.Build.VERSION.SDK_INT>=30)content.setStateDescription(open?"已展开":"已收起");if(animate)expansion.to(open?1:0,open?Motion.EXPAND:Motion.COLLAPSE,false,()->{});else expansion.set(open?1:0);}
+  void expanded(boolean open,boolean animate){
+   if (open && actions.getChildCount() == 0) {
+    rowAction(actions, "编辑", () -> editTask(work));
+    rowAction(actions, "删除", () -> confirmDelete(work));
+   }
+   this.open=open;content.setContentDescription(work.title+(open?"，点击收起操作":"，点击展开编辑与删除"));if(android.os.Build.VERSION.SDK_INT>=30)content.setStateDescription(open?"已展开":"已收起");if(animate)expansion.to(open?1:0,open?Motion.EXPAND:Motion.COLLAPSE,false,()->{});else expansion.set(open?1:0);}
   @Override protected void onMeasure(int width,int height){
-   if(actions!=null){LayoutParams size=(LayoutParams)actions.getLayoutParams();int natural=0;if(expansion.value>0){actions.measure(MeasureSpec.makeMeasureSpec(Math.max(0,MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight()),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));natural=actions.getMeasuredHeight();}size.height=Math.round(natural*expansion.value);((LayoutParams)((View)content.getParent()).getLayoutParams()).bottomMargin=Math.round(ui.dp(12)*(1-expansion.value));}super.onMeasure(width,height);
+   if(actions!=null){LayoutParams size=(LayoutParams)actions.getLayoutParams();int natural=0;if(expansion.value>0){actions.measure(MeasureSpec.makeMeasureSpec(Math.max(0,MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight()),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));natural=actions.getMeasuredHeight();}size.height=Math.round(natural*expansion.value);((LayoutParams)content.getLayoutParams()).bottomMargin=Math.round(ui.dp(12)*(1-expansion.value));}super.onMeasure(width,height);
   }
-  @Override protected void onDetachedFromWindow(){expansion.set(open?1:0);super.onDetachedFromWindow();}
+  @Override protected void onDetachedFromWindow() {
+   // Settled rows keep their layout across tab switches. Only a running animation needs snapping.
+   if (expansion.running()) expansion.set(open ? 1 : 0);
+   super.onDetachedFromWindow();
+  }
  }
  private android.transition.Transition taskTransition(boolean opening){
   return ui.motion.resize(opening);
@@ -96,7 +112,7 @@ final class TaskPage extends LinearLayout {
   expandedTask=open?row.work:null;expandedRow=open?row:null;row.expanded(open,true);
  }
  private void restoreExpanded(LinearLayout list){
-  expandedRow=null;for(int i=0;i<list.getChildCount();i++)if(list.getChildAt(i) instanceof LinearLayout){LinearLayout group=(LinearLayout)list.getChildAt(i);for(int j=0;j<group.getChildCount();j++)if(group.getChildAt(j) instanceof TaskRow){TaskRow row=(TaskRow)group.getChildAt(j);boolean open=expandedTask!=null&&ChaoxingCache.find(Collections.singletonList(row.work),expandedTask)!=null;row.expanded(open);if(open)expandedRow=row;}}
+  expandedRow=null;if(expandedTask==null)return;for(int i=0;i<list.getChildCount();i++)if(list.getChildAt(i) instanceof LinearLayout){LinearLayout group=(LinearLayout)list.getChildAt(i);for(int j=0;j<group.getChildCount();j++)if(group.getChildAt(j) instanceof TaskRow){TaskRow row=(TaskRow)group.getChildAt(j);boolean open=expandedTask!=null&&ChaoxingCache.find(Collections.singletonList(row.work),expandedTask)!=null;row.expanded(open);if(open)expandedRow=row;}}
   if(expandedRow==null)expandedTask=null;
  }
  private void hideNotice(){
@@ -124,7 +140,7 @@ final class TaskPage extends LinearLayout {
  }
  private void toggleBannerDetails(){boolean open=bannerDetails.getVisibility()!=VISIBLE;bannerDetails.setVisibility(open?VISIBLE:GONE);TextView expand=banner.findViewWithTag("task-banner-expand");expand.setText(open?"收起":"展开");expand.setContentDescription(open?"收起读取说明":"展开读取说明");}
  private void undoBar(ChaoxingClient.Work work){
-  feedbackTimer.removeCallbacks(hideSnack);snack.removeAllViews();TextView label=ui.text("已删除任务",14,ui.CARD);label.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);snack.addView(label,new LayoutParams(0,-2,1));TextView undo=smallAction(snack,"撤销",()->saveChange(next->{ChaoxingClient.Work removed=ChaoxingCache.find(next.deleted,work);if(removed==null)throw new IllegalStateException("Task changed");next.deleted.remove(removed);removed.deletedAt=0;if(ChaoxingCache.find(next.items,removed)==null)next.items.add(removed);},"任务已恢复。",work.local(),this::hideSnack));undo.setTextColor(ui.CARD);undo.setTag("task-undo");snack.setVisibility(VISIBLE);feedbackTimer.postDelayed(hideSnack,5000);
+  feedbackTimer.removeCallbacks(hideSnack);snack.removeAllViews();TextView label=ui.text("已删除任务",14,ui.CARD);label.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);snack.addView(label,new LayoutParams(0,-2,1));TextView undo=smallAction(snack,"撤销",()->saveChange(TaskChange.restore(work),"任务已恢复。",work.local(),this::hideSnack));undo.setTextColor(ui.CARD);undo.setTag("task-undo");snack.setVisibility(VISIBLE);feedbackTimer.postDelayed(hideSnack,5000);
  }
  private void pickDeadline(EditText field){pickDeadline(field,()->{});}
  private void pickDeadline(EditText field,Runnable selected){
@@ -132,60 +148,271 @@ final class TaskPage extends LinearLayout {
   LinearLayout box=new LinearLayout(getContext());box.setOrientation(VERTICAL);DatePicker picker=new DatePicker(new android.view.ContextThemeWrapper(activity,R.style.SecondaryPicker));picker.init(date.getYear(),date.getMonthValue()-1,date.getDayOfMonth(),null);picker.setTag("task-date-picker");box.addView(picker);TimePicker time=new TimePicker(new android.view.ContextThemeWrapper(activity,R.style.TaskTimePickerTheme));time.setTag("task-time-picker");time.setIs24HourView(true);time.setHour(date.getHour());time.setMinute(date.getMinute());box.addView(time);MinuteSteps.add(box,ui,time,picker);ScrollView scroll=new ScrollView(getContext());scroll.addView(box);
   AlertDialog dialog=new AlertDialog.Builder(activity,R.style.SecondaryDialog).setTitle("截止日期与时间").setView(scroll).setNegativeButton("取消",null).setPositiveButton("确定",(d,w)->{picker.clearFocus();time.clearFocus();field.setText(String.format(Locale.ROOT,"%04d-%02d-%02d %02d:%02d",picker.getYear(),picker.getMonth()+1,picker.getDayOfMonth(),time.getHour(),time.getMinute()));selected.run();}).create();deadlineDialog=dialog;dialog.setOnDismissListener(d->{if(deadlineDialog==dialog)deadlineDialog=null;});dialog.show();ui.styleDialog(dialog,false);
  }
- private void render(){
-  int token=++renderGeneration;View host=activity.getWindow().getDecorView();if(renderNext!=null)host.removeCallbacks(renderNext);
-  if(getParent()==null&&getWidth()>0&&getHeight()>0){int width=getWidth(),height=getHeight();measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(height,MeasureSpec.EXACTLY));layout(0,0,width,height);}
-  int[] positions={-1};for(int i=0;i<scrolls.length;i++)if(restoredScrollY!=null)positions[i]=restoredScrollY[i];else if(renderRestoreY!=null)positions[i]=renderRestoreY[i];renderRestoreY=positions;if(snapshot!=null)restoredScrollY=null;
-  List<ArrayDeque<Runnable>> pending=Collections.singletonList(new ArrayDeque<>());
-  if(!allTasks().isEmpty())for(LinearLayout list:lists){TextView empty=list.findViewWithTag("tasks-empty-title");if(empty!=null)empty.setText("正在加载作业…");}
-  for(int index=0;index<scrolls.length;index++){final int page=index;ArrayDeque<Runnable> steps=pending.get(page);LinearLayout next=new LinearLayout(getContext());next.setOrientation(VERTICAL);next.setPadding(ui.dp(16),0,ui.dp(16),ui.dp(80));next.setTag("chaoxing-results");ScrollView measuring=render(next,page,steps);
-   steps.add(()->{ScrollView scroll=scrolls[page];int y=positions[page]>=0?positions[page]:scroll.getScrollY();scroll.removeAllViews();measuring.removeView(next);lists[page]=next;restoreExpanded(next);scroll.addView(next,new ScrollView.LayoutParams(-1,-2));scroll.addOnLayoutChangeListener(new OnLayoutChangeListener(){public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){scroll.removeOnLayoutChangeListener(this);if(token==renderGeneration){scroll.scrollTo(0,y);positions[page]=-1;}}});});
-  }
-  // Build and measure rows in small frame budgets; keep the previous lists visible until each replacement is ready.
-  renderNext=new Runnable(){public void run(){if(closed||token!=renderGeneration)return;long end=System.nanoTime()+6000000;do{
-   ArrayDeque<Runnable> steps=pending.get(0);if(steps.isEmpty()){steps=null;for(ArrayDeque<Runnable> other:pending)if(!other.isEmpty()){steps=other;break;}}
-   if(steps==null){renderNext=null;return;}steps.removeFirst().run();
-  }while(System.nanoTime()<end);host.postOnAnimation(this);}};
-  if(allTasks().isEmpty()){for(ArrayDeque<Runnable> steps:pending)while(!steps.isEmpty())steps.removeFirst().run();renderNext=null;}else host.postOnAnimation(renderNext);
+ private boolean noTasks() {
+  return localTasks.items.isEmpty() && (snapshot == null || snapshot.items.isEmpty());
  }
- private void measurePending(ScrollView measuring,int page){int width=scrolls[page].getWidth(),height=scrolls[page].getHeight();if(width==0)width=pager.getMeasuredWidth();if(height==0)height=pager.getMeasuredHeight();if(width>0&&height>0){measuring.measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(height,MeasureSpec.EXACTLY));measuring.layout(0,0,width,height);}}
- private ScrollView render(LinearLayout list,int filter,ArrayDeque<Runnable> steps){
-  ScrollView measuring=new ScrollView(getContext());measuring.setFillViewport(true);measuring.setClipToPadding(false);measuring.addView(list,new ScrollView.LayoutParams(-1,-2));
-  Map<String,List<ChaoxingClient.Work>> groups=new LinkedHashMap<>();
-  for(ChaoxingClient.Work work:TaskDeadline.sorted(allTasks())){if(work.completed()||!work.local()&&!ChaoxingCache.visible(snapshot,work))continue;groups.computeIfAbsent(work.course,key->new ArrayList<>()).add(work);}
-  if(!groups.isEmpty())steps.add(()->{addDeadlineHero(list);measurePending(measuring,filter);});
-  for(Map.Entry<String,List<ChaoxingClient.Work>> group:groups.entrySet()){
-   LinearLayout[] card={null};steps.add(()->{LinearLayout courseHead=new LinearLayout(getContext());courseHead.setGravity(Gravity.CENTER_VERTICAL);courseHead.setPadding(ui.dp(2),ui.dp(16),ui.dp(2),ui.dp(8));TextView course=ui.text(group.getKey().isEmpty()?"课程名称未识别":group.getKey(),12,ui.MUTED);course.setTag("task-course-label");course.setTypeface(null,Typeface.BOLD);if(android.os.Build.VERSION.SDK_INT>=28)course.setAccessibilityHeading(true);FrameLayout courseSlot=new FrameLayout(getContext());courseSlot.addView(course,new FrameLayout.LayoutParams(-2,-2));courseHead.addView(courseSlot,new LayoutParams(0,-2,1));TextView count=ui.text(group.getValue().size()+" 项待交",12,ui.MUTED);LayoutParams countSize=new LayoutParams(-2,-2);countSize.leftMargin=ui.dp(12);courseHead.addView(count,countSize);list.addView(courseHead);
-    card[0]=new LinearLayout(getContext());card[0].setTag("task-course-group");card[0].setOrientation(VERTICAL);if(!ui.paper)card[0].setBackground(ui.cardSurface(24));card[0].setClipToOutline(true);list.addView(card[0],new LayoutParams(-1,-2));measurePending(measuring,filter);});
-   for(ChaoxingClient.Work work:group.getValue())steps.add(()->{addWork(card[0],work,2);measurePending(measuring,filter);});
-  }
-  if(groups.isEmpty())steps.add(()->{TextView emptyTitle=ui.text(!localReady?"正在读取本机任务…":snapshot!=null&&snapshot.items.isEmpty()&&!snapshot.warnings.isEmpty()?"部分课程尚未读取完成":"暂无未完成任务",18,ui.INK);emptyTitle.setTag("tasks-empty-title");emptyTitle.setGravity(Gravity.CENTER);emptyTitle.setTypeface(null,Typeface.BOLD);emptyTitle.setPadding(ui.dp(16),ui.dp(64),ui.dp(16),ui.dp(16));list.addView(emptyTitle,new LayoutParams(-1,-2));boolean login=localReady&&allTasks().isEmpty()&&!account.configured();Button emptyAction=taskButton(list,login?"登录学习通":"添加任务",login?this::configure:()->editTask(null));emptyAction.setTag("task-empty-action");if(ui.paper)ui.primaryAction(emptyAction);emptyAction.setEnabled(localReady);if(login)smallAction(list,"添加任务",()->editTask(null)).setTag("task-empty-add");measurePending(measuring,filter);});
-  return measuring;
+
+ private void render() {
+  renderPage(null);
  }
- private void addDeadlineHero(LinearLayout list){
-  java.time.LocalDateTime now=java.time.LocalDateTime.now();ChaoxingClient.Work nearest=null;java.time.LocalDateTime firstDeadline=null;
-  for(ChaoxingClient.Work work:allTasks()){if(work.completed()||!work.local()&&!ChaoxingCache.visible(snapshot,work))continue;java.time.LocalDateTime deadline=TaskDeadline.parseForCountdown(work.deadline,now);if(deadline!=null&&(firstDeadline==null||deadline.isBefore(firstDeadline))){firstDeadline=deadline;nearest=work;}}
-  if(nearest==null){for(ChaoxingClient.Work candidate:allTasks()){if(candidate.completed()||!candidate.local()&&!ChaoxingCache.visible(snapshot,candidate))continue;String date=TaskDeadline.display(candidate.deadline);if(!date.equals("截止时间未知")&&!date.equals("未提供截止时间")){nearest=candidate;break;}}}
-  if(nearest==null)return;ChaoxingClient.Work work=nearest;java.time.LocalDateTime earliest=firstDeadline;
+
+ private void renderPage(TaskList previous) {
+  if (closed) return;
+  View host = activity.getWindow().getDecorView();
+  if (renderNext != null) host.removeCallbacks(renderNext);
+  if (pageDialog != null) pageDialog.dismiss();
+  if (restoredScrollY != null) renderRestoreY = restoredScrollY;
+  if (snapshot != null) restoredScrollY = null;
+  Render render = new Render(++renderGeneration, host);
+  renderNext = render;
+  if (noTasks()) {
+   if (localReady && snapshot != null) taskPageIndex = 0;
+   render.empty();
+   render.finish();
+   return;
+  }
+  TextView empty = lists[0].findViewWithTag("tasks-empty-title");
+  if (empty != null) empty.setText("正在加载作业…");
+  // Published results are replaced, never edited in place. Capture both before leaving the UI thread.
+  int requested = taskPageIndex;
+  ChaoxingClient.Result local = localTasks, platform = snapshot;
+  worker.execute(() -> {
+   if (renderNext != render) return;
+   LocalDateTime now = LocalDateTime.now();
+   TaskList prepared = previous == null ? TaskList.prepare(local, platform, now)
+     : previous.forNavigation(local, platform, now);
+   TaskList.Page tasks = prepared.page(requested);
+   activity.runOnUiThread(() -> {
+    if (renderNext == render) render.start(prepared, tasks);
+   });
+  });
+ }
+
+ // One outstanding render owns both preparation and frame callbacks. Keep the old list interactive
+ // until replacement, and read the scroll position only at the moment we swap the two lists.
+ private final class Render implements Runnable {
+  final int token;
+  final View host;
+  final LinearLayout list = new LinearLayout(getContext());
+  Iterator<Map.Entry<String, List<Entry>>> groups;
+  Iterator<Entry> rows = Collections.emptyIterator();
+  LinearLayout card;
+  Entry nearest;
+  ScrollView staging;
+
+  Render(int token, View host) {
+   this.token = token;
+   this.host = host;
+   list.setOrientation(VERTICAL);
+   list.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(80));
+   list.setTag("chaoxing-results");
+  }
+
+  private TaskList.Page page;
+  private TaskList navigationSource;
+
+  void start(TaskList prepared, TaskList.Page tasks) {
+   page = tasks;
+   if (page.count() > 1) navigationSource = prepared;
+   if (tasks.index() != taskPageIndex) {
+    taskPageIndex = tasks.index();
+    renderRestoreY = new int[]{0};
+   }
+   if (page.count() > 1) navigation();
+   staging = new ScrollView(getContext());
+   staging.setFillViewport(true);
+   staging.addView(list, new ScrollView.LayoutParams(-1, -2));
+   nearest = tasks.nearest();
+   groups = tasks.groups().entrySet().iterator();
+   if (!groups.hasNext()) empty();
+   host.postOnAnimation(this);
+  }
+
+  @Override public void run() {
+   if (renderNext != this) return;
+   long end = System.nanoTime() + 6_000_000;
+   do {
+    if (nearest != null) {
+     addDeadlineHero(list, nearest);
+     measureList();
+     nearest = null;
+    } else if (rows.hasNext()) {
+     TaskRow row = addWork(card, rows.next());
+     if (!rows.hasNext() && list.getChildCount() <= 24) measureList();
+     else warm(row);
+    } else if (groups.hasNext()) {
+     Map.Entry<String, List<Entry>> group = groups.next();
+     beginGroup(group);
+     rows = group.getValue().iterator();
+    } else {
+     if (page.count() > 1) navigation();
+     finish();
+     return;
+    }
+   } while (System.nanoTime() < end);
+   host.postOnAnimation(this);
+  }
+
+  // Both measure and layout are needed to clear a new child's pending layout request.
+  private void warm(View view) {
+   int width = pager.getWidth() - list.getPaddingLeft() - list.getPaddingRight();
+   if (width <= 0) return;
+   int height = Math.max(0, pager.getHeight() - pager.getPaddingTop() - pager.getPaddingBottom()
+     - list.getPaddingTop() - list.getPaddingBottom());
+   if (view instanceof TaskRow) width -= card.getPaddingLeft() + card.getPaddingRight();
+   view.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY),
+     MeasureSpec.makeMeasureSpec(height, MeasureSpec.UNSPECIFIED));
+   view.layout(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight());
+  }
+
+  // Prime the first few course groups only. Repeatedly traversing an unbounded list here
+  // would make preparing many small courses quadratic.
+  private void measureList() {
+   int width = pager.getWidth(), height = pager.getHeight();
+   if (width <= 0 || height <= 0) return;
+   staging.setPadding(0, pager.getPaddingTop(), 0, pager.getPaddingBottom());
+   staging.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+     MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+   staging.layout(0, 0, width, height);
+  }
+
+  void finish() {
+   int y = renderRestoreY != null && renderRestoreY[0] >= 0 ? renderRestoreY[0] : pager.getScrollY();
+   if (staging != null) staging.removeView(list);
+   pager.removeAllViews();
+   lists[0] = list;
+   restoreExpanded(list);
+   pager.addView(list, new ScrollView.LayoutParams(-1, -2));
+   // A hidden tab may receive several refreshes before its next layout. Keep only the current
+   // listener, otherwise each callback holds its detached render and all of its task rows.
+   cancelPendingScroll();
+   pendingScroll = new OnLayoutChangeListener() {
+    @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+     if (pendingScroll != this) return;
+     cancelPendingScroll();
+     if (token == renderGeneration) {
+      pager.scrollTo(0, y);
+      renderRestoreY = null;
+     }
+    }
+   };
+   pager.addOnLayoutChangeListener(pendingScroll);
+   renderNext = null;
+  }
+
+  private void move(int index) {
+   if (closed || token != renderGeneration || busy || index == taskPageIndex || index < 0 || index >= page.count()) return;
+   taskPageIndex = index;
+   renderRestoreY = new int[]{0};
+   renderPage(navigationSource);
+  }
+
+  private void choosePage() {
+   if (closed || token != renderGeneration || busy || pageDialog != null) return;
+   String[] pages = new String[page.count()];
+   for (int i = 0; i < pages.length; i++) pages[i] = "第 " + (i + 1) + " 页";
+   pageDialog = new AlertDialog.Builder(activity, R.style.SecondaryDialog)
+     .setTitle("跳转到任务页")
+     .setSingleChoiceItems(pages, page.index(), (dialog, index) -> { dialog.dismiss(); move(index); })
+     .setNegativeButton("取消", null).create();
+   pageDialog.setOnDismissListener(d -> pageDialog = null);
+   pageDialog.show();
+   ui.styleDialog(pageDialog, false);
+  }
+
+  private void navigation() {
+   LinearLayout controls = new LinearLayout(getContext());
+   controls.setGravity(Gravity.CENTER);
+   TextView previous = smallAction(controls, "上一页", () -> move(page.index() - 1));
+   previous.setTag("task-previous");
+   previous.setEnabled(page.index() > 0);
+   TextView number = smallAction(controls, (page.index() + 1) + " / " + page.count(), this::choosePage);
+   number.setTag("task-page-number");
+   number.setContentDescription("当前第 " + (page.index() + 1) + " 页，共 " + page.count() + " 页，点击跳转");
+   number.setLayoutParams(new LayoutParams(0, -2, 1));
+   TextView next = smallAction(controls, "下一页", () -> move(page.index() + 1));
+   next.setTag("task-next");
+   next.setEnabled(page.index() + 1 < page.count());
+   for (TextView button : new TextView[]{previous, number, next}) {
+    if (!button.isEnabled()) button.setAlpha(0.45f);
+    ui.focusOutline(button);
+   }
+   list.addView(controls, new LayoutParams(-1, -2));
+  }
+
+  void beginGroup(Map.Entry<String, List<Entry>> group) {
+   LinearLayout header = new LinearLayout(getContext());
+   header.setGravity(Gravity.CENTER_VERTICAL);
+   header.setPadding(ui.dp(2), ui.dp(16), ui.dp(2), ui.dp(8));
+   TextView course = ui.text(group.getKey().isEmpty() ? "课程名称未识别" : group.getKey(), 12, ui.MUTED);
+   course.setTag("task-course-label");
+   course.setTypeface(null, Typeface.BOLD);
+   if (android.os.Build.VERSION.SDK_INT >= 28) course.setAccessibilityHeading(true);
+   FrameLayout slot = new FrameLayout(getContext());
+   slot.addView(course, new FrameLayout.LayoutParams(-2, -2));
+   header.addView(slot, new LayoutParams(0, -2, 1));
+   TextView count = ui.text(group.getValue().size() + (page.count() > 1 ? " 项待交（本页）" : " 项待交"), 12, ui.MUTED);
+   LayoutParams countSize = new LayoutParams(-2, -2);
+   countSize.leftMargin = ui.dp(12);
+   header.addView(count, countSize);
+   list.addView(header);
+   warm(header);
+   card = new LinearLayout(getContext());
+   card.setTag("task-course-group");
+   card.setOrientation(VERTICAL);
+   if (!ui.paper) card.setBackground(ui.cardSurface(24));
+   card.setClipToOutline(true);
+   list.addView(card, new LayoutParams(-1, -2));
+  }
+
+  void empty() {
+   boolean partial = snapshot != null && snapshot.items.isEmpty() && !snapshot.warnings.isEmpty();
+   TextView title = ui.text(!localReady ? "正在读取本机任务…" : partial ? "部分课程尚未读取完成" : "暂无未完成任务", 18, ui.INK);
+   title.setTag("tasks-empty-title");
+   title.setGravity(Gravity.CENTER);
+   title.setTypeface(null, Typeface.BOLD);
+   title.setPadding(ui.dp(16), ui.dp(64), ui.dp(16), ui.dp(16));
+   list.addView(title, new LayoutParams(-1, -2));
+   boolean login = localReady && noTasks() && !account.configured();
+   Button action = taskButton(list, login ? "登录学习通" : "添加任务", login ? TaskPage.this::configure : () -> editTask(null));
+   action.setTag("task-empty-action");
+   if (ui.paper) ui.primaryAction(action);
+   action.setEnabled(localReady);
+   if (login) smallAction(list, "添加任务", () -> editTask(null)).setTag("task-empty-add");
+  }
+ }
+
+ private void addDeadlineHero(LinearLayout list, Entry entry) {
+  ChaoxingClient.Work work = entry.work();
+  LocalDateTime now = LocalDateTime.now(), earliest = entry.timing().due();
   LinearLayout hero=new LinearLayout(getContext());hero.setOrientation(VERTICAL);hero.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));hero.setBackground(ui.cardSurface(24));hero.setTag("task-deadline-hero");
   TextView label=ui.text("最近截止 · "+work.course,12,ui.MUTED);hero.addView(label);
-  TextView title=ui.text(work.title,22,ui.INK);title.setTypeface(Typeface.DEFAULT_BOLD);ui.paperTitle(title,25);title.setPadding(0,ui.dp(12),0,ui.dp(8));hero.addView(title);
-  hero.addView(ui.text(TaskDeadline.display(work.deadline)+" 截止",13,ui.MUTED));if(earliest!=null){TextView remaining=ui.text(TaskDeadline.countdown(earliest,now),30,ui.INK);remaining.setPadding(0,ui.dp(16),0,ui.dp(12));hero.addView(remaining);
+  TextView title=ui.text(work.title,22,ui.INK);title.setTypeface(Typeface.DEFAULT_BOLD);if(ui.paper)title.setTextSize(25);title.setPadding(0,ui.dp(12),0,ui.dp(8));hero.addView(title);
+  hero.addView(ui.text(entry.timing().display()+" 截止",13,ui.MUTED));if(earliest!=null){TextView remaining=ui.text(TaskDeadline.countdown(earliest,now),30,ui.INK);remaining.setPadding(0,ui.dp(16),0,ui.dp(12));hero.addView(remaining);
   ProgressBar bar=new ProgressBar(getContext(),null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);long left=java.time.Duration.between(now,earliest).getSeconds();bar.setProgress((int)Math.max(0,Math.min(100,100-left*100/(7*86400))));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ui.INK));bar.setContentDescription("七天窗口内的时间流逝进度");hero.addView(bar,new LayoutParams(-1,ui.dp(6)));
   }hero.setOnClickListener(v->taskActions(work));ui.focusOutline(hero);LayoutParams size=new LayoutParams(-1,-2);size.topMargin=ui.dp(16);size.bottomMargin=ui.dp(4);list.addView(hero,size);
  }
  private void restoreCompleted(ChaoxingClient.Work work){
-  if(busy||closed)return;saveChange(next->{ChaoxingClient.Work current=ChaoxingCache.find(next.items,work);if(current==null)throw new IllegalStateException("Task changed");ChaoxingClient.Work changed=new ChaoxingClient.Work(current.course,current.title,"未完成",current.url);changed.courseKey=current.courseKey;changed.workKey=current.workKey;changed.deadline=current.deadline;changed.deadlineEdited=current.deadlineEdited;changed.originalTitle=current.originalTitle.isEmpty()?current.title:current.originalTitle;changed.edited=!current.local();next.items.set(next.items.indexOf(current),changed);},"任务已恢复为待办。",work.local());
+  if (busy || closed) return;
+  saveChange(TaskChange.reopen(work), "任务已恢复为待办。", work.local());
  }
- private void addWork(LinearLayout card,ChaoxingClient.Work work,int page){
+ private TaskRow addWork(LinearLayout card, Entry entry) {
+  ChaoxingClient.Work work = entry.work();
   TaskRow row=new TaskRow(work);row.setTag("task-work");row.setPadding(ui.dp(16),0,ui.dp(16),0);row.divider=new View(getContext());row.divider.setBackgroundColor(ui.DIVIDER);row.divider.setTag("task-divider");LayoutParams line=new LayoutParams(-1,ui.dp(1));row.addView(row.divider,line);row.divider.setVisibility(card.getChildCount()==0&&!ui.paper?GONE:VISIBLE);card.addView(row,new LayoutParams(-1,-2));
-  LinearLayout heading=new LinearLayout(getContext());heading.setGravity(Gravity.TOP);LayoutParams headingSize=new LayoutParams(-1,-2);headingSize.topMargin=ui.dp(12);headingSize.bottomMargin=ui.dp(12);row.addView(heading,headingSize);
-  LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);content.setPadding(0,ui.dp(4),0,ui.dp(6));heading.addView(content,new LayoutParams(0,-2,1));
-  TextView name=ui.text(work.title,16,work.completed()?ui.MUTED:ui.INK);name.setTag("task-work-title");name.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));name.setLineSpacing(ui.dp(2),1);if(work.completed())name.setPaintFlags(name.getPaintFlags()|android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);content.addView(name);
-  java.time.LocalDateTime due=TaskDeadline.parseForCountdown(work.deadline,java.time.LocalDateTime.now());TextView deadline=ui.text(TaskDeadline.display(work.deadline),13,ui.MUTED);deadline.setTag("task-work-deadline");deadline.setContentDescription(TaskDeadline.display(work.deadline).equals("截止时间未知")?"截止时间未知，可补录":"截止："+TaskDeadline.display(work.deadline));deadline.setLineSpacing(ui.dp(2),1);android.graphics.drawable.Drawable clock=activity.getDrawable(R.drawable.ic_clock).mutate();clock.setTint(ui.MUTED);clock.setBounds(0,0,ui.dp(13),ui.dp(13));deadline.setCompoundDrawables(clock,null,null,null);deadline.setCompoundDrawablePadding(ui.dp(4));TaskMetadata metadata=new TaskMetadata();LayoutParams metadataSize=new LayoutParams(-1,-2);metadataSize.topMargin=ui.dp(6);content.addView(metadata,metadataSize);metadata.addView(deadline,new LayoutParams(-2,-2));boolean hasDeadline=!TaskDeadline.display(work.deadline).equals("截止时间未知")&&!work.deadline.equals("未提供截止时间");metadata.setVisibility(hasDeadline?VISIBLE:GONE);deadline.setVisibility(hasDeadline?VISIBLE:GONE);
-  if(!work.completed()&&due!=null){boolean urgent=java.time.Duration.between(java.time.LocalDateTime.now(),due).toHours()<48;TextView relative=ui.text((urgent?"• ":"")+TaskDeadline.relative(due,java.time.LocalDateTime.now()),12,urgent?ui.INK:ui.MUTED);relative.setTypeface(null,Typeface.BOLD);relative.setBackground(ui.bg(ui.SOFT,999));relative.setPadding(ui.dp(8),ui.dp(3),ui.dp(8),ui.dp(3));metadata.addView(relative,new LayoutParams(-2,-2));}
-  TaskMetadata actions=new TaskMetadata();actions.setPadding(0,0,0,ui.dp(12));actions.setTag("task-inline-actions");actions.setVisibility(GONE);row.addView(actions);rowAction(actions,"编辑",()->editTask(work));rowAction(actions,"删除",()->confirmDelete(work));
+  LinearLayout content = new LinearLayout(getContext());
+  content.setOrientation(VERTICAL);
+  content.setPadding(0, ui.dp(4), 0, ui.dp(6));
+  LayoutParams contentSize = new LayoutParams(-1, -2);
+  contentSize.topMargin = contentSize.bottomMargin = ui.dp(12);
+  row.addView(content, contentSize);
+  TextView name=ui.text(work.title,16,ui.INK);name.setTag("task-work-title");name.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));name.setLineSpacing(ui.dp(2),1);content.addView(name);
+  LocalDateTime now = LocalDateTime.now(), due = entry.timing().due();
+  String display = entry.timing().display();
+  TextView deadline=ui.text(display,13,ui.MUTED);deadline.setTag("task-work-deadline");deadline.setContentDescription(display.equals("截止时间未知")?"截止时间未知，可补录":"截止："+display);deadline.setLineSpacing(ui.dp(2),1);android.graphics.drawable.Drawable clock=activity.getDrawable(R.drawable.ic_clock).mutate();clock.setTint(ui.MUTED);clock.setBounds(0,0,ui.dp(13),ui.dp(13));deadline.setCompoundDrawables(clock,null,null,null);deadline.setCompoundDrawablePadding(ui.dp(4));TaskMetadata metadata=new TaskMetadata();LayoutParams metadataSize=new LayoutParams(-1,-2);metadataSize.topMargin=ui.dp(6);content.addView(metadata,metadataSize);metadata.addView(deadline,new LayoutParams(-2,-2));boolean hasDeadline=entry.timing().known();metadata.setVisibility(hasDeadline?VISIBLE:GONE);deadline.setVisibility(hasDeadline?VISIBLE:GONE);
+  if(due!=null){boolean urgent=java.time.Duration.between(now,due).toHours()<48;TextView relative=ui.text((urgent?"• ":"")+TaskDeadline.relative(due,now),12,urgent?ui.INK:ui.MUTED);relative.setTypeface(null,Typeface.BOLD);relative.setBackground(ui.bg(ui.SOFT,999));relative.setPadding(ui.dp(8),ui.dp(3),ui.dp(8),ui.dp(3));metadata.addView(relative,new LayoutParams(-2,-2));}
+  TaskMetadata actions=new TaskMetadata();actions.setPadding(0,0,0,ui.dp(12));actions.setTag("task-inline-actions");actions.setVisibility(GONE);row.addView(actions);
   row.content=content;row.actions=actions;row.expanded(false);content.setMinimumHeight(ui.dp(48));content.setOnClickListener(v->toggleTask(row));content.setFocusable(true);row.setOnLongClickListener(v->{taskActions(work);return true;});ui.focusOutline(content);
+  return row;
  }
  private void chip(String value,boolean healthy){platform.setText(value);platform.setContentDescription(value+"，点击"+(account.configured()?"刷新作业":"配置学习通"));android.graphics.drawable.GradientDrawable dot=ui.bg(healthy?0xff2b8a65:ui.MUTED,999);dot.setBounds(0,0,ui.dp(6),ui.dp(6));platform.setCompoundDrawables(dot,null,null,null);platform.setCompoundDrawablePadding(ui.dp(6));}
  private void connected(boolean value){chip(value?"学习通 · 已验证":account.configured()?"学习通 · 已配置":"学习通 · 未配置",value);}
@@ -206,7 +433,7 @@ final class TaskPage extends LinearLayout {
   if(account.configured())try{username.setText(account.load().account);}catch(Exception e){feedback.setText("原配置无法解密，请重新输入账号密码。");}
   save.setOnClickListener(v->{String name=username.getText().toString().trim(),secret=password.getText().toString();if(name.isEmpty()||secret.isEmpty()){feedback.setText("请输入账号和密码。");return;}password.setText("");username.setEnabled(false);password.setEnabled(false);save.setEnabled(false);cancel.setEnabled(false);feedback.setText("正在验证登录，请稍候…");busy(true);int token=++generation;
    if(client!=null)client.close();client=new ChaoxingClient();ChaoxingClient connection=client;
-   worker.execute(()->{try{connection.login(name,secret);if(!current(token))return;account.save(name,secret);activity.runOnUiThread(()->{if(current(token)){connected(true);busy(false);activity.onBackPressed();snapshot=null;localReady=false;render();loadLocal();notice("登录验证成功，密码配置已加密保存。");}});}catch(Exception e){activity.runOnUiThread(()->{if(current(token)){busy(false);username.setEnabled(true);password.setEnabled(true);save.setEnabled(true);cancel.setEnabled(true);feedback.setText("登录验证或保存失败，未更新配置。请核对账号密码和网络；验证码或机构认证需先在学习通完成。");showNotice("配置未更新，原配置及作业保留。",null);}});}finally{connection.close();}});
+   worker.execute(()->{try{connection.login(name,secret);if(!current(token))return;account.save(name,secret);activity.runOnUiThread(()->{if(current(token)){connected(true);busy(false);activity.onBackPressed();snapshot=null;taskPageIndex=0;renderRestoreY=new int[]{0};localReady=false;render();loadLocal();notice("登录验证成功，密码配置已加密保存。");}});}catch(Exception e){activity.runOnUiThread(()->{if(current(token)){busy(false);username.setEnabled(true);password.setEnabled(true);save.setEnabled(true);cancel.setEnabled(true);feedback.setText("登录验证或保存失败，未更新配置。请核对账号密码和网络；验证码或机构认证需先在学习通完成。");showNotice("配置未更新，原配置及作业保留。",null);}});}finally{connection.close();}});
   });
  }
  private EditText field(LinearLayout form,String label,String hint,boolean secret){TextView caption=ui.text(label,13,ui.MUTED);caption.setTypeface(null,Typeface.BOLD);caption.setPadding(0,ui.dp(16),0,ui.dp(8));form.addView(caption);EditText input=new EditText(getContext());input.setTextSize(16);input.setSingleLine(true);input.setHint(hint);input.setContentDescription(label);input.setTextColor(ui.INK);input.setHintTextColor(ui.MUTED);input.setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(8));input.setMinHeight(ui.dp(SecondaryUi.CONTROL_HEIGHT));android.graphics.drawable.GradientDrawable fieldSurface=ui.bg(ui.SURFACE,SecondaryUi.CARD_RADIUS);fieldSurface.setStroke(ui.dp(1),ui.DIVIDER);input.setBackground(fieldSurface);input.setInputType(InputType.TYPE_CLASS_TEXT|(secret?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_VARIATION_NORMAL));input.setSaveEnabled(false);input.setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO);form.addView(input,new LayoutParams(-1,-2));return input;}
@@ -220,18 +447,17 @@ final class TaskPage extends LinearLayout {
    try{
     ChaoxingAccount.Saved saved=account.load();
     ChaoxingCache cache=new ChaoxingCache(getContext(),saved.account);
-    ChaoxingClient.Result before=ChaoxingCache.copy(snapshot==null||!platformReady?cache.load():snapshot);
-    before.lastAttempt=System.currentTimeMillis();
-    if(!current(token)){connection.close();return;}
-    cache.save(before);
+    if (!current(token)) { connection.close(); return; }
+    if (platformCache != null && !cache.sameAccount(platformCache)) throw new TaskChange.Stale();
+    ChaoxingCache.Attempt request = cache.beginRefresh();
     activity.runOnUiThread(()->{
      if(!current(token)){connection.close();return;}
-     snapshot=before;platformReady=true;
+     platformCache=cache;snapshot=request.start;platformReady=true;
      network.execute(()->{
       try{
        connection.login(saved.account,saved.password);
        activity.runOnUiThread(()->{if(current(token))connected(true);});
-       sync(connection,token,saved.account);
+       sync(connection,token,request);
       }catch(Exception e){
        activity.runOnUiThread(()->{if(current(token)){refreshing(false);syncFailed("更新未成功，请检查网络或重新配置密码。已有作业保留。");}});
       }finally{connection.close();}
@@ -250,15 +476,25 @@ final class TaskPage extends LinearLayout {
   hideNotice();busy(true);int token=++generation;
   worker.execute(()->{
    try{
-    ChaoxingClient.Result local=new ChaoxingCache(getContext(),"").load(),platform=null;
-    boolean readable=true;
-    try{if(account.configured())platform=new ChaoxingCache(getContext(),account.load().account).load();}
-    catch(Exception e){readable=false;}
-    ChaoxingClient.Result savedPlatform=platform;boolean ready=readable;
+    ChaoxingClient.Result local = new ChaoxingCache(getContext(), "").load();
+    ChaoxingCache binding = null;
+    ChaoxingClient.Result platform = null;
+    boolean readable = true;
+    try {
+     if (account.configured()) {
+      binding = new ChaoxingCache(getContext(), account.load().account);
+      platform = binding.load();
+     }
+    } catch (Exception error) {
+     readable = false;
+    }
+    ChaoxingClient.Result savedPlatform = platform;
+    ChaoxingCache loadedCache = binding;
+    boolean ready = readable;
     activity.runOnUiThread(()->{if(current(token)){
-     localTasks=local==null?new ChaoxingClient.Result():local;
-     if(ready)snapshot=savedPlatform==null?new ChaoxingClient.Result():savedPlatform;
-     else if(snapshot==null)snapshot=new ChaoxingClient.Result();
+     localTasks = local == null ? new ChaoxingClient.Result() : local;
+     platformCache = loadedCache;
+     snapshot = savedPlatform == null ? new ChaoxingClient.Result() : savedPlatform;
      localReady=true;platformReady=ready;busy(false);render();
      if(ready)readingNotes();
      else showNotice("学习通缓存暂时无法读取，手动任务仍可用。",this::loadLocal);
@@ -270,20 +506,29 @@ final class TaskPage extends LinearLayout {
    }
   });
  }
- static org.json.JSONObject aiItem(ChaoxingClient.Work work)throws Exception{return new org.json.JSONObject().put("key",work.workKey).put("courseKey",work.courseKey).put("title",work.title).put("course",work.course).put("deadline",work.deadline).put("status",work.status).put("local",work.local());}
- org.json.JSONArray aiContext()throws Exception{if(!localReady||!platformReady||busy)throw new IllegalStateException("任务正在加载，请稍后再试");org.json.JSONArray rows=new org.json.JSONArray();for(ChaoxingClient.Work work:allTasks())rows.put(aiItem(work));return rows;}
- void aiApply(org.json.JSONObject operation,org.json.JSONObject expected)throws Exception{
-  if(!localReady||busy||closed)throw new IllegalStateException("任务正在加载，请稍后再试");String type=operation.getString("type");org.json.JSONObject value=operation.optJSONObject("value");ChaoxingClient.Work target=null;if(!type.equals("add_task")){for(ChaoxingClient.Work w:allTasks())if(aiItem(w).toString().equals(expected.toString())){target=w;break;}if(target==null)throw new IllegalStateException("任务已变化，请重新提问");}
-  final ChaoxingClient.Work original=target;boolean local=target==null||target.local();String title=value==null?(target==null?"":target.title):value.optString("title",target==null?"":target.title),course=value==null?(target==null?"手动任务":target.course):value.optString("course",target==null?"手动任务":target.course),deadline=value==null?(target==null?"截止时间未知":target.deadline):value.optString("deadline",target==null?"截止时间未知":target.deadline);
-  if((type.equals("add_task")||type.equals("update_task"))&&(title.trim().isEmpty()||title.length()>200||course.length()>100))throw new IllegalArgumentException("请提供有效任务名称和分类");if(value!=null&&value.has("deadline")&&(target==null||!deadline.equals(target.deadline))&&!deadline.equals("截止时间未知")&&!deadline.equals("未提供截止时间")&&!deadline.isEmpty())java.time.LocalDateTime.parse(deadline,java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT));
-  final String name=title,category=course,time=deadline;saveChange(next->{try{ChaoxingClient.Work current=original==null?null:ChaoxingCache.find(next.items,original);if(original!=null&&(current==null||!aiItem(current).toString().equals(expected.toString())))throw new IllegalStateException("Task changed");if(type.equals("delete_task")){next.items.remove(current);current.deletedAt=System.currentTimeMillis();next.deleted.add(current);return;}ChaoxingClient.Work changed=new ChaoxingClient.Work(category,name,type.equals("complete_task")?"已完成":current==null?"未完成":current.status,current==null?"":current.url);if(current==null){changed.workKey="local:"+UUID.randomUUID();changed.courseKey="local";}else{changed.workKey=current.workKey;changed.courseKey=current.courseKey;changed.originalTitle=current.originalTitle.isEmpty()?current.title:current.originalTitle;}changed.deadline=time.isEmpty()?"截止时间未知":time;changed.deadlineEdited=current!=null&&(current.deadlineEdited||!changed.deadline.equals(current.deadline));changed.edited=!local;if(current!=null)next.items.remove(current);next.items.add(changed);}catch(Exception e){throw new IllegalStateException(e);}},"AI 操作已保存。",local,()->activity.aiTaskResult(true),this::render,()->activity.aiTaskResult(false));
+ org.json.JSONArray aiContext() throws org.json.JSONException {
+  if (!localReady || !platformReady || busy || closed) throw new IllegalStateException("任务正在加载，请稍后再试");
+  return AiTaskPlan.context(localTasks, snapshot);
+ }
+
+ void aiApply(AiTaskPlan plan, java.util.function.Consumer<Boolean> result) {
+  if (!localReady || busy || closed) throw new IllegalStateException("任务正在加载，请稍后再试");
+  TaskChange change = plan.bind(localTasks, snapshot);
+  if (!change.local() && !platformReady) throw new TaskChange.Stale();
+  saveChange(change, "AI 操作已保存。", change.local(), () -> result.accept(true), this::render,
+    error -> result.accept(false));
  }
  private List<ChaoxingClient.Work> allTasks(){List<ChaoxingClient.Work> items=new ArrayList<>(localTasks.items);if(snapshot!=null)items.addAll(snapshot.items);return items;}
- private void sync(ChaoxingClient connection,int token,String username){
-  try{
-   ChaoxingClient.Result start=snapshot;Set<String> disabled=start==null?Collections.emptySet():new LinkedHashSet<>(start.disabledCourses);Set<String> pendingDetails=new HashSet<>();if(start!=null)for(ChaoxingClient.Work work:start.items)if(!work.completed()&&!work.deadlineEdited&&work.deadline.equals("截止时间未知")&&!work.workKey.isEmpty())pendingDetails.add(work.courseKey+":"+work.workKey);
+ private void sync(ChaoxingClient connection, int token, ChaoxingCache.Attempt request) {
+  try {
+   Set<String> disabled = new LinkedHashSet<>(request.start.disabledCourses);
+   Set<String> pendingDetails = new HashSet<>();
+   for (ChaoxingClient.Work work : request.start.items) {
+    if (!work.completed() && !work.deadlineEdited && work.deadline.equals("截止时间未知") && !work.workKey.isEmpty())
+     pendingDetails.add(work.courseKey + ":" + work.workKey);
+   }
    ChaoxingClient.Result fresh=connection.sync(ignored->{},disabled,pendingDetails);
-   if(current(token))worker.execute(()->saveSyncResult(fresh,token,username));
+   if(current(token))worker.execute(()->saveSyncResult(fresh,token,request));
   }catch(Exception e){
    activity.runOnUiThread(()->{if(current(token)){
     refreshing(false);syncFailed("作业读取失败（"+ChaoxingClient.describe(e)+"）。原有作业和密码配置已保留。");
@@ -291,30 +536,38 @@ final class TaskPage extends LinearLayout {
   }
  }
  // Serialize commits with local edits and merge against the latest cache, including on a retry.
- private void saveSyncResult(ChaoxingClient.Result fresh,int token,String username){
+ private void saveSyncResult(ChaoxingClient.Result fresh, int token, ChaoxingCache.Attempt request) {
   if(!current(token))return;
   try{
-   ChaoxingCache cache=new ChaoxingCache(getContext(),username);
-   ChaoxingClient.Result before=cache.load(),result=ChaoxingCache.merge(before,fresh);
-   int added=0,updated=0;
-   for(ChaoxingClient.Work item:result.items){
-    ChaoxingClient.Work previous=before==null?null:ChaoxingCache.find(before.items,item);
-    if(previous==null)added++;
-    else if(!previous.title.equals(item.title)||!previous.deadline.equals(item.deadline)||!previous.status.equals(item.status))updated++;
-   }
-   cache.save(result);int additions=added,updates=updated;
+   if (!request.cache().sameAccount(platformCache) || !account.configured()
+     || !request.cache().sameAccount(new ChaoxingCache(getContext(), account.load().account)))
+    throw new TaskChange.Stale();
+   ChaoxingCache.Refresh saved = request.commit(fresh);
+   int additions = saved.added(), updates = saved.updated();
    activity.runOnUiThread(()->{if(current(token)){
-    snapshot=result;refreshing(false);
+    snapshot=saved.data();refreshing(false);
     chip("学习通 · 已同步 "+new java.text.SimpleDateFormat("HH:mm",Locale.CHINA).format(new Date()),true);
     if(!localSaveError&&(additions>0||updates>0))notice("同步完成：新增 "+additions+" · 更新 "+updates);
     render();readingNotes();
    }});
+  } catch (TaskChange.Stale stale) {
+   activity.runOnUiThread(() -> {
+    if (!current(token)) return;
+    refreshing(false);
+    chip("学习通 · 同步已过期", false);
+    if (!busy && !localSaveError) loadLocal();
+   });
   }catch(Exception e){
    activity.runOnUiThread(()->{if(current(token)){
     refreshing(false);chip("学习通 · 保存失败",false);
-    if(!localSaveError)showNotice("同步结果暂时无法保存，原有任务和本地修改已保留。",()->{
+    if (localSaveError) return;
+    if (e instanceof org.json.JSONException) {
+     showNotice("同步数据格式异常，已保留原有任务。",this::refresh);
+     return;
+    }
+    showNotice("同步结果暂时无法保存，原有任务和本地修改已保留。",()->{
      if(!current(token)||busy||refreshing)return;
-     refreshing(true);worker.execute(()->saveSyncResult(fresh,token,username));
+     refreshing(true);worker.execute(()->saveSyncResult(fresh,token,request));
     });
    }});
   }
@@ -322,7 +575,6 @@ final class TaskPage extends LinearLayout {
  void pauseRefresh(){timer.removeCallbacks(autoRefresh);}
  void scheduleRefresh(){pauseRefresh();if(closed||busy||refreshing||!localReady||!platformReady||snapshot==null||!account.configured()||!activity.taskRefreshActive())return;long now=System.currentTimeMillis();timer.postDelayed(autoRefresh,Math.max(Math.max(0,retryAfter-now),TaskRefresh.delay(snapshot.lastAttempt,snapshot.intervalMinutes,now)));}
  private void autoRefresh(){if(closed)return;if(!activity.taskRefreshActive()||configuration!=null){timer.postDelayed(autoRefresh,60000);return;}if(!busy&&!refreshing&&localReady){if(TaskRefresh.delay(snapshot.lastAttempt,snapshot.intervalMinutes,System.currentTimeMillis())==0)refresh();else scheduleRefresh();}}
- private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message){saveChange(change,message,false);}
  private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local){
   saveChange(change,message,local,()->{});
  }
@@ -332,15 +584,16 @@ final class TaskPage extends LinearLayout {
  private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local,Runnable savedAction,Runnable refreshUi){
   saveChange(change,message,local,savedAction,refreshUi,null);
  }
- private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local,Runnable savedAction,Runnable refreshUi,Runnable failedAction){
+ private void saveChange(java.util.function.Consumer<ChaoxingClient.Result> change,String message,boolean local,Runnable savedAction,Runnable refreshUi,java.util.function.Consumer<String> failedAction){
   if(busy||closed)return;
+  ChaoxingCache binding = platformCache;
   hideNotice();busy(true);int token=generation;
   worker.execute(()->{
    if(!current(token))return;
    try{
-    ChaoxingCache cache=new ChaoxingCache(getContext(),local?"":account.load().account);
-    ChaoxingClient.Result saved=cache.load(),next=saved==null?ChaoxingCache.copy(local?localTasks:snapshot):saved;
-    change.accept(next);cache.save(next);
+    ChaoxingCache cache = new ChaoxingCache(getContext(), local ? "" : account.load().account);
+    if (!local && !cache.sameAccount(binding)) throw new TaskChange.Stale();
+    ChaoxingClient.Result next = cache.update(change);
     activity.runOnUiThread(()->{if(current(token)){
      if(local)localTasks=next;else snapshot=next;
      busy(false);notice(message);
@@ -350,12 +603,13 @@ final class TaskPage extends LinearLayout {
    }catch(Exception e){
     activity.runOnUiThread(()->{if(current(token)){
      busy(false);
-     String error="保存失败，原有任务和设置已保留。";
+     String error = e instanceof TaskChange.Stale ? e.getMessage() : "保存失败，原有任务和设置已保留。";
      Runnable retry=failedAction==null&&e instanceof java.io.IOException
       ?()->saveChange(change,message,local,savedAction,refreshUi):null;
+     if (e instanceof TaskChange.Stale && !refreshing) loadLocal();
      localSaveError=true;showNotice(error,retry);
      if(getParent()==null)Toast.makeText(activity,error,Toast.LENGTH_LONG).show();
-     if(failedAction!=null)failedAction.run();
+     if (failedAction != null) failedAction.accept(error);
     }});
    }
   });
@@ -365,6 +619,8 @@ final class TaskPage extends LinearLayout {
   AlertDialog dialog=new AlertDialog.Builder(activity,R.style.SecondaryDialog).setTitle("删除任务？").setMessage(work.title+"\n任务将移入本机删除历史，可恢复；不会删除学校平台上的作业。").setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->delete(work)).create();deleteDialog=dialog;dialog.setOnDismissListener(d->deleteDialog=null);dialog.show();ui.styleDialog(dialog,true);
  }
  private void removeTask(ChaoxingClient.Work work){
+  // A replacement prepared before the delete must not put the removed row back mid-animation.
+  if (renderNext != null) { render(); return; }
   LinearLayout list=lists[0];TaskRow removed=null;for(int i=0;i<list.getChildCount();i++)if(list.getChildAt(i) instanceof LinearLayout){LinearLayout group=(LinearLayout)list.getChildAt(i);for(int j=0;j<group.getChildCount();j++)if(group.getChildAt(j) instanceof TaskRow){TaskRow row=(TaskRow)group.getChildAt(j);if(ChaoxingCache.find(Collections.singletonList(row.work),work)!=null)removed=row;}}
   if(removed==null||!list.isLaidOut()||!ui.motion.enabled()){render();return;}
   // A pending expansion on this root would otherwise swallow the removal listener.
@@ -375,7 +631,11 @@ final class TaskPage extends LinearLayout {
   if(expandedRow==removed){expandedRow=null;expandedTask=null;}
  }
  private void delete(ChaoxingClient.Work work){
-  if(busy||closed||snapshot==null)return;saveChange(next->{ChaoxingClient.Work removed=ChaoxingCache.find(next.items,work);if(removed!=null)next.items.remove(removed);else removed=ChaoxingCache.copy(work);if(ChaoxingCache.find(next.deleted,work)==null){removed.deletedAt=System.currentTimeMillis();next.deleted.add(removed);}},"任务已删除，可在右上角的任务恢复中找回。",work.local(),()->undoBar(work),()->removeTask(work));
+  if (busy || closed || snapshot == null) return;
+  saveChange(TaskChange.delete(work), "任务已删除，可在右上角的任务恢复中找回。", work.local(), () -> {
+   ChaoxingClient.Work removed = ChaoxingCache.find((work.local() ? localTasks : snapshot).deleted, work);
+   if (removed != null) undoBar(removed);
+  }, () -> removeTask(work));
  }
  void clearData(){
   if(busy||closed){Toast.makeText(activity,"任务正在加载或保存，请稍后重试。",Toast.LENGTH_SHORT).show();return;}
@@ -415,7 +675,7 @@ final class TaskPage extends LinearLayout {
   List<ChaoxingClient.Work> completed=new ArrayList<>();for(ChaoxingClient.Work work:allTasks())if(work.completed()&&(work.local()||work.edited&&work.status.equals("已完成")))completed.add(work);
   if(snapshot.deleted.isEmpty()&&localTasks.deleted.isEmpty()&&completed.isEmpty())sheet.body.addView(ui.text("还没有可恢复的任务。",14,ui.MUTED));
   List<ChaoxingClient.Work> removed=new ArrayList<>(snapshot.deleted);removed.addAll(localTasks.deleted);removed.sort((a,b)->Long.compare(b.deletedAt,a.deletedAt));if(!removed.isEmpty())sheet.body.addView(ui.text("已删除",13,ui.MUTED));for(ChaoxingClient.Work work:removed){String when=work.deletedAt==0?"":new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.getDefault()).format(new Date(work.deletedAt));
-   activity.option(sheet.body,R.drawable.ic_tasks,work.title,work.course+" · "+when+" · 点击恢复",()->{if(busy)return;sheet.close(true);saveChange(next->{ChaoxingClient.Work restored=ChaoxingCache.find(next.deleted,work);if(restored==null)throw new IllegalStateException("Task changed");next.deleted.remove(restored);restored.deletedAt=0;if(ChaoxingCache.find(next.items,restored)==null)next.items.add(restored);},"任务已恢复；若该课程关闭了加载，开启后即可显示。",work.local());}).setTag("task-restore");
+   activity.option(sheet.body,R.drawable.ic_tasks,work.title,work.course+" · "+when+" · 点击恢复",()->{if(busy)return;sheet.close(true);saveChange(TaskChange.restore(work),"任务已恢复；若该课程关闭了加载，开启后即可显示。",work.local());}).setTag("task-restore");
   }
   if(!completed.isEmpty())sheet.body.addView(ui.text("本机标记完成",13,ui.MUTED));for(ChaoxingClient.Work work:completed)activity.option(sheet.body,R.drawable.ic_tasks,work.title,work.course+" · 恢复为待办，不改变学校平台状态",()->{if(busy)return;sheet.close(true);restoreCompleted(work);}).setTag("task-reopen");
  }
@@ -441,13 +701,37 @@ final class TaskPage extends LinearLayout {
   EditText deadline=field(sheet.body,"截止时间","选填，点击选择日期与时间",false);deadline.setTag("task-editor-deadline");deadline.setText(work==null||work.deadline.equals("截止时间未知")||work.deadline.equals("未提供截止时间")?"":work.deadline);
   deadline.setFocusable(false);deadline.setInputType(InputType.TYPE_NULL);deadline.setOnClickListener(v->pickDeadline(deadline));smallAction(sheet.body,"清除截止时间",()->deadline.setText(""));EditText category=course;
 
+  ChaoxingCache editorAccount = platformCache;
   String initialTitle=title.getText().toString(),initialCourse=category==null?"":category.getText().toString(),initialDeadline=deadline.getText().toString();
   sheet.dismissRequest=()->{if(busy){Toast.makeText(activity,"正在保存，请稍候",Toast.LENGTH_SHORT).show();return;}boolean changed=!title.getText().toString().equals(initialTitle)||category!=null&&!category.getText().toString().equals(initialCourse)||!deadline.getText().toString().equals(initialDeadline);if(changed){if(discardDialog!=null&&discardDialog.isShowing())return;AlertDialog prompt=new AlertDialog.Builder(activity,R.style.SecondaryDialog).setTitle("放弃修改？").setMessage("尚未保存的任务信息将被丢弃。").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(d,w)->sheet.close(true)).create();discardDialog=prompt;prompt.setOnDismissListener(d->{if(discardDialog==prompt)discardDialog=null;});prompt.show();ui.styleDialog(prompt,false);}else sheet.close(true);};
   TextView saveError=ui.text("保存失败，请再次点击下方按钮。",14,ui.DANGER);
   saveError.setTag("task-editor-save-error");saveError.setVisibility(GONE);saveError.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);sheet.body.addView(saveError);
-  Button save=taskButton(sheet.body,work==null?"添加":"保存",()->{if(busy)return;saveError.setVisibility(GONE);String name=title.getText().toString().trim(),time=deadline.getText().toString().trim(),group=category==null?work.course:category.getText().toString().trim();if(name.isEmpty()||name.length()>200){title.setError("请输入 1–200 个字的任务名称");return;}if(category!=null&&group.length()>100){category.setError("分类最多 100 个字");return;}if(!time.isEmpty()&&(work==null||!time.equals(work.deadline)))try{java.time.LocalDateTime.parse(time,java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT));}catch(java.time.DateTimeException e){deadline.setError("请使用完整日期和时间，例如 2026-10-21 23:59");return;}
-   String state=work==null?"未完成":work.status;ChaoxingClient.Work item=new ChaoxingClient.Work(group.isEmpty()?"手动任务":group,name,state,"");item.deadline=time.isEmpty()?"截止时间未知":time;item.deadlineEdited=work!=null&&(work.deadlineEdited||!item.deadline.equals(work.deadline)&&!(item.deadline.equals("截止时间未知")&&work.deadline.equals("未提供截止时间")));item.courseKey=work==null?"local":work.courseKey;item.workKey=work==null?"local:"+UUID.randomUUID():work.workKey;item.edited=!local;item.originalTitle=local?"":work.originalTitle.isEmpty()?work.title:work.originalTitle;
-   saveChange(next->{if(work==null)next.items.add(item);else{ChaoxingClient.Work current=ChaoxingCache.find(next.items,work);if(current==null){if(ChaoxingCache.find(next.deleted,work)!=null)throw new IllegalStateException("Task deleted");next.items.add(item);}else{item.courseKey=current.courseKey;item.workKey=current.workKey;next.items.set(next.items.indexOf(current),item);}}},work==null?"任务已添加。":"任务修改已保存。",local,()->sheet.close(true),this::render,()->saveError.setVisibility(VISIBLE));
+  Button save=taskButton(sheet.body,work==null?"添加":"保存",()->{
+   if (busy) return;
+   saveError.setVisibility(GONE);
+   if (!local && (editorAccount == null || !editorAccount.sameAccount(platformCache))) {
+    saveError.setText("账号已变化，请重新打开任务。");
+    saveError.setVisibility(VISIBLE);
+    return;
+   }
+   String group = category == null ? work.course : category.getText().toString();
+   TaskChange.Fields fields;
+   try {
+    fields = TaskChange.Fields.checked(title.getText().toString(), group,
+      deadline.getText().toString(), work == null ? "" : work.deadline);
+   } catch (java.time.DateTimeException invalid) {
+    deadline.setError("请使用完整日期和时间，例如 2026-10-21 23:59");
+    return;
+   } catch (IllegalArgumentException invalid) {
+    EditText field = category != null && group.trim().length() > 100 ? category : title;
+    field.setError(invalid.getMessage());
+    return;
+   }
+   saveChange(TaskChange.edit(work, fields), work == null ? "任务已添加。" : "任务修改已保存。",
+     local, () -> sheet.close(true), this::render, error -> {
+      saveError.setText(error);
+      saveError.setVisibility(VISIBLE);
+     });
   });save.setTag("task-editor-save");sheet.body.removeView(save);
   LinearLayout footer=ui.actionStrip();footer.setPadding(ui.dp(16),ui.dp(8),ui.dp(16),ui.dp(24));
   ui.neutralAction(ui.action(footer,"取消",sheet::requestClose));ui.primaryAction(save);
@@ -459,6 +743,11 @@ final class TaskPage extends LinearLayout {
   if(java.util.Arrays.stream(values).noneMatch(v->v==snapshot.intervalMinutes))sheet.body.addView(ui.text("当前为旧设置：每 "+snapshot.intervalMinutes+" 分钟；选择下方档位后替换。",13,ui.MUTED));
   for(int i=0;i<values.length;i++){int value=values[i];RadioButton option=new RadioButton(getContext());option.setText(labels[i]);option.setChecked(snapshot.intervalMinutes==value);option.setTextColor(ui.INK);option.setMinHeight(ui.dp(52));option.setTag("task-interval-"+value);sheet.body.addView(option);option.setOnClickListener(v->saveChange(next->next.intervalMinutes=value,"自动刷新已设置为"+labels[java.util.Arrays.binarySearch(values,value)]+"。",false,()->sheet.close(false)));}
  }
- void saveState(Bundle state){state.putInt("filter",0);int[] positions=new int[scrolls.length];for(int i=0;i<positions.length;i++)positions[i]=renderRestoreY!=null&&renderRestoreY[i]>=0?renderRestoreY[i]:scrolls[i].getScrollY();state.putIntArray("filterScrollY",restoredScrollY==null?positions:restoredScrollY);}
- void close(){closed=true;android.transition.TransitionManager.endTransitions(lists[0]);pauseRefresh();generation++;renderGeneration++;if(renderNext!=null)activity.getWindow().getDecorView().removeCallbacks(renderNext);renderNext=null;if(configuration!=null){configuration=null;activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);}if(deadlineDialog!=null)deadlineDialog.dismiss();if(deleteDialog!=null)deleteDialog.dismiss();if(discardDialog!=null)discardDialog.dismiss();if(passwordField!=null)passwordField.setText("");if(client!=null)client.close();feedbackTimer.removeCallbacksAndMessages(null);worker.shutdownNow();network.shutdownNow();}
+ void saveState(Bundle state){state.putInt("taskPageIndex",taskPageIndex);state.putInt("filter",0);int[] positions=new int[scrolls.length];for(int i=0;i<positions.length;i++)positions[i]=renderRestoreY!=null&&renderRestoreY[i]>=0?renderRestoreY[i]:scrolls[i].getScrollY();state.putIntArray("filterScrollY",restoredScrollY==null?positions:restoredScrollY);}
+ private void cancelPendingScroll() {
+  if (pendingScroll != null) pager.removeOnLayoutChangeListener(pendingScroll);
+  pendingScroll = null;
+ }
+
+ void close(){closed=true;cancelPendingScroll();if(pageDialog!=null)pageDialog.dismiss();android.transition.TransitionManager.endTransitions(lists[0]);pauseRefresh();generation++;renderGeneration++;if(renderNext!=null)activity.getWindow().getDecorView().removeCallbacks(renderNext);renderNext=null;if(configuration!=null){configuration=null;activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);}if(deadlineDialog!=null)deadlineDialog.dismiss();if(deleteDialog!=null)deleteDialog.dismiss();if(discardDialog!=null)discardDialog.dismiss();if(passwordField!=null)passwordField.setText("");if(client!=null)client.close();feedbackTimer.removeCallbacksAndMessages(null);worker.shutdownNow();network.shutdownNow();}
 }

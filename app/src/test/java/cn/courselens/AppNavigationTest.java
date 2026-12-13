@@ -156,6 +156,21 @@ public class AppNavigationTest {
    controller.newIntent(primaryTab(activity,0));assertFalse(motion.isRunning());assertSame(home,stage.getChildAt(0));assertEquals(120,scroll.getScrollY());assertTrue(content.findViewWithTag("nav-timetable").isSelected());
   }
  }
+ @Test @Config(sdk=34) public void sameTabIntentReturnsFromSettingsWithoutDiscardingTheRetainedPage(){
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();
+   for(int tab=0;tab<4;tab++){
+    controller.newIntent(primaryTab(activity,tab));
+    View page=org.robolectric.util.ReflectionHelpers.getField(activity,"root");
+    controller.newIntent(new Intent(activity,MainActivity.class).setAction(MainActivity.OPEN_SETTINGS));
+    assertEquals("设置",((View)org.robolectric.util.ReflectionHelpers.getField(activity,"root")).getTag());
+    controller.newIntent(primaryTab(activity,tab));
+    assertSame("Expected tab "+tab+" to replace settings",page,org.robolectric.util.ReflectionHelpers.getField(activity,"root"));
+    assertEquals(Intent.ACTION_MAIN,activity.getIntent().getAction());
+   }
+  }
+ }
+
  @Test public void taskEntrySurvivesActivityRecreation(){
   Intent entry=new Intent(RuntimeEnvironment.getApplication(),MainActivity.class).setAction(MainActivity.OPEN_TAB).putExtra("primaryTab",1);
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class,entry).setup()){

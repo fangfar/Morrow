@@ -1,0 +1,51 @@
+<resources>
+    <!-- Only fixed headings are allowed to use the bundled subset. -->
+    <string-array name="paper_titles" translatable="false">
+        <item>周课表</item>
+        <item>任务</item>
+        <item>快递</item>
+        <item>Morrow AI</item>
+        <item>临时聊天</item>
+        <item>AI 助手</item>
+        <item>有什么可以帮你？</item>
+        <item>思考强度</item>
+        <item>设置</item>
+        <item>课表管理</item>
+        <item>数据管理</item>
+        <item>API 配置</item>
+        <item>添加供应商</item>
+        <item>编辑供应商</item>
+        <item>手机信息与权限</item>
+        <item>项目</item>
+        <item>新建项目</item>
+        <item>项目记忆</item>
+        <item>数据与说明</item>
+        <item>考试记录</item>
+        <item>外观</item>
+        <item>关于软件</item>
+        <item>软件更新</item>
+        <item>开学日期</item>
+        <item>桌面小组件</item>
+        <item>权限管理</item>
+        <item>课程管理</item>
+        <item>本次停课</item>
+        <item>本次调课</item>
+        <item>课程调整</item>
+        <item>添加课程</item>
+        <item>校对课程</item>
+        <item>新增课表</item>
+        <item>修改课表名称</item>
+        <item>作息时间</item>
+        <item>学校账号</item>
+        <item>学习通账号</item>
+        <item>选择教学周</item>
+        <item>冲突课程对比</item>
+        <item>课程详情</item>
+        <item>加载的课程</item>
+        <item>任务恢复</item>
+        <item>任务操作</item>
+        <item>添加任务</item>
+        <item>编辑任务</item>
+        <item>自动刷新</item>
+    </string-array>
+</resources>

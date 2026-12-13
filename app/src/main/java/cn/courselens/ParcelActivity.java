@@ -20,8 +20,8 @@ public class ParcelActivity extends Activity {
   int ink=(ui.glass||ui.paper)?ui.INK:getColor(R.color.parcel_ink),muted=(ui.glass||ui.paper)?ui.NAV_MUTED:getColor(R.color.parcel_muted);
   int card=(ui.glass||ui.paper)?ui.CARD:getColor(R.color.parcel_card),surface=(ui.glass||ui.paper)?ui.SURFACE:getColor(R.color.parcel_surface);
   Appearance.edgeToEdge(this);
-  page=new ParcelPage(this,state,()->sideNavigation.open(2));
-  AppNavigation navigation=new AppNavigation(this,surface,ink,muted,2,this::selectBottomPage);
+  page=new ParcelPage(this,state,()->sideNavigation.open(PrimaryPage.PARCELS.index));
+  AppNavigation navigation=new AppNavigation(this,surface,ink,muted,PrimaryPage.PARCELS.index,this::selectPrimaryPage);
   View shell;
   if(ui.glass){
    page.setBackground(LiquidGlassStyle.air(ui.dark));
@@ -39,14 +39,15 @@ public class ParcelActivity extends Activity {
    return insets;
   });
   sideNavigation=new SideNavigation(this,shell,surface,card,ink,this::selectPrimaryPage,this::openMainSettings);
-  sideNavigation.select(2);setContentView(sideNavigation);
+  sideNavigation.select(PrimaryPage.PARCELS.index);setContentView(sideNavigation);
   if(state==null||state.getBoolean("pendingStyleIntent"))page.handleIntent(getIntent());
  }
- private void selectPrimaryPage(int selected){if(selected!=2)openMain(selected);}
- private void selectBottomPage(int selected){if(selected==2)return;openMain(selected);}
- private void openMain(int selected){
-  if(navigatingMain)return;navigatingMain=true;
-  startActivity(new Intent(this,MainActivity.class).setAction(MainActivity.OPEN_TAB).putExtra("primaryTab",selected).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+ private void selectPrimaryPage(int selected){
+  PrimaryPage target=PrimaryPage.at(selected);
+  if(navigatingMain||target==null||target==PrimaryPage.PARCELS)return;
+  navigatingMain=true;
+  startActivity(new Intent(this,MainActivity.class).setAction(MainActivity.OPEN_TAB)
+    .putExtra(PrimaryPage.EXTRA,target.index).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
  }
  private void openMainSettings(){
   startActivity(new Intent(this,MainActivity.class).setAction(MainActivity.OPEN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));

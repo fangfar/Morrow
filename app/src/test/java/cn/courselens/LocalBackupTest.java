@@ -17,14 +17,18 @@ import static org.junit.Assert.*;
 public class LocalBackupTest {
  private Context context;private final char[] password="synthetic-backup-password".toCharArray();
  @Implements(AtomicFile.class) public static class FailWrite extends DataManagementTest.AtomicRename {
-  static String failName;@org.robolectric.annotation.RealObject AtomicFile real;
+  static String failName,skipDelete;@org.robolectric.annotation.RealObject AtomicFile real;
+  @Implementation protected void delete(){
+   if(real.getBaseFile().getName().equals(skipDelete)){skipDelete=null;return;}
+   org.robolectric.shadow.api.Shadow.directlyOn(real,AtomicFile.class,"delete");
+  }
   @Implementation protected FileOutputStream startWrite()throws IOException{
    if(real.getBaseFile().getName().equals(failName)){failName=null;throw new IOException("Synthetic disk failure");}
    return org.robolectric.shadow.api.Shadow.directlyOn(real,AtomicFile.class,"startWrite");
   }
  }
  @Before public void setup()throws Exception{
-  context=RuntimeEnvironment.getApplication();FailWrite.failName=null;
+  context=RuntimeEnvironment.getApplication();FailWrite.failName=null;FailWrite.skipDelete=null;
   org.robolectric.util.ReflectionHelpers.setStaticField(ParcelDatabase.class,"instance",androidx.room.Room.inMemoryDatabaseBuilder(context,ParcelDatabase.class).allowMainThreadQueries().build());
   Timetables.preferences(context).edit().clear().putString("courses","1|1|2|合成课程|A101|1-8").putString("courseAdjustments","").putString("term","2026-08-31").putInt("week",1).commit();
   ParcelRecord record=new ParcelRecord();record.code="1-2-3";record.station="合成驿站";record.deletedAt=123;ParcelDatabase.get(context).parcels().insert(record);
@@ -49,9 +53,67 @@ public class LocalBackupTest {
   assertEquals(1,data.getJSONObject("tasks").length());assertEquals(1,data.getJSONArray("parcels").length());
   byte[] encrypted=LocalBackup.export(context,password);assertEquals(data.getJSONArray("parcels").toString(),LocalBackup.open(context,new ByteArrayInputStream(encrypted),password).getJSONArray("parcels").toString());
  }
+ @Test public void validatesLegacyExamsBeforeReplacingTimetableData()throws Exception{
+  JSONObject data=snapshot();
+  JSONObject table=data.getJSONObject("preferences").getJSONObject(LocalBackup.timetableName(context,""));
+  table.put("aiExams","[{\"name\":\"合成考试\",\"date\":\"2026-09-01\"}]");
+  LocalBackup.validate(context,data);
+  table.put("aiExams","[{\"name\":\"合成考试\",\"date\":\"2026-09-01\",\"time\":\"09:00\",\"end_time\":\"08:00\"}]");
+  assertThrows(IllegalArgumentException.class,()->LocalBackup.validate(context,data));
+  assertFalse(Timetables.preferences(context).contains("aiExams"));
+ }
  @Test public void invalidDataAndPathsNeverModifyCurrentData()throws Exception{
   JSONObject data=snapshot();data.getJSONObject("tasks").put("../outside.json","{}");JSONObject invalid=data;assertThrows(Exception.class,()->LocalBackup.validate(context,invalid));
   data=snapshot();data.put("schema",2);archive("restore-pending",data);assertTrue(LocalBackup.recover(context,password).contains("未更改"));assertFalse(file("restore-journal").exists());assertTrue(Timetables.preferences(context).getString("courses","").contains("合成课程"));
+ }
+ @Test public void failedJournalWriteKeepsCurrentDataAndCancelsPendingRestore()throws Exception{
+  archive("restore-pending",snapshot());
+  Timetables.preferences(context).edit().putInt("week",5).commit();
+  FailWrite.failName="restore-journal";
+  String result=LocalBackup.recover(context,password);
+  assertTrue(result,result.contains("存储空间"));
+  assertEquals(5,Timetables.preferences(context).getInt("week",0));
+  assertFalse(file("restore-pending").exists());
+  assertFalse(file("restore-journal").exists());
+ }
+ @Test public void interruptedRollbackKeepsJournalAndRetriesBeforeNewRestore()throws Exception{
+  JSONObject original=snapshot();
+  archive("restore-journal",original);
+  Timetables.preferences(context).edit().putInt("week",5).commit();
+  archive("restore-pending",snapshot());
+  FailWrite.failName=original.getJSONObject("tasks").keys().next();
+  assertThrows(IllegalStateException.class,()->LocalBackup.recover(context,password));
+  assertTrue(file("restore-journal").exists());
+  assertTrue(file("restore-pending").exists());
+  IOException error=assertThrows(IOException.class,()->LocalBackup.stage(context,original));
+  assertTrue(error.getMessage().contains("未完成"));
+  assertTrue(LocalBackup.recover(context,password).contains("上次恢复未完成"));
+  assertEquals(1,Timetables.preferences(context).getInt("week",0));
+  assertEquals(original.getJSONObject("tasks").toString(),snapshot().getJSONObject("tasks").toString());
+  assertFalse(file("restore-journal").exists());
+  assertFalse(file("restore-pending").exists());
+ }
+ @Test public void failedPendingCleanupRetainsRollbackUntilNextStartup()throws Exception{
+  JSONObject incoming=snapshot();
+  archive("restore-pending",incoming);
+  assertThrows(IOException.class,()->LocalBackup.stage(context,incoming));
+  Timetables.preferences(context).edit().putInt("week",5).commit();
+  FailWrite.skipDelete="restore-pending";
+  assertThrows(IOException.class,()->LocalBackup.recover(context,password));
+  assertTrue(file("restore-journal").exists());
+  assertTrue(file("restore-pending").exists());
+  assertTrue(LocalBackup.recover(context,password).contains("上次恢复未完成"));
+  assertEquals(5,Timetables.preferences(context).getInt("week",0));
+  assertNull(LocalBackup.recover(context,password));
+ }
+ @Test public void corruptJournalNeverFallsThroughToPendingRestore()throws Exception{
+  archive("restore-pending",snapshot());
+  Timetables.preferences(context).edit().putInt("week",5).commit();
+  Files.write(file("restore-journal").toPath(),new byte[]{1,2,3});
+  assertThrows(IOException.class,()->LocalBackup.recover(context,password));
+  assertEquals(5,Timetables.preferences(context).getInt("week",0));
+  assertTrue(file("restore-journal").exists());
+  assertTrue(file("restore-pending").exists());
  }
  @Test public void successfulRestoreReplacesDataOnlyAfterStaging()throws Exception{
   JSONObject before=snapshot();archive("restore-pending",before);Timetables.preferences(context).edit().putString("courses","2|1|2|后来课程|B101|1").commit();new ChaoxingCache(context,"").save(new ChaoxingClient.Result());ParcelDatabase.get(context).parcels().clear();

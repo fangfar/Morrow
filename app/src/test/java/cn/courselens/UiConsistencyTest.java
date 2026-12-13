@@ -19,6 +19,59 @@ import static org.robolectric.util.ReflectionHelpers.*;
 
 @RunWith(RobolectricTestRunner.class) @Config(sdk=34) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class UiConsistencyTest {
+ @Test public void adaptiveLauncherPreservesOriginalArtwork() {
+  Application app = RuntimeEnvironment.getApplication();
+  android.graphics.drawable.Drawable icon = app.getDrawable(R.mipmap.ic_launcher);
+  assertTrue(icon instanceof android.graphics.drawable.AdaptiveIconDrawable);
+  Bitmap original = BitmapFactory.decodeFile(new File("artwork", "launcher_art.png").getAbsolutePath());
+  Bitmap packaged = BitmapFactory.decodeResource(app.getResources(), R.drawable.launcher_art);
+  assertNotNull(original);
+  assertNotNull(packaged);
+  assertTrue("Launcher size or pixels changed", original.sameAs(packaged));
+ }
+
+ @Test public void paperFontIsReservedForFixedHeadingsEvenWhenContentMatches() throws Exception {
+  Application app = RuntimeEnvironment.getApplication();
+  Appearance.PageStyle original = Appearance.pageStyle(app);
+  Appearance.pageStyle(app, Appearance.PageStyle.PAPER);
+  try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+   MainActivity activity = controller.get();
+   Typeface heading = activity.getResources().getFont(R.font.paper_titles);
+   TextView date = activity.findViewById(android.R.id.content).findViewWithTag("primary-page-title");
+   assertNotNull(date);
+   assertNotEquals(heading, date.getTypeface());
+   SecondaryUi ui = getField(activity, "secondaryUi");
+   for (String label : activity.getResources().getStringArray(R.array.paper_titles)) {
+    TextView title = ui.text(label, 18, ui.INK);
+    ui.paperTitle(title, 25);
+    assertEquals(label, heading, title.getTypeface());
+   }
+   TextView unknown = ui.text("新来的标题𠮷", 18, ui.INK);
+   ui.paperTitle(unknown, 25);
+   assertNotEquals(heading, unknown.getTypeface());
+
+   LinearLayout body = new LinearLayout(activity);
+   for (String message : new String[]{"任务", "𠮷、繁體、English、Ω、🎨"}) {
+    TextView reply = callInstanceMethod(activity, "aiMessage", ClassParameter.from(LinearLayout.class, body),
+      ClassParameter.from(String.class, message), ClassParameter.from(boolean.class, false));
+    assertNotEquals(heading, reply.getTypeface());
+    assertEquals(message, reply.getText().toString());
+   }
+   callInstanceMethod(activity, "tasks");
+   TaskPage tasks = getField(activity, "taskPage");
+   TextView tasksTitle = tasks.findViewWithTag("primary-page-title");
+   assertEquals(heading, tasksTitle.getTypeface());
+   ChaoxingClient.Work work = new ChaoxingClient.Work("课程", "任务", "未完成", "");
+   TaskDeadline.Entry entry = new TaskDeadline.Entry(work, TaskDeadline.resolve("12-25 18:00", LocalDateTime.now()));
+   callInstanceMethod(tasks, "addDeadlineHero", ClassParameter.from(LinearLayout.class, body),
+     ClassParameter.from(TaskDeadline.Entry.class, entry));
+   LinearLayout hero = body.findViewWithTag("task-deadline-hero");
+   assertNotEquals(heading, ((TextView) hero.getChildAt(1)).getTypeface());
+  } finally {
+   Appearance.pageStyle(app, original);
+  }
+ }
+
  @Test public void settingsKeepAllDestinationsAndReturnToOrigin()throws Exception{
   for(String variant:new String[]{"normal","dark","large"}){
    RuntimeEnvironment.setQualifiers(variant.equals("large")?"w320dp-h640dp-notnight":"w380dp-h800dp-"+(variant.equals("dark")?"night":"notnight"));RuntimeEnvironment.setFontScale(variant.equals("large")?2f:1f);
@@ -106,7 +159,7 @@ public class UiConsistencyTest {
   RuntimeEnvironment.setQualifiers("w360dp-h616dp-notnight-xhdpi");RuntimeEnvironment.setFontScale(1f);
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity a=controller.get();setField(a,"data","1|1|2|示例A|A101|1-30\n2|3|4|示例B|A202|1-30\n3|5|6|示例C|A303|1-30\n4|1|2|示例D|A404|1-30\n5|3|4|示例E|A505|1-30");setField(a,"week",9);callInstanceMethod(a,"home");settle();snapshot(a,"app-timetable.webp");
-   callInstanceMethod(a,"tasks");idleTasks(a);TaskPage task=getField(a,"taskPage");ChaoxingClient.Result tasks=new ChaoxingClient.Result();ChaoxingClient.Work first=new ChaoxingClient.Work("合成课程 A","课后练习","未完成","");first.deadline="10-29 18:00";first.workKey="local:example-a";tasks.items.add(first);ChaoxingClient.Work second=new ChaoxingClient.Work("合成课程 B","实验报告","未完成","");second.deadline="10-30 20:00";second.workKey="local:example-b";tasks.items.add(second);setField(task,"localTasks",tasks);callInstanceMethod(task,"render");settle();snapshot(a,"app-tasks.webp");assertNull(root(a).findViewWithTag("task-empty-action"));assertNotNull(root(a).findViewWithTag("task-work-title"));
+   callInstanceMethod(a,"tasks");idleTasks(a);TaskPage task=getField(a,"taskPage");ChaoxingClient.Result tasks=new ChaoxingClient.Result();ChaoxingClient.Work first=new ChaoxingClient.Work("合成课程 A","课后练习","未完成","");first.deadline="10-29 18:00";first.workKey="local:example-a";tasks.items.add(first);ChaoxingClient.Work second=new ChaoxingClient.Work("合成课程 B","实验报告","未完成","");second.deadline="10-30 20:00";second.workKey="local:example-b";tasks.items.add(second);setField(task,"localTasks",tasks);callInstanceMethod(task,"render");idleTasks(a);snapshot(a,"app-tasks.webp");assertNull(root(a).findViewWithTag("task-empty-action"));assertNotNull(root(a).findViewWithTag("task-work-title"));
    callInstanceMethod(a,"parcels");ParcelPage parcels=getField(a,"parcelPage");parcels.pause();ParcelRepository.IO.submit(()->{}).get();settle();ParcelRecord parcel=new ParcelRecord();parcel.id=100;parcel.code="6-2-2088";parcel.station="合成东门驿站";callInstanceMethod(parcels,"render",ClassParameter.from(List.class,Arrays.asList(parcel)));snapshot(a,"app-parcels.webp");root(a).findViewWithTag("quick-menu-button").performClick();assertNotNull(((AlertDialog)getField(parcels,"currentSheet")).getWindow().getDecorView().findViewWithTag("parcel-editor-save"));
   }
  }

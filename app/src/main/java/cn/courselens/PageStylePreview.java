@@ -81,7 +81,7 @@ final class PageStylePreview extends View {
   int ink=dark?0xfff6f1e8:0xff141413,muted=dark?0xffc4bdb2:0xff5e5d59;
   int line=dark?0xff494238:0xffe6e3da,card=dark?0xff292620:0xffffffff;
   pill(canvas,0,0,WIDTH,HEIGHT,9,dark?0xff211f1b:0xfffaf9f5);
-  paint.setTypeface(getResources().getFont(R.font.noto_serif_sc));
+  paint.setTypeface(getResources().getFont(R.font.paper_titles));
   paint.setTextSize(17);paint.setColor(ink);canvas.drawText("周课表",9,22,paint);
   pill(canvas,110,11,127,24,6,line);
   for(int i=0;i<4;i++){

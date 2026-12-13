@@ -22,7 +22,7 @@ public class DeepSeekAssistantTest {
  }
  @Test public void historyDrawerAndStopControlWork()throws Exception{
   try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
-   MainActivity a=c.get();callInstanceMethod(a,"aiAssistant");View page=getField(a,"root");page.findViewWithTag("ai-history-button").performClick();SideNavigation drawer=getField(a,"sideNavigation");assertTrue(drawer.isOpen());assertNotNull(drawer.findViewWithTag("drawer-timetable"));assertNull(drawer.findViewWithTag("ai-history-search"));assertNotNull(drawer.findViewWithTag("ai-history-new-chat"));LinearLayout list=drawer.findViewWithTag("ai-history-list");assertTrue(list.getChildCount()>0);drawer.close(false);DeepSeekClient.Call call=new DeepSeekClient.Call();setField(a,"aiCall",call);setField(a,"aiSending",true);page.findViewWithTag("ai-send").performClick();assertTrue(call.cancelled);
+   MainActivity a=c.get();callInstanceMethod(a,"aiAssistant");View page=getField(a,"root");page.findViewWithTag("ai-history-button").performClick();SideNavigation drawer=getField(a,"sideNavigation");assertTrue(drawer.isOpen());assertNotNull(drawer.findViewWithTag("drawer-timetable"));assertNull(drawer.findViewWithTag("ai-history-search"));assertNotNull(drawer.findViewWithTag("ai-history-new-chat"));LinearLayout list=drawer.findViewWithTag("ai-history-list");assertTrue(list.getChildCount()>0);drawer.close(false);DeepSeekClient.Call call=new DeepSeekClient.Call();setField(a,"aiCall",call);page.findViewWithTag("ai-send").performClick();assertTrue(call.cancelled);
   }
  }
  @Test public void composerStrengthAndTemporaryChatAreIndependentOfHistory()throws Exception{
@@ -108,15 +108,37 @@ public class DeepSeekAssistantTest {
    callInstanceMethod(a,"updateDays",ClassParameter.from(LinearLayout.class,days),ClassParameter.from(int.class,2));assertFalse(friday.getText().toString().contains("考"));assertFalse(friday.hasOnClickListeners());
   }
  }
+ @Test public void confirmedSuggestionCannotOverwriteASeparatePersistedEdit()throws Exception{
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity activity=controller.get();
+   String courses="1|1|2|合成课程|A101|1-8";
+   String newer=courses.replace("A101","B202");
+   setField(activity,"data",courses);
+   activity.getPreferences(0).edit().putString("courses",courses).commit();
+   ClassTimes times=getField(activity,"classTimes");
+   DeepSeekPlan plan=DeepSeekPlan.build(new JSONObject("{\"type\":\"delete_course\",\"index\":1}"),courses,"[]",times);
+   TextView status=new TextView(activity);
+   show(activity,plan,courses,"[]",Timetables.active(activity),getField(activity,"term"),
+     getField(activity,"adjustments"),times.encode(),getField(activity,"screen"),status,new LinearLayout(activity));
+   activity.getPreferences(0).edit().putString("courses",newer).commit();
+   org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+   org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+   assertEquals(newer,activity.getPreferences(0).getString("courses",null));
+   assertTrue(status.getText().toString().contains("数据已变化"));
+  }
+ }
+
  @Test public void confirmationAndStaleDataProtectRecords()throws Exception{
   try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity a=c.get();callInstanceMethod(a,"aiAssistant");View root=a.findViewById(android.R.id.content);assertNotNull(root.findViewWithTag("ai-message"));assertNotNull(root.findViewWithTag("ai-menu"));
    String courses="1|1|2|高数|A101|1-16",exams="[]",term=getField(a,"term"),adjustments=getField(a,"adjustments");ClassTimes times=getField(a,"classTimes");setField(a,"data",courses);String id=Timetables.active(a);int screen=getField(a,"screen");TextView status=new TextView(a);LinearLayout history=new LinearLayout(a);
    DeepSeekPlan plan=DeepSeekPlan.build(new JSONObject("{\"type\":\"delete_course\",\"index\":1}"),courses,exams,times);
-   callInstanceMethod(a,"rememberAiResponse",ClassParameter.from(String.class,"删除高数"),ClassParameter.from(String.class,"请核对要删除的课程"),ClassParameter.from(DeepSeekPlan.class,plan));assertTrue(last(a).contains("请核对要删除的课程")&&last(a).contains("高数")&&last(a).contains("尚未执行"));
+   callInstanceMethod(a,"rememberAiResponse",ClassParameter.from(AiTurn.Reply.class,new AiTurn.Reply("请核对要删除的课程","",plan)));assertTrue(last(a).contains("请核对要删除的课程")&&last(a).contains("高数")&&last(a).contains("尚未执行"));
    show(a,plan,courses,exams,id,term,adjustments,times.encode(),screen,status,history);AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals(courses,(String)getField(a,"data"));assertTrue(last(a).contains("取消")&&last(a).contains("未执行"));
    show(a,plan,courses,exams,id,term,adjustments,times.encode(),screen,status,history);dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();setField(a,"data",courses+"\n2|1|2|英语||1-16");dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertTrue(status.getText().toString().contains("数据已变化"));assertTrue(last(a).contains("数据已变化")&&last(a).contains("未执行"));assertNotEquals("",(String)getField(a,"data"));
-   setField(a,"data",courses);show(a,plan,courses,exams,id,term,adjustments,times.encode(),screen,status,history);dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals("",(String)getField(a,"data"));assertEquals("",a.getPreferences(0).getString("courses","missing"));assertTrue(last(a).contains("操作已保存"));
+   setField(a,"data",courses);
+   a.getPreferences(0).edit().putString("courses",courses).commit();
+   show(a,plan,courses,exams,id,term,adjustments,times.encode(),screen,status,history);dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals("",(String)getField(a,"data"));assertEquals("",a.getPreferences(0).getString("courses","missing"));assertTrue(last(a).contains("操作已保存"));
   }
  }
  @Test public void conversationSurvivesSubpageAndDismissalRecordsNoChange()throws Exception{
@@ -129,7 +151,7 @@ public class DeepSeekAssistantTest {
  }
  private static String last(MainActivity a)throws Exception{JSONArray chat=getField(a,"aiChat");return chat.getJSONObject(chat.length()-1).getString("content");}
  private static void show(MainActivity a,DeepSeekPlan plan,String courses,String exams,String id,String term,String adjustments,String times,int token,TextView status,LinearLayout history){
-  callInstanceMethod(a,"confirmAiPlan",ClassParameter.from(DeepSeekPlan.class,plan),ClassParameter.from(String.class,courses),ClassParameter.from(String.class,exams),ClassParameter.from(String.class,id),ClassParameter.from(String.class,term),ClassParameter.from(String.class,adjustments),ClassParameter.from(String.class,times),ClassParameter.from(int.class,token),ClassParameter.from(TextView.class,status),ClassParameter.from(LinearLayout.class,history));
+  callInstanceMethod(a,"confirmAiPlan",ClassParameter.from(DeepSeekPlan.class,plan),ClassParameter.from(AiTurn.Baseline.class,new AiTurn.Baseline(new TimetableSnapshot(id,courses,term,adjustments,times),exams)),ClassParameter.from(int.class,token),ClassParameter.from(TextView.class,status),ClassParameter.from(LinearLayout.class,history));
  }
  @Test public void phonePermissionsLiveInSettingsAndReturnToThePermissionPage(){
   try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){

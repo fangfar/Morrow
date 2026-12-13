@@ -19,10 +19,13 @@ final class SecondaryUi {
   return Appearance.dark(context)?0x69000000:Appearance.pageStyle(context)==Appearance.PageStyle.PAPER?0x36221c11:0x30000000;
  }
  private final Activity activity;
+ private final Set<String> paperTitles;
  SecondaryUi(Activity activity){
   this.activity=activity;motion=Motion.of(activity);dim=Color.alpha(scrim(activity))/255f;
   dark=Appearance.dark(activity);Appearance.PageStyle style=Appearance.pageStyle(activity);
   glass=style==Appearance.PageStyle.LIQUID_GLASS;paper=style==Appearance.PageStyle.PAPER;
+  paperTitles = paper ? new HashSet<>(Arrays.asList(activity.getResources().getStringArray(R.array.paper_titles)))
+    : Collections.emptySet();
   activity.getTheme().applyStyle(glass?R.style.GlassControls:paper?R.style.PaperControls:Appearance.accentStyle(activity),true);
   INK=color(R.color.app_ink);MUTED=color(R.color.app_muted);SURFACE=color(R.color.app_surface);CARD=color(R.color.app_card);PRIMARY=color(R.color.app_primary);AQUA=color(R.color.app_selected);SOFT=color(R.color.app_soft);NAVY=INK;BLUE=color(R.color.app_blue);DIVIDER=color(R.color.app_divider);DANGER=color(R.color.app_danger);DISABLED=color(R.color.app_disabled);ON_PRIMARY=color(R.color.app_on_primary);HANDLE=color(R.color.app_handle);COURSE_BORDER=color(R.color.app_course_border);NAV_MUTED=color(R.color.app_nav_muted);WARNING=color(R.color.app_warning);CHIP=color(R.color.app_chip);
  }
@@ -76,7 +79,9 @@ final class SecondaryUi {
  }
  void paperTitle(TextView view,int size){
   if(!paper)return;
-  view.setTypeface(activity.getResources().getFont(R.font.noto_serif_sc));
+  if (paperTitles.contains(view.getText().toString())) {
+   view.setTypeface(activity.getResources().getFont(R.font.paper_titles));
+  }
   view.setTextSize(size);
  }
  Drawable glassAction(boolean primary){

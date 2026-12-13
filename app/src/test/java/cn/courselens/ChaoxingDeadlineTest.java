@@ -16,7 +16,7 @@ public class ChaoxingDeadlineTest {
   assertEquals("未提供截止时间",ChaoxingClient.deadline("<p>开始时间：10-22 10:25</p>"));
   assertEquals("截止时间未知",ChaoxingClient.deadline("<p>作答时间：页面加载失败</p>"));
   assertEquals("10-29 10:26",ChaoxingClient.deadline("<p>作答时间：10-22 10:26 至 10-29 10:26</p>"));
-  assertEquals("未提供截止时间",TaskDeadline.display("未提供截止时间"));
+  assertEquals("未提供截止时间",TaskDeadline.resolve("未提供截止时间",java.time.LocalDateTime.now()).display());
  }
  @Test public void locallyReopenedSubmittedTaskReadsDetailOnlyWhenRequested()throws Exception{
   int[] details={0};try(ChaoxingClient client=new ChaoxingClient((url,body)->{
