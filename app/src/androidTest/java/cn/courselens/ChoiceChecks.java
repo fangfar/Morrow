@@ -16,7 +16,7 @@ public final class ChoiceChecks {
  private static void set(MainActivity a,String name,Object value)throws Exception{Field f=MainActivity.class.getDeclaredField(name);f.setAccessible(true);f.set(a,value);}
  private static void call(MainActivity a,String name,Class<?>[] types,Object... args)throws Exception{Method m=MainActivity.class.getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(a,args);}
  private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
- private static void settle(Instrumentation r,MainActivity a){
+ static void settle(Instrumentation r,MainActivity a){
   long end=SystemClock.uptimeMillis()+6000;while(SystemClock.uptimeMillis()<end){boolean[] ready={false};main(r,()->{Object choice=get(a,"choiceSheet");boolean waiting=choice!=null&&((View)choice).getVisibility()==View.VISIBLE&&(!(boolean)get(choice,"open")||((MotionOverlay)choice).motion.value!=1||((View)get(choice,"panel")).isLayoutRequested());MainActivity.NavigationOverlay overlay=(MainActivity.NavigationOverlay)get(a,"navigationOverlay");ready[0]=!waiting&&(overlay==null||overlay.motion.value==1)&&get(a,"exitingOverlay")==null&&!((PageMotion)get(a,"pageMotion")).isRunning()&&!a.getWindow().getDecorView().isLayoutRequested();});if(ready[0])return;SystemClock.sleep(16);}throw new AssertionError("Choice/page layout did not settle");
  }
  private static void picker(Instrumentation r,MainActivity a,String tag)throws Exception{
