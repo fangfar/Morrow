@@ -123,7 +123,8 @@ public class TaskPageDesignTest {
  }
  @Test @Config(shadows={SyncAccount.class,FailedLogin.class,DataManagementTest.AtomicRename.class})
  public void networkFailureRetriesThePlatformRequest()throws Exception{
-  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+  // Stop before onResume so the foreground timer cannot race the explicit refresh.
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).create().start()){
    ChaoxingCache cache=new ChaoxingCache(controller.get(),"qa-task-retry");
    ChaoxingClient.Result offline=new ChaoxingClient.Result();
    offline.items.add(new ChaoxingClient.Work("合成课程","离线作业","未完成",""));
@@ -152,18 +153,23 @@ public class TaskPageDesignTest {
  }
  @Test @Config(shadows={SyncAccount.class,OutOfOrderSync.class,DataManagementTest.AtomicRename.class})
  public void lateNetworkResponseReloadsLatestTasksWithoutOfferingOldResult()throws Exception{
-  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+  // Only the explicit refresh and the simulated newer request should write this account.
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).create().start()){
    TaskPage page=new TaskPage(controller.get(),null);
    try{
     drainTaskJobs(page);
-    page.findViewWithTag("task-connected-platforms").performClick();
+    assertFalse((boolean)getField(page,"refreshing"));
+    assertTrue(page.findViewWithTag("task-connected-platforms").performClick());
+    assertTrue((boolean)getField(page,"refreshing"));
     drainTaskJobs(page);
     ChaoxingClient.Result shown=getField(page,"snapshot");
     assertEquals(1,shown.items.size());
     assertEquals("较新作业",shown.items.get(0).title);
     assertNotEquals(View.VISIBLE,page.findViewWithTag("task-banner-retry").getVisibility());
     assertFalse((boolean)getField(page,"refreshing"));
-    assertEquals(1,new ChaoxingCache(controller.get(),"qa-task-retry").load().items.size());
+    ChaoxingClient.Result stored=new ChaoxingCache(controller.get(),"qa-task-retry").load();
+    assertEquals(1,stored.items.size());
+    assertEquals("较新作业",stored.items.get(0).title);
    }finally{page.close();}
   }
  }
