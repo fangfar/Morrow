@@ -95,9 +95,13 @@ final class TaskPage extends LinearLayout {
    }
    this.open=open;content.setContentDescription(work.title+(open?"，点击收起操作":"，点击展开编辑与删除"));if(android.os.Build.VERSION.SDK_INT>=30)content.setStateDescription(open?"已展开":"已收起");if(animate)expansion.to(open?1:0,open?Motion.EXPAND:Motion.COLLAPSE,false,()->{});else expansion.set(open?1:0);}
   @Override protected void onMeasure(int width,int height){
-   if(actions!=null){LayoutParams size=(LayoutParams)actions.getLayoutParams();int natural=0;if(expansion.value>0){actions.measure(MeasureSpec.makeMeasureSpec(Math.max(0,MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight()),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));natural=actions.getMeasuredHeight();}size.height=Math.round(natural*expansion.value);((LayoutParams)((View)content.getParent()).getLayoutParams()).bottomMargin=Math.round(ui.dp(12)*(1-expansion.value));}super.onMeasure(width,height);
+   if(actions!=null){LayoutParams size=(LayoutParams)actions.getLayoutParams();int natural=0;if(expansion.value>0){actions.measure(MeasureSpec.makeMeasureSpec(Math.max(0,MeasureSpec.getSize(width)-getPaddingLeft()-getPaddingRight()),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));natural=actions.getMeasuredHeight();}size.height=Math.round(natural*expansion.value);((LayoutParams)content.getLayoutParams()).bottomMargin=Math.round(ui.dp(12)*(1-expansion.value));}super.onMeasure(width,height);
   }
-  @Override protected void onDetachedFromWindow(){expansion.set(open?1:0);super.onDetachedFromWindow();}
+  @Override protected void onDetachedFromWindow() {
+   // Settled rows keep their layout across tab switches. Only a running animation needs snapping.
+   if (expansion.running()) expansion.set(open ? 1 : 0);
+   super.onDetachedFromWindow();
+  }
  }
  private android.transition.Transition taskTransition(boolean opening){
   return ui.motion.resize(opening);
@@ -149,6 +153,10 @@ final class TaskPage extends LinearLayout {
  }
 
  private void render() {
+  renderPage(null);
+ }
+
+ private void renderPage(TaskList previous) {
   if (closed) return;
   View host = activity.getWindow().getDecorView();
   if (renderNext != null) host.removeCallbacks(renderNext);
@@ -170,9 +178,12 @@ final class TaskPage extends LinearLayout {
   ChaoxingClient.Result local = localTasks, platform = snapshot;
   worker.execute(() -> {
    if (renderNext != render) return;
-   TaskList.Page tasks = TaskList.prepare(local, platform, LocalDateTime.now()).page(requested);
+   LocalDateTime now = LocalDateTime.now();
+   TaskList prepared = previous == null ? TaskList.prepare(local, platform, now)
+     : previous.forNavigation(local, platform, now);
+   TaskList.Page tasks = prepared.page(requested);
    activity.runOnUiThread(() -> {
-    if (renderNext == render) render.start(tasks);
+    if (renderNext == render) render.start(prepared, tasks);
    });
   });
  }
@@ -198,9 +209,11 @@ final class TaskPage extends LinearLayout {
   }
 
   private TaskList.Page page;
+  private TaskList navigationSource;
 
-  void start(TaskList.Page tasks) {
+  void start(TaskList prepared, TaskList.Page tasks) {
    page = tasks;
+   if (page.count() > 1) navigationSource = prepared;
    if (tasks.index() != taskPageIndex) {
     taskPageIndex = tasks.index();
     renderRestoreY = new int[]{0};
@@ -291,7 +304,7 @@ final class TaskPage extends LinearLayout {
    if (closed || token != renderGeneration || busy || index == taskPageIndex || index < 0 || index >= page.count()) return;
    taskPageIndex = index;
    renderRestoreY = new int[]{0};
-   render();
+   renderPage(navigationSource);
   }
 
   private void choosePage() {
@@ -386,8 +399,12 @@ final class TaskPage extends LinearLayout {
  private TaskRow addWork(LinearLayout card, Entry entry) {
   ChaoxingClient.Work work = entry.work();
   TaskRow row=new TaskRow(work);row.setTag("task-work");row.setPadding(ui.dp(16),0,ui.dp(16),0);row.divider=new View(getContext());row.divider.setBackgroundColor(ui.DIVIDER);row.divider.setTag("task-divider");LayoutParams line=new LayoutParams(-1,ui.dp(1));row.addView(row.divider,line);row.divider.setVisibility(card.getChildCount()==0&&!ui.paper?GONE:VISIBLE);card.addView(row,new LayoutParams(-1,-2));
-  LinearLayout heading=new LinearLayout(getContext());heading.setGravity(Gravity.TOP);LayoutParams headingSize=new LayoutParams(-1,-2);headingSize.topMargin=ui.dp(12);headingSize.bottomMargin=ui.dp(12);row.addView(heading,headingSize);
-  LinearLayout content=new LinearLayout(getContext());content.setOrientation(VERTICAL);content.setPadding(0,ui.dp(4),0,ui.dp(6));heading.addView(content,new LayoutParams(0,-2,1));
+  LinearLayout content = new LinearLayout(getContext());
+  content.setOrientation(VERTICAL);
+  content.setPadding(0, ui.dp(4), 0, ui.dp(6));
+  LayoutParams contentSize = new LayoutParams(-1, -2);
+  contentSize.topMargin = contentSize.bottomMargin = ui.dp(12);
+  row.addView(content, contentSize);
   TextView name=ui.text(work.title,16,ui.INK);name.setTag("task-work-title");name.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));name.setLineSpacing(ui.dp(2),1);content.addView(name);
   LocalDateTime now = LocalDateTime.now(), due = entry.timing().due();
   String display = entry.timing().display();

@@ -48,7 +48,27 @@ final class LongListChecks {
         return (runtime.totalMemory() - runtime.freeMemory()) / 1024;
     }
 
-    static void run(NativeChecks runner) {
+    // Compare CPU work on the same thread and fixture without UI scheduling or frame waits.
+    private static void measurePaging(Bundle result, ChaoxingClient.Result fixture) {
+        var now = java.time.LocalDateTime.now();
+        TaskList prepared = TaskList.prepare(fixture, null, now);
+        long full = 0, reuse = 0;
+        for (int i = 0; i < 16; i++) {
+            int index = i % 5;
+            long start = android.os.Debug.threadCpuTimeNanos();
+            TaskList.Page rebuilt = TaskList.prepare(fixture, null, now).page(index);
+            long middle = android.os.Debug.threadCpuTimeNanos();
+            TaskList.Page page = prepared.forNavigation(fixture, null, now).page(index);
+            long end = android.os.Debug.threadCpuTimeNanos();
+            if (!page.equals(rebuilt)) throw new AssertionError("Inconsistent task order on page " + index);
+            full += middle - start;
+            reuse += end - middle;
+        }
+        result.putLong("rebuild16CpuUs", full / 1000);
+        result.putLong("slice16CpuUs", reuse / 1000);
+    }
+
+    static void run(NativeChecks runner, boolean soak) {
         Bundle result = new Bundle();
         int code = Activity.RESULT_CANCELED;
         MainActivity started = null;
@@ -94,14 +114,19 @@ final class LongListChecks {
             result.putInt("chatLines", lines);
             result.putLong("javaHeapKiB", usedHeap());
             if (rows != 48 || lines != 32) throw new AssertionError("Unbounded or missing rows");
-            for (int i = 0; i < 16; i++) {
+            int turns = soak ? 128 : 16;
+            long[] pageWait = new long[turns];
+            long start = SystemClock.elapsedRealtime();
+            for (int i = 0; i < turns; i++) {
                 boolean forward = i % 8 < 4;
+                long begin = SystemClock.elapsedRealtime();
                 main(runner, () -> {
                     runner.call(activity, "tasks");
                     tasks.findViewWithTag(forward ? "task-next" : "task-previous").performClick();
                     return null;
                 });
                 awaitTasks(runner, tasks);
+                pageWait[i] = SystemClock.elapsedRealtime() - begin;
                 int expected = (forward ? i % 8 + 1 : 7 - i % 8) * 48;
                 main(runner, () -> {
                     android.widget.TextView first = tasks.findViewWithTag("task-work-title");
@@ -109,17 +134,28 @@ final class LongListChecks {
                         throw new AssertionError("Missing or duplicated task " + expected);
                     runner.call(activity, "showAiTab");
                     View page = (View) get(activity, "aiPage");
-                    page.findViewWithTag("ai-older").performClick();
+                    if (!page.findViewWithTag("ai-older").performClick())
+                        throw new AssertionError("Archive action unavailable");
                     if (count(page, "ai-user-message") + count(page, "ai-assistant-message") > 64)
                         throw new AssertionError("Old chat views retained");
-                    page.findViewWithTag("ai-latest").performClick();
+                    if (!page.findViewWithTag("ai-latest").performClick()
+                            || count(page, "ai-user-message") + count(page, "ai-assistant-message") != 32)
+                        throw new AssertionError("Latest chat window was not restored");
                     if (messages.length() != 480 || fixture.items.size() != 240) throw new AssertionError("Data loss");
                     return null;
                 });
                 runner.waitForIdleSync();
                 if (i == 7) result.putLong("afterEightKiB", usedHeap());
+                if (soak && (i + 1) % 32 == 0 && i + 1 < turns)
+                    result.putLong("after" + (i + 1) + "KiB", usedHeap());
             }
+            result.putLong("switchesMs", SystemClock.elapsedRealtime() - start);
+            result.putInt("turns", turns);
+            java.util.Arrays.sort(pageWait);
+            result.putLong("pageWaitMedianMs", pageWait[turns / 2]);
+            result.putLong("pageWaitP95Ms", pageWait[(int) Math.ceil(turns * .95) - 1]);
             result.putLong("afterSwitchesKiB", usedHeap());
+            measurePaging(result, fixture);
             result.putString("result", "PASS: bounded task and chat views, full task navigation and chat return");
             code = Activity.RESULT_OK;
         } catch (Throwable e) {

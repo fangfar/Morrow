@@ -69,6 +69,28 @@ public class TaskListTest {
         assertEquals(59, timed.timing().due().getSecond());
     }
 
+    @Test public void navigationReusesOnlyTheSamePublishedSnapshotsAndYear() {
+        Result local = new Result(), platform = new Result();
+        for (int i = 0; i < 50; i++) local.items.add(work("合成", "练习" + i, "02-29 10:00"));
+        TaskList initial = TaskList.prepare(local, platform, NOW);
+        assertSame(initial, initial.forNavigation(local, platform, NOW.plusMonths(11)));
+        assertNull(initial.page(1).groups().get("合成").get(0).timing().due());
+        TaskList leap = initial.forNavigation(local, platform, NOW.plusYears(1));
+        assertEquals(2028, leap.page(1).groups().get("合成").get(0).timing().due().getYear());
+
+        Result edited = new Result();
+        edited.items.add(work("本机", "修改后", "01-01 12:00"));
+        TaskList afterEdit = initial.forNavigation(edited, platform, NOW);
+        assertEquals(0, afterEdit.page(1).index());
+        assertEquals("修改后", afterEdit.nearest().work().title);
+
+        Result synced = new Result();
+        synced.items.add(work("平台", "同步后", "01-01 11:00"));
+        TaskList afterSync = initial.forNavigation(local, synced, NOW);
+        assertEquals("同步后", afterSync.nearest().work().title);
+        assertFalse(afterSync.forNavigation(local, null, NOW).groups().containsKey("平台"));
+    }
+
     @Test public void pageBoundariesPreserveEveryCourseAndNeverChangeTheSnapshot() {
         Result local = new Result();
         for (int i = 0; i < 103; i++) {
