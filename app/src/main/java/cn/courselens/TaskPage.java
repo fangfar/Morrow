@@ -387,7 +387,7 @@ final class TaskPage extends LinearLayout {
   LocalDateTime now = LocalDateTime.now(), earliest = entry.timing().due();
   LinearLayout hero=new LinearLayout(getContext());hero.setOrientation(VERTICAL);hero.setPadding(ui.dp(16),ui.dp(16),ui.dp(16),ui.dp(16));hero.setBackground(ui.cardSurface(24));hero.setTag("task-deadline-hero");
   TextView label=ui.text("最近截止 · "+work.course,12,ui.MUTED);hero.addView(label);
-  TextView title=ui.text(work.title,22,ui.INK);title.setTypeface(Typeface.DEFAULT_BOLD);ui.paperTitle(title,25);title.setPadding(0,ui.dp(12),0,ui.dp(8));hero.addView(title);
+  TextView title=ui.text(work.title,22,ui.INK);title.setTypeface(Typeface.DEFAULT_BOLD);if(ui.paper)title.setTextSize(25);title.setPadding(0,ui.dp(12),0,ui.dp(8));hero.addView(title);
   hero.addView(ui.text(entry.timing().display()+" 截止",13,ui.MUTED));if(earliest!=null){TextView remaining=ui.text(TaskDeadline.countdown(earliest,now),30,ui.INK);remaining.setPadding(0,ui.dp(16),0,ui.dp(12));hero.addView(remaining);
   ProgressBar bar=new ProgressBar(getContext(),null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);long left=java.time.Duration.between(now,earliest).getSeconds();bar.setProgress((int)Math.max(0,Math.min(100,100-left*100/(7*86400))));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ui.INK));bar.setContentDescription("七天窗口内的时间流逝进度");hero.addView(bar,new LayoutParams(-1,ui.dp(6)));
   }hero.setOnClickListener(v->taskActions(work));ui.focusOutline(hero);LayoutParams size=new LayoutParams(-1,-2);size.topMargin=ui.dp(16);size.bottomMargin=ui.dp(4);list.addView(hero,size);
