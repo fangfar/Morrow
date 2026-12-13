@@ -10,15 +10,15 @@
     }
   ],
   "android": {
-    "versionCode": 24,
-    "versionName": "3.2.0",
+    "versionCode": 25,
+    "versionName": "3.2.1",
     "forcePrompt": false,
     "promptTitle": "",
     "promptMessage": "",
-    "changelog": "新增液态玻璃和暖纸两套风格，可在「设置 → 外观 → 页面风格」中切换，也可继续使用经典风格。\n三种风格均支持浅色、深色和跟随系统。状态栏与页面背景同步，页面切换和弹窗动效可在「减少动态效果」中简化。\n设置作息时间、任务截止时间和快递提醒时，可一键提前或推迟 5 分钟或 15 分钟。\n修复部分滑块填充不完整的问题，调整不同风格下按钮的位置和间距。",
-    "apkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.0/Morrow-3.2.0.apk",
-    "liteApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.0/Morrow-3.2.0.apk",
-    "fullApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.0/Morrow-3.2.0.apk",
+    "changelog": "安装包从 25.05 MB 缩小到 4.93 MB。暖纸风格的固定标题保留宋体，日期、任务名称和 AI 回复等动态内容改用系统字体，启动图标保持原有清晰度。\n优化长任务列表和聊天历史的加载与翻页，减少切换页面时的重复计算和内存占用。\n改进课表和任务同步，避免较早发起的刷新覆盖刚保存的修改。切换对话后，AI 回复仍回到原来的对话。\n改进数据写入失败和备份恢复中断时的处理，降低原有数据丢失的风险。",
+    "apkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.1/Morrow-3.2.1.apk",
+    "liteApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.1/Morrow-3.2.1.apk",
+    "fullApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.1/Morrow-3.2.1.apk",
     "diskUrl": "https://pan.baidu.com/s/5Q7q-93RIXFczWfL1i3cvQg"
   },
   "repositoryUrl": "https://github.com/fangfar/Morrow"
