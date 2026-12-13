@@ -117,7 +117,9 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - 外观提供十种强调色（默认粉色），选择保存在独立偏好键 `accentColor`。共享 `Appearance` / `SecondaryUi` 与主题属性统一控制按钮、焦点边框、原生控件、选中面和聊天气泡；黑色在深色模式下使用浅色前景，明暗模式分别配置对比。切换重建后保留外观页和普通聊天草稿、选区。
 - 独立主操作占满内容宽度。保存、删除、取消、恢复等操作共用 `SecondaryUi.actionRow`，按可用宽度和实际字号横排或纵排，保留 48dp 触控高度。具体周次按钮无阴影。任务分类下拉菜单保留草稿、焦点和选中标记。
 - 「设置 → 外观 → 页面风格」默认使用经典风格。液态玻璃由 `SecondaryUi` 提供浅深色材质和共用控件，正文使用实色表面，主控件使用单色。悬浮底栏通过 `GlassBackdrop` 在 Android 13 及以上且硬件支持时采样页面，其他环境使用半透明材质。选择保存在本机 `appSettings.pageStyle`，与明暗模式和强调色独立。
-- 「暖纸」使用象牙色画布、线条图标与宋体阅读排版，深色沿用暖灰色系。中文衬线字体随应用提供，来源为 [Noto Serif CJK SC 2.003](https://github.com/notofonts/noto-cjk/releases/tag/Serif2.003)，许可随 APK 放在 `assets/licenses/noto-serif-cjk.txt`。
+- 启动图标的原图保存在 `app/artwork/launcher_art.png`，APK 只打包 `drawable-nodpi/launcher_art.webp`。更新时保持原始分辨率，使用无损 WebP。`UiConsistencyTest.adaptiveLauncherPreservesOriginalArtwork` 校验自适应图标加载和解码像素。比较 APK 大小时，使用相同构建类型与独立的全新输出目录，避免增量打包留下的空隙干扰结果。
+- 「暖纸」仅对固定标题使用宋体，深色沿用暖灰色系。日期、课表摘要、课程与任务名称、AI 回复及其他动态文字使用系统字体，保留原字号和行距。动态文字即使碰巧与固定标题重名，也不要调用 `paperTitle`。
+- 固定标题清单位于 `app/src/main/res/values/paper_titles.xml`。新增或修改固定标题时同步更新清单，在安装了 `fonttools==4.67.0` 的环境运行 `python app/artwork/build_paper_font.py`，再用 `python app/artwork/build_paper_font.py --check` 核对。将生成的 `res/font/paper_titles.otf` 一并提交。常规构建直接使用此文件，无需安装字体工具。完整原字体仅在 `app/artwork/` 中保留，来源为 [Noto Serif CJK SC 2.003](https://github.com/notofonts/noto-cjk/releases/tag/Serif2.003)，许可随 APK 放在 `assets/licenses/noto-serif-cjk.txt`。
 - 复用 `SecondaryUi` 的尺寸常量、按钮、焦点和弹窗：间距按 4dp / 8dp 网格，普通操作至少 48dp，主要表单输入与课程选择控件至少 56dp；普通卡片使用 16dp 内边距与圆角，大面板使用 24dp 圆角。方形组件保持 1:1，横向区域由父容器宽度及内容决定尺寸；桌面组件按系统分配尺寸适配。Web 点击范围至少 44px，内容变窄时换行或纵向排列。动效沿用 `Motion`，遵循系统关闭动画及网页减少动画设置。
 - 空状态提供清楚的状态和可执行操作；删除重复标题、标语与操作说明，不删除错误恢复、隐私、授权、数据覆盖提示和无障碍名称。总设置一级页依次按课表、AI 助手、外观与桌面、隐私与数据、关于分组，设置项只显示名称，不显示下方说明；模块配置继续由各模块菜单直接进入。
 - UI 修改同时验证原调用方、返回来源、草稿、滚动与状态恢复。可用 `UiConsistencyTest`、`TaskPageDesignTest`、`ParcelPageDesignTest` 和 `ModuleSettingsStyleTest` 覆盖布局及本机交互；原生 Canvas 渲染不能代替设备手势、键盘、系统安装器或真实启动器验收。截图使用合成数据，输出至仓库外；官网三张截图由 `UiConsistencyTest.productScreensUseSyntheticDataAndKeepActions` 的 360dp / xhdpi 场景生成，不使用私人课表。
