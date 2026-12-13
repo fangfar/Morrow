@@ -81,10 +81,13 @@ with tempfile.TemporaryDirectory() as directory:
         if not uri.scheme and uri.path:
             assert (Path(directory) / unquote(uri.path)).is_file(), f'Unpackaged resource: {link}'
     assert (Path(directory) / 'assets/noto-serif-cjk.txt').is_file(), 'Bundle the heading font license'
+    film_links = [urlsplit(link) for link in page.links if link.startswith('assets/film/')]
+    versions = {link.query for link in film_links}
+    assert len(versions) == 1 and '' not in versions, 'Use one cache version for the film and its posters'
     for view in ('wide', 'tall'):
         for suffix in ('webp', 'mp4'):
             name = f'assets/film/morrow-{view}.{suffix}'
-            assert name in page.links and (Path(directory) / name).is_file(), f'Missing film asset: {name}'
+            assert any(link.path == name for link in film_links) and (Path(directory) / name).is_file(), f'Missing film asset: {name}'
     config_bytes = (Path(directory) / 'remote/config.json').read_bytes()
     assert config_bytes == (ROOT.parent / 'remote/config.json').read_bytes(), 'Preserve the app update feed'
     config = json.loads(config_bytes)

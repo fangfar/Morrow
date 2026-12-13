@@ -72,7 +72,7 @@
       fitPlayer();
     });
   }
-  // Leave the closing QR code visible once inline playback ends.
+  // Leave the closing app icon visible once inline playback ends.
   video.addEventListener('ended', () => {
     if (document.fullscreenElement || video.webkitDisplayingFullscreen || document.pictureInPictureElement === video) return;
     const focused = document.activeElement === video;
