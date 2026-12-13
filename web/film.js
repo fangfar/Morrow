@@ -8,6 +8,9 @@
   const [wide, tall] = film.querySelectorAll('[data-poster]');
   const download = film.querySelector('[download]');
   const error = film.querySelector('[role="status"]');
+  const screen = film.querySelector('.film-screen');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let resizing;
   let chosen = false;
   let resumeAt = 0;
 
@@ -30,6 +33,9 @@
 
   function select(link) {
     const playing = !video.paused && !video.error;
+    const animate = chosen && screen.animate && !reduce.matches;
+    const before = animate && screen.getBoundingClientRect();
+    resizing?.cancel();
     // Keep the target time even if a second switch interrupts the first load.
     if (video.readyState) resumeAt = video.ended ? 0 : video.currentTime;
     film.dataset.view = link === tall ? 'portrait' : 'landscape';
@@ -46,6 +52,15 @@
       video.src = link.href;
       showPoster(false);
     } else showPoster(true);
+
+    if (animate) {
+      // The toolbar stays in place. Media retains its own aspect ratio during a switch.
+      const after = screen.getBoundingClientRect();
+      resizing = screen.animate([
+        { width: before.width + 'px', height: before.height + 'px', opacity: .75 },
+        { width: after.width + 'px', height: after.height + 'px', opacity: 1 },
+      ], { duration: 240, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    }
   }
 
   function fitPlayer() {
@@ -66,10 +81,10 @@
       if (link === cover) {
         start();
         video.focus({ preventScroll: true });
+        fitPlayer();
       } else if (link.href !== cover.href || video.error) {
         select(link);
       }
-      fitPlayer();
     });
   }
   // Leave the closing app icon visible once inline playback ends.

@@ -113,7 +113,7 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - README 介绍功能、安装、隐私与反馈；官网展示实际产品及下载；开发约定集中在本文，更新记录使用 Releases。历史发布说明按对应版本保留，不将新源码能力写成已发布能力。
 - 经典风格使用系统无衬线字体，主页面标题 24sp、二级页标题 18sp、正文 14–16sp、元信息 12–13sp。液态玻璃和暖纸沿用各自的标题尺寸与字体。各风格保留课表周网格、课程配色、底栏直接切换和清晰的课程分组。
 - 手机竖屏、原始可用宽度为 360–599dp 时，`Appearance.wrap` 在各 Activity 独立的配置上下文中统一为 400dp 设计宽度，使不同系统显示密度下的页面比例接近；保留系统字体缩放、主题和真实像素尺寸，不修改系统或 Application 的显示指标。横屏、平板及小于 360dp 的小窗口沿用系统比例；桌面组件和通知沿用宿主比例。`PhoneScaleTest` 覆盖三个 Activity、主题重建与聊天草稿、系统资源隔离及比例一致性；显示密度变化还需隔离模拟器验收，键盘、手势与其他厂商设备需另行验证。
-- Android 色板以 `values/colors.xml` 与 `values-night/colors.xml` 为准，快递色值通过资源别名复用；官网同步墨色 `#171717`、次要文字 `#626870`、浅底 `#F3F4F5`、动作蓝 `#0866D9`。仅状态和操作使用强调色，课程颜色继续承担区分课程的功能。
+- Android 色板以 `values/colors.xml` 与 `values-night/colors.xml` 为准，快递色值通过资源别名复用。仅状态和操作使用强调色，课程颜色继续承担区分课程的功能。官网与 Xv Yan 主站共用暖纸色 `#FAF6EF`、深色 `#201F1C` 和陶土色强调色，应用截图和影片保留原色。
 - 外观提供十种强调色（默认粉色），选择保存在独立偏好键 `accentColor`。共享 `Appearance` / `SecondaryUi` 与主题属性统一控制按钮、焦点边框、原生控件、选中面和聊天气泡；黑色在深色模式下使用浅色前景，明暗模式分别配置对比。切换重建后保留外观页和普通聊天草稿、选区。
 - 独立主操作占满内容宽度。保存、删除、取消、恢复等操作共用 `SecondaryUi.actionRow`，按可用宽度和实际字号横排或纵排，保留 48dp 触控高度。具体周次按钮无阴影。任务分类下拉菜单保留草稿、焦点和选中标记。
 - 「设置 → 外观 → 页面风格」默认使用经典风格。液态玻璃由 `SecondaryUi` 提供浅深色材质和共用控件，正文使用实色表面，主控件使用单色。悬浮底栏通过 `GlassBackdrop` 在 Android 13 及以上且硬件支持时采样页面，其他环境使用半透明材质。选择保存在本机 `appSettings.pageStyle`，与明暗模式和强调色独立。
@@ -277,7 +277,7 @@ COURSELENS_KEY_PASSWORD
 
 官网静态页面使用 `codex/website-*` 分支，推送分支后由现有 Android checks 完整检查；按用户要求可在检查通过后直接快进推送至 `main`，无需 PR。主分支保护和 Pages 部署条件保持不变。
 
-网站介绍页在 `web/`，使用静态 HTML/CSS；`python tests/WebsiteChecks.py` 检查下载地址、站内锚点、图片属性及本地资源。预览时先运行 `python web/build.py`，再以 `preview/site/` 为站点根目录启动静态服务器。`Remote configuration` 在相关文件变化时检查页面与配置，main 部署时运行 `python web/build.py site`，将网站和 `remote/config.json` 打包到同一 Pages 站点，配置路径仍为 `/remote/config.json`。下载按钮的 APK 地址在构建时从配置生成并校验；`web/download.js` 使用页面内隐藏框架发起下载，避免跳离官网，并提供手动下载入口。正式 APK 发布后按发布流程更新配置并重新部署；禁用 JavaScript 时按钮仍可直接下载。`node tests/WebsiteDownloadChecks.cjs` 检查下载地址和交互。图片仅使用经过检查的合成示例，原始手机截图与设计验收截图保存在仓库外。
+网站介绍页在 `web/`，使用静态 HTML、CSS 和 JavaScript。`web/theme.js` 负责主题与站点之间的选择传递，`web/showcase.js` 负责导航和截图预览，`web/film.js` 负责横竖屏影片切换。`python tests/WebsiteChecks.py` 检查下载地址、站内锚点、图片属性及本地资源。预览时先运行 `python web/build.py`，再以 `preview/site/` 为站点根目录启动静态服务器。`Remote configuration` 在相关文件变化时检查页面与配置，main 部署时运行 `python web/build.py site`，将网站和 `remote/config.json` 打包到同一 Pages 站点，配置路径仍为 `/remote/config.json`。下载按钮的 APK 地址在构建时从配置生成并校验；`web/download.js` 使用页面内隐藏框架发起下载，避免跳离官网，并提供手动下载入口。正式 APK 发布后按发布流程更新配置并重新部署；禁用 JavaScript 时按钮仍可直接下载。`node tests/WebsiteDownloadChecks.cjs` 检查下载地址和交互。图片仅使用经过检查的合成示例，原始手机截图与设计验收截图保存在仓库外。
 
 当前源码仅请求 `https://morrow.xvyan.cn/remote/config.json`，不再尝试 GitHub Pages 或 Raw 备用接口。连接、HTTP 或配置校验失败时保留有效缓存，并沿用检查失败提示；请求仍不跟随 HTTP 重定向。
 

@@ -14,10 +14,10 @@
   <link rel="canonical" href="https://morrow.xvyan.cn/">
   <link rel="icon" type="image/webp" href="assets/courselens-icon.webp">
   <link rel="preload" as="font" href="assets/noto-serif-sc-headings.woff2" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=day">
-  <script src="theme.js?v=1"></script>
-  <script src="film.js?v=2" defer></script>
-  <script src="showcase.js?v=1" defer></script>
+  <link rel="stylesheet" href="styles.css?v=paper-2">
+  <script src="theme.js?v=paper-2"></script>
+  <script src="film.js?v=paper-2" defer></script>
+  <script src="showcase.js?v=paper-2" defer></script>
   <script src="download.js?v=stay" defer></script>
   <script src="download-count.js?v=2" defer></script>
   <script src="disclosures.js?v=1" defer></script>
@@ -59,6 +59,17 @@
       </div>
 
       <figure id="film" aria-label="Morrow 宣传片">
+        <figcaption class="film-tools">
+          <a href="assets/film/morrow-wide.mp4?v=daybreak" data-poster="assets/film/morrow-wide.webp?v=daybreak">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/></svg>横屏
+          </a>
+          <a href="assets/film/morrow-tall.mp4?v=daybreak" data-poster="assets/film/morrow-tall.webp?v=daybreak">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/></svg>竖屏
+          </a>
+          <a href="assets/film/morrow-wide.mp4?v=daybreak" download>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>下载视频
+          </a>
+        </figcaption>
         <div class="film-screen">
           <video controls playsinline preload="none" aria-label="Morrow 宣传片，画面为演示数据" hidden></video>
           <a class="film-cover" href="assets/film/morrow-wide.mp4?v=daybreak" aria-label="播放宣传片，时长 24 秒">
@@ -75,17 +86,6 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 .5 6"/></svg>
           </button>
         </div>
-        <figcaption class="film-tools">
-          <a href="assets/film/morrow-wide.mp4?v=daybreak" data-poster="assets/film/morrow-wide.webp?v=daybreak">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/></svg>横屏
-          </a>
-          <a href="assets/film/morrow-tall.mp4?v=daybreak" data-poster="assets/film/morrow-tall.webp?v=daybreak">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/></svg>竖屏
-          </a>
-          <a href="assets/film/morrow-wide.mp4?v=daybreak" download>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>下载视频
-          </a>
-        </figcaption>
         <p role="status" hidden>暂时无法播放，请切换画幅或下载视频观看。</p>
       </figure>
     </div>
@@ -95,8 +95,12 @@
         <div class="section-head" data-rise>
           <h2 id="showcase-title">一天里的 Morrow</h2>
           <p class="facts">截图使用示例数据，点按可放大</p>
+          <div class="screen-controls" role="group" aria-label="浏览截图" hidden>
+            <button type="button" aria-controls="screens" aria-label="向前查看截图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button>
+            <button type="button" aria-controls="screens" aria-label="向后查看截图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></button>
+          </div>
         </div>
-        <div class="screens" tabindex="0" role="group" aria-label="应用截图，可横向滚动">
+        <div id="screens" class="screens" tabindex="0" role="group" aria-label="应用截图，可横向滚动">
           <figure data-rise>
             <a href="assets/text-de228b5aec.webp" aria-label="放大查看周课表截图">
               <img loading="lazy" decoding="async" src="assets/text-de228b5aec.webp" width="498" height="1026" alt="Morrow 周课表一周视图，不同课程以色块区分，并标出冲突课程，使用示例数据。">
@@ -237,7 +241,7 @@
   </main>
 
   <footer class="wrap">
-    <span>Morrow · morrow.xvyan.cn</span>
+    <span>Morrow <span class="sep" aria-hidden="true">·</span><a data-theme-link href="https://xvyan.cn/">Xv Yan 主页</a></span>
     <span><a href="#privacy">隐私</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/fangfar/Morrow/issues">反馈</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/fangfar/Morrow">GitHub</a><span class="sep" aria-hidden="true">·</span><a href="#top">回到顶部</a></span>
   </footer>
 
