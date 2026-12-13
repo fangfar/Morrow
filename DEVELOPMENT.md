@@ -37,9 +37,9 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 | AI 任务与快递操作 | `AiModulePlan`、`AiTaskPlan`、`AiParcelPlan` | `AiModulePlanTest`、`AiModulesIntegrationTest`、`TaskMutationTest` |
 | 任务列表与截止时间 | `TaskList`、`TaskDeadline`、`TaskPage` | `TaskListTest`、`TaskDeadlineTest`、`TaskPageDesignTest`、`TabStartupChecks` |
 | 任务编辑、删除与恢复 | `TaskPage`、`TaskChange` | `TaskChangeTest`、`TaskMutationTest`、`TaskPageDesignTest`、`DataManagementTest` |
-| 学习通刷新与缓存 | `TaskRefresh`、`ChaoxingClient`、`ChaoxingCache`、`TaskMatches` | `TaskRefreshTest`、`TaskMatchesTest`、`ChaoxingDeadlineTest` |
+| 学习通刷新与缓存 | `TaskRefresh`、`ChaoxingClient`、`ChaoxingCache`、`TaskMatches`、`AtomicStorage` | `TaskStorageTest`、`TaskRefreshTest`、`TaskMatchesTest`、`ChaoxingDeadlineTest` |
 | 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`ParcelWidget`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
-| 备份与启动恢复 | `BackupCrypto`、`LocalBackup`、`MorrowApplication` | `LocalBackupTest`、`DataManagementTest` |
+| 备份与启动恢复 | `BackupCrypto`、`LocalBackup`、`AtomicStorage`、`MorrowApplication` | `LocalBackupTest`、`DataManagementTest` |
 
 ## 考试记录与课表
 
@@ -86,7 +86,8 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - `LocalBackup` 显式列出可导出的偏好键，沿用课表、调整、考试、账号隔离任务缓存和 Room 快递记录格式，包括删除历史与通知去重。包含主题、强调色、更新开关及快递设置；不包含学校 / 学习通凭据、API 配置、聊天、网页会话、系统授权或桌面绑定。已有凭据不被恢复覆盖；其他设备上的学习通缓存需登录相同账号后查看。
 - 导入先在后台解密并复用业务解析器校验完整内容，再明确确认覆盖。确认后用随机本机秘密重新加密待恢复数据，该秘密复用 `DeepSeekKey` 的 Keystore 包装，放入独立偏好；关闭进程，用户重新打开时执行。`MorrowApplication.onCreate` 在业务组件与后台任务初始化前等待恢复线程；WorkManager 复用官方按需初始化方式，移除自动初始化器并提供默认 Configuration，避免旧页面 / 请求回写；普通启动没有待恢复文件时只检查文件存在性。
 - 写入前用 AtomicFile 保存加密的完整回退日志，数据库写入使用 Room 事务。失败立即回退；进程中断后先依据日志回退，完成前不启动业务组件。日志与待恢复文件均在 noBackupFilesDir，不提交、不通过系统备份。若存储持续失败而不能回退，保留日志并阻止业务启动，释放空间后重试，不能清空应用数据。成功或回退后重排提醒、取消旧通知并刷新小组件。
-- 回归为 `LocalBackupTest`，涵盖密文往返、随机化、密码错误、篡改、截断、未知版本、路径边界、敏感配置排除、多课表、任务和删除快递、写入故障回退及启动中断恢复。真实设备仍需验证 Android Keystore、系统文件提供器、关闭重启、低空间和跨设备迁移；JVM 合成测试不能代替这些验收。
+- 待恢复文件或回退日志仍在时，禁止再次准备恢复，以免替换原密钥。写入回退日志失败时取消本次导入。启动时只要有日志，就优先回退，回退再次中断仍保留日志。完成后先清除待恢复文件，再清除回退日志，防止重复导入。
+- 回归为 `LocalBackupTest`，涵盖密文往返、随机化、密码错误、篡改、截断、未知版本、路径边界、敏感配置排除、多课表、任务和删除快递、日志写入失败、恢复中断、回退再中断及损坏日志。真实设备仍需验证 Android Keystore、系统文件提供器、关闭重启、低空间和跨设备迁移；JVM 合成测试不能代替这些验收。
 
 ## 任务与学习通
 
@@ -94,6 +95,8 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 - 账号验证成功后才使用 Android Keystore 加密保存凭据；密码不回填、不记录日志或导出。学习通接口只信任指定域名和标准端口，禁止跨域转发凭据；错误信息不暴露响应、地址、Cookie 或签名。
 - 学习通支持主动刷新、课程名称与作业展示、按账号离线保存。先读取本机缓存，刷新失败保留任务；网络响应须与最新本地数据合并，不能覆盖用户编辑、删除、恢复或设置。手动任务独立保存，切换账号不影响；课程关闭时隐藏其任务，重新开启可恢复。
 - `TaskChange` 让表单和 AI 共用字段校验、记录匹配和保存逻辑。修改、删除、恢复和重新打开任务时核对最新记录，包括截止时间编辑标记与删除时间。过期表单保留草稿。`ChaoxingCache.update` 和 `mergeAndSave` 在同一进程内串行完成读取、更新与保存，缓存已清空时不从旧页面重建任务列表。
+- `ChaoxingCache.beginRefresh` 为每次请求建立独立标识。同一账号只允许最近一次请求提交一次，清空任务时所有旧请求失效。保存失败后重试会重新读取本机编辑。`TaskStorageTest` 覆盖乱序响应、跨账号隔离、重试和清空后重建。
+- `AtomicStorage` 限制任务缓存和旧版 `.bak` 文件大小，每个文件最多 10 MiB。缓存写入前按读取规则校验字段。任务和恢复文件都在写入后分块核对内容，避免文件替换失败时误报成功。
 - `TaskMatches` 为每门课程建立作业标识和原始标题索引，标识重复时不靠标题猜测。合并时，只有至少一方缺少标识且新旧两边标题均唯一，才按标题匹配。刷新计数与单条编辑沿用相同的课程匹配规则。
 - `TaskList` 在任务工作线程上筛选、解析截止时间、排序和分组，最近截止卡片与每行共用同一份结果。已交给界面的缓存快照只替换、不原地编辑。主线程分帧创建控件，切换列表时读取当前滚动位置，刷新或关闭页面后忽略过期回调。
 - 待交任务超过 48 项时按课程分组后的顺序分页，页面上下均可翻页，点页码可跳转。跨页课程显示本页数量，最近截止卡片保留在第一页。重建时恢复页码和滚动位置，任务减少后回到有效页。隐藏页面只保留最后一次布局恢复回调。
