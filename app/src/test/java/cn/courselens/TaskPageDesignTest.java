@@ -121,9 +121,13 @@ public class TaskPageDesignTest {
    }finally{page.close();}
   }
  }
- @Test @Config(shadows={SyncAccount.class,FailedLogin.class})
+ @Test @Config(shadows={SyncAccount.class,FailedLogin.class,DataManagementTest.AtomicRename.class})
  public void networkFailureRetriesThePlatformRequest()throws Exception{
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   ChaoxingCache cache=new ChaoxingCache(controller.get(),"qa-task-retry");
+   ChaoxingClient.Result offline=new ChaoxingClient.Result();
+   offline.items.add(new ChaoxingClient.Work("合成课程","离线作业","未完成",""));
+   cache.save(offline);
    TaskPage page=new TaskPage(controller.get(),null);
    try{
     drainTaskJobs(page);
@@ -139,8 +143,42 @@ public class TaskPageDesignTest {
     assertNotSame(first,second);
     FailedLogin secondLogin=org.robolectric.shadow.api.Shadow.extract(second);
     assertEquals(1,secondLogin.attempts);
+    assertEquals("离线作业",cache.load().items.get(0).title);
+    ChaoxingClient.Result displayed=getField(page,"snapshot");
+    assertEquals("离线作业",displayed.items.get(0).title);
     assertEquals(View.VISIBLE,retry.getVisibility());
    }finally{page.close();}
+  }
+ }
+ @Test @Config(shadows={SyncAccount.class,OutOfOrderSync.class,DataManagementTest.AtomicRename.class})
+ public void lateNetworkResponseReloadsLatestTasksWithoutOfferingOldResult()throws Exception{
+  try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   TaskPage page=new TaskPage(controller.get(),null);
+   try{
+    drainTaskJobs(page);
+    page.findViewWithTag("task-connected-platforms").performClick();
+    drainTaskJobs(page);
+    ChaoxingClient.Result shown=getField(page,"snapshot");
+    assertEquals(1,shown.items.size());
+    assertEquals("较新作业",shown.items.get(0).title);
+    assertNotEquals(View.VISIBLE,page.findViewWithTag("task-banner-retry").getVisibility());
+    assertFalse((boolean)getField(page,"refreshing"));
+    assertEquals(1,new ChaoxingCache(controller.get(),"qa-task-retry").load().items.size());
+   }finally{page.close();}
+  }
+ }
+ @org.robolectric.annotation.Implements(ChaoxingClient.class)
+ public static class OutOfOrderSync{
+  @org.robolectric.annotation.Implementation protected void login(String account,String password){}
+  @org.robolectric.annotation.Implementation protected ChaoxingClient.Result sync(
+    java.util.function.Consumer<String> progress,java.util.Set<String> disabled,java.util.Set<String> details)throws Exception{
+   ChaoxingCache otherPage=new ChaoxingCache(RuntimeEnvironment.getApplication(),"qa-task-retry");
+   ChaoxingClient.Result latest=new ChaoxingClient.Result();
+   latest.items.add(new ChaoxingClient.Work("合成课程","较新作业","未完成",""));
+   otherPage.beginRefresh().commit(latest);
+   ChaoxingClient.Result late=new ChaoxingClient.Result();
+   late.items.add(new ChaoxingClient.Work("合成课程","过期作业","未完成",""));
+   return late;
   }
  }
  @org.robolectric.annotation.Implements(ChaoxingAccount.class)

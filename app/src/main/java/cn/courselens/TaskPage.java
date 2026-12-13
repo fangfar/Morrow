@@ -432,15 +432,15 @@ final class TaskPage extends LinearLayout {
     ChaoxingCache cache=new ChaoxingCache(getContext(),saved.account);
     if (!current(token)) { connection.close(); return; }
     if (platformCache != null && !cache.sameAccount(platformCache)) throw new TaskChange.Stale();
-    ChaoxingClient.Result before = cache.update(data -> data.lastAttempt = System.currentTimeMillis());
+    ChaoxingCache.Attempt request = cache.beginRefresh();
     activity.runOnUiThread(()->{
      if(!current(token)){connection.close();return;}
-     platformCache=cache;snapshot=before;platformReady=true;
+     platformCache=cache;snapshot=request.start;platformReady=true;
      network.execute(()->{
       try{
        connection.login(saved.account,saved.password);
        activity.runOnUiThread(()->{if(current(token))connected(true);});
-       sync(connection,token,saved.account);
+       sync(connection,token,request);
       }catch(Exception e){
        activity.runOnUiThread(()->{if(current(token)){refreshing(false);syncFailed("更新未成功，请检查网络或重新配置密码。已有作业保留。");}});
       }finally{connection.close();}
@@ -502,11 +502,16 @@ final class TaskPage extends LinearLayout {
     error -> result.accept(false));
  }
  private List<ChaoxingClient.Work> allTasks(){List<ChaoxingClient.Work> items=new ArrayList<>(localTasks.items);if(snapshot!=null)items.addAll(snapshot.items);return items;}
- private void sync(ChaoxingClient connection,int token,String username){
-  try{
-   ChaoxingClient.Result start=snapshot;Set<String> disabled=start==null?Collections.emptySet():new LinkedHashSet<>(start.disabledCourses);Set<String> pendingDetails=new HashSet<>();if(start!=null)for(ChaoxingClient.Work work:start.items)if(!work.completed()&&!work.deadlineEdited&&work.deadline.equals("截止时间未知")&&!work.workKey.isEmpty())pendingDetails.add(work.courseKey+":"+work.workKey);
+ private void sync(ChaoxingClient connection, int token, ChaoxingCache.Attempt request) {
+  try {
+   Set<String> disabled = new LinkedHashSet<>(request.start.disabledCourses);
+   Set<String> pendingDetails = new HashSet<>();
+   for (ChaoxingClient.Work work : request.start.items) {
+    if (!work.completed() && !work.deadlineEdited && work.deadline.equals("截止时间未知") && !work.workKey.isEmpty())
+     pendingDetails.add(work.courseKey + ":" + work.workKey);
+   }
    ChaoxingClient.Result fresh=connection.sync(ignored->{},disabled,pendingDetails);
-   if(current(token))worker.execute(()->saveSyncResult(fresh,token,username));
+   if(current(token))worker.execute(()->saveSyncResult(fresh,token,request));
   }catch(Exception e){
    activity.runOnUiThread(()->{if(current(token)){
     refreshing(false);syncFailed("作业读取失败（"+ChaoxingClient.describe(e)+"）。原有作业和密码配置已保留。");
@@ -514,12 +519,13 @@ final class TaskPage extends LinearLayout {
   }
  }
  // Serialize commits with local edits and merge against the latest cache, including on a retry.
- private void saveSyncResult(ChaoxingClient.Result fresh,int token,String username){
+ private void saveSyncResult(ChaoxingClient.Result fresh, int token, ChaoxingCache.Attempt request) {
   if(!current(token))return;
   try{
-   ChaoxingCache cache=new ChaoxingCache(getContext(),username);
-   if (!cache.sameAccount(platformCache)) throw new TaskChange.Stale();
-   ChaoxingCache.Refresh saved = cache.mergeAndSave(fresh);
+   if (!request.cache().sameAccount(platformCache) || !account.configured()
+     || !request.cache().sameAccount(new ChaoxingCache(getContext(), account.load().account)))
+    throw new TaskChange.Stale();
+   ChaoxingCache.Refresh saved = request.commit(fresh);
    int additions = saved.added(), updates = saved.updated();
    activity.runOnUiThread(()->{if(current(token)){
     snapshot=saved.data();refreshing(false);
@@ -527,12 +533,24 @@ final class TaskPage extends LinearLayout {
     if(!localSaveError&&(additions>0||updates>0))notice("同步完成：新增 "+additions+" · 更新 "+updates);
     render();readingNotes();
    }});
+  } catch (TaskChange.Stale stale) {
+   activity.runOnUiThread(() -> {
+    if (!current(token)) return;
+    refreshing(false);
+    chip("学习通 · 同步已过期", false);
+    if (!busy && !localSaveError) loadLocal();
+   });
   }catch(Exception e){
    activity.runOnUiThread(()->{if(current(token)){
     refreshing(false);chip("学习通 · 保存失败",false);
-    if(!localSaveError)showNotice("同步结果暂时无法保存，原有任务和本地修改已保留。",()->{
+    if (localSaveError) return;
+    if (e instanceof org.json.JSONException) {
+     showNotice("同步数据格式异常，已保留原有任务。",this::refresh);
+     return;
+    }
+    showNotice("同步结果暂时无法保存，原有任务和本地修改已保留。",()->{
      if(!current(token)||busy||refreshing)return;
-     refreshing(true);worker.execute(()->saveSyncResult(fresh,token,username));
+     refreshing(true);worker.execute(()->saveSyncResult(fresh,token,request));
     });
    }});
   }
