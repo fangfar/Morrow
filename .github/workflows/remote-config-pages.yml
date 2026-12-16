@@ -52,3 +52,42 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+
+  cloudflare:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: github-pages
+          path: artifact
+      - name: Reuse the tested GitHub Pages build
+        run: |
+          mkdir public
+          tar -xf artifact/artifact.tar -C public
+          rm -f public/CNAME public/.nojekyll
+      - name: Configure the isolated preview
+        run: |
+          test -s public/index.html
+          test ! -e public/_worker.js
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > public/_headers
+          test -s public/remote/config.json
+          printf '/remote/config.json\n  Cache-Control: no-store\n' >> public/_headers
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install Wrangler
+        run: npm install --prefix "$RUNNER_TEMP/cf-cli" --no-audit --no-fund wrangler@4.174.0
+      - name: Deploy Cloudflare Pages
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          "$RUNNER_TEMP/cf-cli/node_modules/.bin/wrangler" pages deploy public \
+            --project-name=xv-morrow-trial-9c6d --branch=main --commit-hash="$GITHUB_SHA"
