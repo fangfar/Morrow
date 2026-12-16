@@ -70,11 +70,11 @@ jobs:
           mkdir public
           tar -xf artifact/artifact.tar -C public
           rm -f public/CNAME public/.nojekyll
-      - name: Configure the isolated preview
+      - name: Keep only pages.dev mirrors out of search indexes
         run: |
           test -s public/index.html
           test ! -e public/_worker.js
-          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > public/_headers
+          printf 'https://:project.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\nhttps://:version.:project.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\n' > public/_headers
           test -s public/remote/config.json
           printf '/remote/config.json\n  Cache-Control: no-store\n' >> public/_headers
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
