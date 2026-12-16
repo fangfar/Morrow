@@ -19,6 +19,15 @@ if __name__ == '__main__':
     for name in ('index.html', 'styles.css', 'download.js', 'download-count.js', 'theme.js', 'disclosures.js', 'film.js', 'showcase.js'):
         shutil.copy2(ROOT / 'web' / name, output / name)
     page = (output / 'index.html').read_text(encoding='utf-8')
+    # Let the first response paint the themed page without another round trip.
+    for tag, name, marker in (
+        ('style', 'styles.css', '<link rel="stylesheet" href="styles.css?v=paper-2">'),
+        ('script', 'theme.js', '<script src="theme.js?v=paper-2"></script>'),
+    ):
+        source = (output / name).read_text(encoding='utf-8')
+        if page.count(marker) != 1 or f'</{tag}' in source.lower():
+            raise ValueError(f'Cannot inline {name}')
+        page = page.replace(marker, f'<{tag}>{source}</{tag}>')
     for edition in ('lite',):
         url = config['android'][edition + 'ApkUrl']
         parsed = urlsplit(url)
