@@ -1595,7 +1595,7 @@ public class MainActivity extends Activity {
  }
  private void chooseAppearance(int mode){
   if(Appearance.mode(this)==mode)return;
-  changeAppearance(()->{Appearance.mode(this,mode);CourseWidget.updateAll(this);ParcelWidget.updateAll(this);},true);
+  changeAppearance(()->{Appearance.mode(this,mode);CourseWidget.updateAll(this);},true);
  }
 
  private String appVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}}

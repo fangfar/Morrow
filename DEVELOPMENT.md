@@ -38,7 +38,7 @@ Android 源码位于 [cn.courselens](app/src/main/java/cn/courselens)，测试�
 | 任务列表与截止时间 | `TaskList`、`TaskDeadline`、`TaskPage` | `TaskListTest`、`TaskDeadlineTest`、`TaskPageDesignTest`、`TabStartupChecks`、`LongListChecks` |
 | 任务编辑、删除与恢复 | `TaskPage`、`TaskChange` | `TaskChangeTest`、`TaskMutationTest`、`TaskPageDesignTest`、`DataManagementTest` |
 | 学习通刷新与缓存 | `TaskRefresh`、`ChaoxingClient`、`ChaoxingCache`、`TaskMatches`、`AtomicStorage` | `TaskStorageTest`、`TaskRefreshTest`、`TaskMatchesTest`、`ChaoxingDeadlineTest` |
-| 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`ParcelWidget`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
+| 快递与桌面组件 | `ParcelRepository`、`ParcelDatabase`、`CourseWidget`、`WidgetSchedule` | `ParcelAndroidTest`、`WidgetScheduleTest`、真实启动器验收 |
 | 备份与启动恢复 | `BackupCrypto`、`LocalBackup`、`AtomicStorage`、`MorrowApplication` | `LocalBackupTest`、`DataManagementTest` |
 
 ## 考试记录与课表
@@ -158,7 +158,7 @@ Windows 上运行涉及 `AtomicFile` 覆盖已有文件的 Robolectric 测试时
 ### 单一主应用
 
 - 后续只构建和发布一个主应用 APK，不提供快递图片识别或 OCR 插件。内部保留 `lite` 构建名以兼容脚本路径，不代表对用户提供多个版本；公开文件统一命名 `Morrow-版本号.apk`。
-- 快递支持通知、粘贴文字、文字分享和手动录入；保留已有记录、撤销与恢复、提醒和桌面组件。删除图片分享入口、识图桥接与下载页面、OCR 引擎和插件 Gradle 模块；不再申请安装其他应用的权限。
+- 快递支持通知、粘贴文字、文字分享和手动录入；保留已有记录、撤销与恢复和提醒。删除图片分享入口、识图桥接与下载页面、OCR 引擎和插件 Gradle 模块；不再申请安装其他应用的权限。
 - AI 聊天拍照和照片附件继续由现有多模态链路处理，不依赖 OCR。为保持已授权 URI 兼容，FileProvider 保留原 authority，仅开放私有 `ai-capture` 缓存路径。
 - 既有版本和远程配置的历史字段保留兼容，不删除已发布资源；当前构建和发布流程不再生成、打包或发布插件。
 
@@ -170,7 +170,7 @@ python tests/run_checks.py
 adb -s SERIAL shell am instrument -w -e parcelOnly true cn.courselens.qa.test/cn.courselens.NativeChecks
 ```
 
-`ParcelRulesTest` 使用合成文字覆盖取件码别名、多码、身份码和电话 / 日期排除；`ParcelAndroidTest` 验证数据库和通知识别的去重、撤销、恢复、清空与授权隔离。仪器专项 `parcelOnly` 只用 QA 合成数据；真实通知和桌面小组件仍需设备验收。
+`ParcelRulesTest` 使用合成文字覆盖取件码别名、多码、身份码和电话 / 日期排除；`ParcelAndroidTest` 验证数据库和通知识别的去重、撤销、恢复、清空与授权隔离。仪器专项 `parcelOnly` 只用 QA 合成数据；真实通知仍需设备验收。
 
 每个可用 Android 13 / 14 / 15 / 16 及以上的 QA 设备还需检查：首次拒绝/允许通知、频道关闭、通知访问授权/撤销与重新绑定、后台识别关闭后无写入；不同来源/重复通知/敏感通知过滤；文字分享、多码确认；深色及 2 倍字体；Doze / 重启 / 强行停止后的提醒延迟和提醒开关；真实启动器固定请求、尺寸、取件后刷新和隐藏码值。无设备时只能交付构建及模拟结果，不能宣称这些端到端检查通过。64 位原生库的 16 KiB ELF / APK 对齐检查也不能代替 Android 15+ 16 KiB 页设备运行。
 

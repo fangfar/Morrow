@@ -103,7 +103,7 @@ public class ParcelPageDesignTest {
      assertFalse(hasText(shell,"物流代理"));assertFalse(hasText(shell,"查询物流"));
      snapshot(decor,(qualifiers.contains("notnight")?"normal":"large-dark")+"-"+name);dialog.dismiss();
     }
-    for(int section=0;section<3;section++){java.lang.reflect.Method method=ParcelPage.class.getDeclaredMethod("settingsSection",int.class);method.setAccessible(true);method.invoke(page,section);AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();layoutDialog(dialog,activity);snapshot(dialog.getWindow().getDecorView(),"settings-"+section+"-"+qualifiers);dialog.dismiss();}
+    for(int section=0;section<2;section++){java.lang.reflect.Method method=ParcelPage.class.getDeclaredMethod("settingsSection",int.class);method.setAccessible(true);method.invoke(page,section);AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();layoutDialog(dialog,activity);snapshot(dialog.getWindow().getDecorView(),"settings-"+section+"-"+qualifiers);dialog.dismiss();}
    }
   }
  }
