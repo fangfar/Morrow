@@ -1,4 +1,7 @@
 """Package the static website and the app's release configuration."""
+import hashlib
+import re
+import subprocess
 import shutil
 import sys
 import json
@@ -7,6 +10,25 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def mirror_apk(output, url):
+    match = re.fullmatch(r'https://github\.com/fangfar/Morrow/releases/download/(v[0-9.]+)/(Morrow-[0-9.]+\.apk)', url)
+    if not match:
+        raise ValueError('Unexpected release URL')
+    tag, name = match.groups()
+    def fetch(address):
+        return subprocess.check_output(['curl', '--proto', '=https', '-fsSL', '--retry', '2',
+                                        '--max-time', '90', address])
+    release = json.loads(fetch('https://api.github.com/repos/fangfar/Morrow/releases/tags/' + tag))
+    asset, = [a for a in release['assets'] if a['browser_download_url'] == url]
+    data = fetch(url)
+    if not data or len(data) != asset['size'] or 'sha256:' + hashlib.sha256(data).hexdigest() != asset['digest']:
+        raise ValueError('Release APK integrity check failed')
+    path = output / 'downloads' / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(data)
+    return '/downloads/' + name
 
 
 if __name__ == '__main__':
@@ -37,7 +59,13 @@ if __name__ == '__main__':
         old = f'data-download="{edition}" href="https://github.com/fangfar/Morrow/releases/latest"'
         if page.count(old) != 1:
             raise ValueError(f'Missing {edition} download link')
-        page = page.replace(old, f'data-download="{edition}" href="{html.escape(url, quote=True)}"')
+        if '--mirror-apk' in sys.argv[2:]:
+            local = mirror_apk(output, url)
+            page = page.replace(old, f'download href="{local}"')
+            page = page.replace('<p class="facts" data-download-count',
+                                f'<p class="facts"><a href="{html.escape(url, quote=True)}">GitHub 备用下载</a></p>\n        <p class="facts" data-download-count')
+        else:
+            page = page.replace(old, f'data-download="{edition}" href="{html.escape(url, quote=True)}"')
     (output / 'index.html').write_text(page, encoding='utf-8')
     (output / 'remote/config.json').write_bytes(config_bytes)
     (output / '.nojekyll').touch()

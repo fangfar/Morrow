@@ -33,7 +33,7 @@ jobs:
           node tests/WebsiteDownloadCountChecks.cjs
       - name: Prepare site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: python3 web/build.py site
+        run: python3 web/build.py site --mirror-apk
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
@@ -76,6 +76,7 @@ jobs:
           test ! -e public/_worker.js
           printf 'https://:project.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\nhttps://:version.:project.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\n' > public/_headers
           test -s public/remote/config.json
+          printf '/downloads/*\n  Content-Disposition: attachment\n  Content-Type: application/vnd.android.package-archive\n' >> public/_headers
           printf '/remote/config.json\n  Cache-Control: no-store\n' >> public/_headers
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
