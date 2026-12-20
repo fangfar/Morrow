@@ -33,7 +33,10 @@ jobs:
           node tests/WebsiteDownloadCountChecks.cjs
       - name: Prepare site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: python3 web/build.py site --mirror-apk
+        run: |
+          python3 web/build.py site --mirror-apk
+          (cd site && python3 ../tests/RemoteConfigChecks.py)
+          python3 tests/WebsiteUpdateChecks.py site
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

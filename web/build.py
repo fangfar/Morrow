@@ -61,6 +61,13 @@ if __name__ == '__main__':
             raise ValueError(f'Missing {edition} download link')
         if '--mirror-apk' in sys.argv[2:]:
             local = mirror_apk(output, url)
+            # Only redirect fields that refer to this exact verified asset.
+            for key in ('apkUrl', 'liteApkUrl', 'fullApkUrl'):
+                if config['android'].get(key) == url:
+                    config['android'][key] = 'https://morrow.xvyan.cn' + local
+            config_bytes = (json.dumps(config, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+            if len(config_bytes) > 65536:
+                raise ValueError('Published configuration exceeds 64 KiB')
             page = page.replace(old, f'download href="{local}"')
             page = page.replace('<p class="facts" data-download-count',
                                 f'<p class="facts"><a href="{html.escape(url, quote=True)}">GitHub 备用下载</a></p>\n        <p class="facts" data-download-count')
