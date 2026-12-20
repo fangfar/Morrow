@@ -1617,6 +1617,14 @@ public class MainActivity extends Activity {
   TextView explanation=text("每次打开软件时检查新版本。关闭后，重大更新仍会提醒。",13,MUTED);explanation.setPadding(dp(16),0,dp(16),dp(16));explanation.setLineSpacing(dp(3),1);body.addView(explanation);
   LinearLayout manual=settingsGroup(body,"");option(manual,R.drawable.ic_sync,"立即检查更新",versionLabel(),this::checkRemoteUpdates).setTag("check-app-update");remoteStatus=text("",13,MUTED);remoteStatus.setTag("update-status");remoteStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);remoteStatus.setPadding(dp(16),0,dp(16),dp(12));body.addView(remoteStatus);refreshRemoteStatus();
  }
+ private void updateDownload(RemoteConfig config){
+  Runnable back=pageBack==null?this::home:this::updateSettings;
+  LinearLayout body=secondary("下载更新","Morrow "+config.versionName,back);
+  LinearLayout card=panel(body);
+  card.addView(text("下载线路",17,INK));
+  new UpdateDownload(this,card,config,INK,MUTED,PRIMARY,this::openRemoteLink);
+  if(!config.changelog.isEmpty())panel(body).addView(text(config.changelog,14,MUTED));
+ }
  private void openRemoteLink(String url){if(url==null||url.isEmpty()){toast("暂未配置下载地址，请检查更新后重试");return;}if(!RemoteConfig.validLink(url)){toast("下载地址无效，请稍后重试");return;}try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}catch(ActivityNotFoundException|SecurityException e){toast("没有可打开此链接的浏览器");}}
  private void checkRemoteUpdates(){if(remote==null){remote=RemoteConfigClient.get(this);remote.listen(remoteListener);}manualCheckScreen=screen;remote.check(true);refreshRemoteStatus();}
  private boolean autoCheckUpdates(){return getSharedPreferences("appSettings",0).getBoolean("autoCheckUpdates",true);}
@@ -1639,7 +1647,7 @@ public class MainActivity extends Activity {
 
  private void finishRemoteDialog(AlertDialog dialog){remoteDialog=dialog;dialog.setOnDismissListener(value->{if(remoteDialog==dialog)remoteDialog=null;scheduleRemoteNotice();});dialog.show();styleDialog(dialog,false);}
  private void showAnnouncement(RemoteConfig.Announcement item){AlertDialog dialog=remoteDialog(item.title,item.body,item.publishedAt.isEmpty()?"":item.publishedAt.replace('T',' ').replace("Z"," UTC"),R.drawable.ic_notes);dialog.setButton(AlertDialog.BUTTON_POSITIVE,"我知道了",(d,w)->remote.read(item.id));finishRemoteDialog(dialog);}
- private void showUpdate(RemoteConfig config){remote.sessionShown.add("update:"+config.versionCode);AlertDialog dialog=remoteDialog(config.promptTitle.isEmpty()?"发现新版本 "+config.versionName:config.promptTitle,config.promptMessage.isEmpty()?(config.changelog.isEmpty()?"新版 Morrow 已发布，可前往下载。":config.changelog):config.promptMessage,"",R.drawable.ic_sync);dialog.setButton(AlertDialog.BUTTON_NEGATIVE,"取消",(d,w)->{});dialog.setButton(AlertDialog.BUTTON_POSITIVE,"立即更新",(d,w)->openRemoteLink(config.downloadUrl(false)));finishRemoteDialog(dialog);}
+ private void showUpdate(RemoteConfig config){remote.sessionShown.add("update:"+config.versionCode);AlertDialog dialog=remoteDialog(config.promptTitle.isEmpty()?"发现新版本 "+config.versionName:config.promptTitle,config.promptMessage.isEmpty()?(config.changelog.isEmpty()?"新版 Morrow 已发布，可前往下载。":config.changelog):config.promptMessage,"",R.drawable.ic_sync);dialog.setButton(AlertDialog.BUTTON_NEGATIVE,"取消",(d,w)->{});dialog.setButton(AlertDialog.BUTTON_POSITIVE,"立即更新",(d,w)->updateDownload(config));finishRemoteDialog(dialog);}
 
  private AlertDialog confirmClear() {
   if (busy) { toast("请等待同步结束"); return null; }

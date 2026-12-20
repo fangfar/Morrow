@@ -10,6 +10,7 @@ import org.json.*;
 final class RemoteConfig {
  static final int MAX_BYTES=64*1024;
  static final String REPOSITORY="https://github.com/fangfar/Morrow";
+ final String githubApkUrl,apkSha256;final long apkBytes;
  final List<Announcement> announcements;final long versionCode;final boolean forcePrompt;final String versionName,changelog,promptTitle,promptMessage,apkUrl,diskUrl,liteApkUrl,fullApkUrl,repositoryUrl;
  static final class Announcement {
   final String id,title,body,publishedAt;final boolean enabled;
@@ -22,6 +23,9 @@ final class RemoteConfig {
   JSONObject android=value.getJSONObject("android");versionCode=integer(android,"versionCode");if(versionCode<1)throw new IOException("版本号无效");versionName=string(android,"versionName",80,false);changelog=string(android,"changelog",12000,true);
   Object force=android.has("forcePrompt")?android.get("forcePrompt"):Boolean.FALSE;if(!(force instanceof Boolean))throw new IOException("强制更新提示状态无效");forcePrompt=(Boolean)force;promptTitle=android.has("promptTitle")?string(android,"promptTitle",160,true):"";promptMessage=android.has("promptMessage")?string(android,"promptMessage",12000,true):"";
   apkUrl=link(android,"apkUrl");diskUrl=link(android,"diskUrl");repositoryUrl=link(value,"repositoryUrl");if(!repositoryUrl.isEmpty()&&!REPOSITORY.equals(repositoryUrl))throw new IOException("仓库入口必须为公开发布仓库");
+  githubApkUrl=android.optString("githubApkUrl","");
+  apkSha256=android.optString("apkSha256","");
+  apkBytes=android.optLong("apkBytes",0);
   liteApkUrl=android.has("liteApkUrl")?link(android,"liteApkUrl"):"";fullApkUrl=android.has("fullApkUrl")?link(android,"fullApkUrl"):"";
  }
  static RemoteConfig parse(String text)throws Exception {

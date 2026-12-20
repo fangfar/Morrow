@@ -65,6 +65,9 @@ if __name__ == '__main__':
             for key in ('apkUrl', 'liteApkUrl', 'fullApkUrl'):
                 if config['android'].get(key) == url:
                     config['android'][key] = 'https://morrow.xvyan.cn' + local
+            apk = output / local.lstrip('/')
+            config['android'].update(githubApkUrl=url, apkBytes=apk.stat().st_size,
+                                     apkSha256=hashlib.sha256(apk.read_bytes()).hexdigest())
             config_bytes = (json.dumps(config, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
             if len(config_bytes) > 65536:
                 raise ValueError('Published configuration exceeds 64 KiB')
