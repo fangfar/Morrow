@@ -83,8 +83,8 @@ final class ParcelPage extends LinearLayout {
  }
  void settings(){
   LinearLayout body=sheet("快递设置",true);AlertDialog menu=currentSheet;
-  String[] labels={"识别设置","提醒设置","桌面小组件"};
-  for(int i=0;i<labels.length;i++){final int section=i;if(i==2)ui.popupDivider(body);TextView item=ui.popupItem(body,labels[i],()->{menu.dismiss();settingsSection(section);});item.setTag("parcel-setting-"+i);}
+  String[] labels={"识别设置","提醒设置"};
+  for(int i=0;i<labels.length;i++){final int section=i;TextView item=ui.popupItem(body,labels[i],()->{menu.dismiss();settingsSection(section);});item.setTag("parcel-setting-"+i);}
   ui.popupDivider(body);ui.popupItem(body,"快递恢复",()->{menu.dismiss();history();}).setTag("parcel-history-entry");
  }
  void history(){
@@ -92,7 +92,7 @@ final class ParcelPage extends LinearLayout {
   ParcelRepository.IO.execute(()->{try{List<ParcelRecord> deleted=ParcelDatabase.get(activity).parcels().deleted();activity.runOnUiThread(()->{if(closed||currentSheet!=history||!history.isShowing())return;body.removeAllViews();if(deleted.isEmpty()){body.addView(text("暂无可恢复的快递",14,muted));return;}for(ParcelRecord p:deleted){String label=(p.code.isEmpty()?p.trackingNumber:p.code)+(p.station.isEmpty()?"":" · "+p.station);Button item=button(body,label,()->ParcelRepository.IO.execute(()->{try{new ParcelRepository(activity).restoreDeleted(p,false);activity.runOnUiThread(()->{if(!closed){load();message("快递已恢复");if(currentSheet==history)history();}});}catch(RuntimeException e){activity.runOnUiThread(()->message("恢复失败，已有相同快递或记录已变更"));}}));item.setTag("parcel-history-restore-"+p.id);}});}catch(RuntimeException e){activity.runOnUiThread(()->{if(currentSheet==history)status.setText("读取失败，请重试");});}});
  }
  private void settingsSection(int section){
-  String[] labels={"识别设置","提醒设置","桌面小组件"};LinearLayout settings=sheet(labels[section]),body;SharedPreferences prefs=ParcelNotificationListener.settings(activity);
+  String[] labels={"识别设置","提醒设置"};LinearLayout settings=sheet(labels[section]),body;SharedPreferences prefs=ParcelNotificationListener.settings(activity);
   if(section==0){body=settings;
   body.addView(text("本机识别短信、菜鸟、淘宝、拼多多、微信和 QQ 的通知，不读取短信数据库，不上传通知全文。",14,muted));
   Switch recognition=toggle(body,"后台通知识别",prefs.getBoolean("recognition",false));
@@ -107,10 +107,6 @@ final class ParcelPage extends LinearLayout {
   Switch reminders=toggle(body,"快递提醒",prefs.getBoolean("reminders",false));reminders.setOnCheckedChangeListener((v,enabled)->{prefs.edit().putBoolean("reminders",enabled).apply();if(!enabled)ParcelNotifications.cancelAll(activity);if(enabled&&Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},502);ParcelWorker.schedule(activity);});
   boolean notifications=androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled();
   button(body,"系统通知 · "+(notifications?"已开启":"未开启"),()->{try{activity.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,activity.getPackageName()));}catch(ActivityNotFoundException e){message("请在系统设置中调整 Morrow 的通知权限和快递提醒频道");}});
-  }
-  if(section==2){body=settings;
-  Switch widget=toggle(body,"桌面小组件显示取件码与地址",prefs.getBoolean("widgetCodes",false));widget.setOnCheckedChangeListener((v,enabled)->{prefs.edit().putBoolean("widgetCodes",enabled).apply();ParcelRepository.IO.execute(()->ParcelWidget.updateAll(activity));});body.addView(text("开启后，桌面可见的人也能看到取件码。默认只显示待取数量。",13,muted));
-  button(body,"添加快递小组件",()->{android.appwidget.AppWidgetManager manager=android.appwidget.AppWidgetManager.getInstance(activity);if(manager.isRequestPinAppWidgetSupported()){boolean accepted=manager.requestPinAppWidget(new ComponentName(activity,ParcelWidget.class),null,null);message(accepted?"已向桌面请求添加，请在系统面板中确认":"桌面未接受请求，请长按桌面手动添加快递中心组件");}else message("请长按桌面 → 小组件 → Morrow → 快递中心");});
   }
  }
 

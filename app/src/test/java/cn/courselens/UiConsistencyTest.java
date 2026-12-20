@@ -135,7 +135,7 @@ public class UiConsistencyTest {
   try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity a=controller.get();String term="2026-10-26";a.getPreferences(0).edit().putString("term",term).putString("courses","1|1|2|第一门|A101|1-30\n1|3|4|第二门|A202|1-30").commit();
    View widget=CourseWidget.views(a,0,LocalDate.parse(term).atTime(7,0)).apply(a,new FrameLayout(a));
-   assertEquals(View.GONE,widget.findViewById(R.id.widget_header).getVisibility());assertEquals(View.GONE,widget.findViewById(R.id.widget_status).getVisibility());
+   assertEquals(View.GONE,widget.findViewById(R.id.widget_clock).getVisibility());assertEquals(View.VISIBLE,widget.findViewById(R.id.widget_time).getVisibility());
    assertNotEquals(((TextView)widget.findViewById(R.id.widget_title)).getCurrentTextColor(),((TextView)widget.findViewById(R.id.widget_title_second)).getCurrentTextColor());
    assertNull(widget.findViewById(R.id.widget_content).getBackground());assertTrue(widget.findViewById(R.id.widget_content).getContentDescription().toString().contains("下一节"));
   }
@@ -151,7 +151,7 @@ public class UiConsistencyTest {
    MainActivity a=controller.get();String term="2026-10-26";a.getPreferences(0).edit().putString("term",term).putString("courses","1|1|2|合成课程|测试教室|1-30\n2|1|2|明日合成课|测试教室|1-30").commit();
    for(boolean finished:new boolean[]{true,false}){
     if(!finished)a.getPreferences(0).edit().putString("courses","2|1|2|明日合成课|测试教室|1-30").commit();
-    View widget=CourseWidget.views(a,0,LocalDate.parse(term).atTime(21,0)).apply(a,new FrameLayout(a));assertEquals(finished?"偷得浮生半日闲":"偷得浮生一日闲",((TextView)widget.findViewById(R.id.widget_empty_title)).getText().toString());assertEquals(1,((ViewGroup)widget.findViewById(R.id.widget_empty_panel)).getChildCount());assertEquals(Gravity.CENTER,((LinearLayout)widget.findViewById(R.id.widget_empty_panel)).getGravity());assertEquals(Gravity.CENTER,((TextView)widget.findViewById(R.id.widget_empty_title)).getGravity());assertFalse(containsVisibleText(widget,"明日合成课"));
+    View widget=CourseWidget.views(a,0,LocalDate.parse(term).atTime(21,0)).apply(a,new FrameLayout(a));assertEquals(finished?"今日课程已结束":"今日无课",((TextView)widget.findViewById(R.id.widget_empty_title)).getText().toString());assertEquals(1,((ViewGroup)widget.findViewById(R.id.widget_empty_panel)).getChildCount());assertEquals(Gravity.CENTER,((LinearLayout)widget.findViewById(R.id.widget_empty_panel)).getGravity());assertEquals(Gravity.CENTER,((TextView)widget.findViewById(R.id.widget_empty_title)).getGravity());assertFalse(containsVisibleText(widget,"明日合成课"));
    }
   }
  }
