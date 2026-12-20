@@ -343,7 +343,7 @@ public class MainActivity extends Activity {
    underneath.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
    setFocusableInTouchMode(true);setClickable(true);setTag(corner?"quick-menu":"navigation-sheet");
    shade=new View(MainActivity.this);shade.setBackgroundColor(corner?Color.TRANSPARENT:SecondaryUi.scrim(MainActivity.this));shade.setTag("navigation-shade");shade.setOnClickListener(v->requestClose());addView(shade,new FrameLayout.LayoutParams(-1,-1));
-   panel=new LinearLayout(MainActivity.this);panel.setOrientation(LinearLayout.VERTICAL);panel.setTag(title);panel.setBackground(corner?secondaryUi.popupSurface():secondaryUi.sheetSurface());panel.setClipToOutline(true);panel.setClickable(true);panel.setElevation(0);
+   panel=new LinearLayout(MainActivity.this);panel.setOrientation(LinearLayout.VERTICAL);panel.setTag(title);panel.setBackground(corner?secondaryUi.popupSurface():secondaryUi.sheetSurface());panel.setClipToOutline(true);panel.setClickable(true);
    FrameLayout.LayoutParams bounds=new FrameLayout.LayoutParams(-1,-2,corner?Gravity.TOP|Gravity.END:Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);bounds.setMargins(corner?dp(12):0,0,corner?dp(12):0,0);addView(panel,bounds);
    if(!corner){View handle=new View(MainActivity.this);handle.setBackground(bg(HANDLE,2));handle.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(dp(36),dp(4));grip.gravity=Gravity.CENTER_HORIZONTAL;grip.setMargins(0,dp(10),0,dp(4));panel.addView(handle,grip);}
    if(!corner){LinearLayout bar=new LinearLayout(MainActivity.this);bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(16),0,dp(8),0);TextView heading=text(title,18,INK);heading.setTag("navigation-title");heading.setTypeface(null,Typeface.BOLD);secondaryUi.paperTitle(heading,21);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));TextView close=icon(R.drawable.ic_more,title+"操作",()->{});close.setTag("sheet-action-button");close.setVisibility(View.GONE);bar.addView(close,new LinearLayout.LayoutParams(dp(48),dp(48)));panel.addView(bar);}
@@ -465,9 +465,7 @@ public class MainActivity extends Activity {
    TextView cell = (TextView) days.getChildAt(i + 1);
    String suffix = "\n" + day.getMonthValue() + "/" + day.getDayOfMonth();
    boolean isToday = day.getYear() == today.get(Calendar.YEAR) && day.getDayOfYear() == today.get(Calendar.DAY_OF_YEAR);
-   cell.setTextColor(isToday ? (secondaryUi.glass ? INK : BLUE) : MUTED);
-   cell.setBackground(isToday ? bg(AQUA, 12) : null);
-   cell.setTypeface(null, isToday ? Typeface.BOLD : Typeface.NORMAL);
+   cell.setTextColor(isToday ? PRIMARY : MUTED);
    if (records.on(day).isEmpty()) {
     cell.setText(labels[i] + suffix);
     cell.setOnClickListener(null);

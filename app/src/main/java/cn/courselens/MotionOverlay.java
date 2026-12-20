@@ -17,6 +17,10 @@ class MotionOverlay extends FrameLayout {
  MotionOverlay(Context context){super(context);profile=Motion.of(context);motion.themed(profile);setClickable(true);}
  void bindMotion(View panel,View shade,boolean menu,Runnable dismiss){
   this.panel=panel;this.shade=shade;this.menu=menu;this.dismiss=dismiss;panelPaddingBottom=panel.getPaddingBottom();
+  if(Appearance.glass(getContext())){
+   panel.setElevation((menu?14:10)*getResources().getDisplayMetrics().density);
+   if(menu)shade.setBackgroundColor(Appearance.dark(getContext())?0x52000610:0x24132440);
+  }
   ViewCompat.setOnApplyWindowInsetsListener(this,(v,insets)->{androidx.core.graphics.Insets ime=insets.getInsets(WindowInsetsCompat.Type.ime()),bars=Appearance.safeBars(insets);if(safeTop!=bars.top){safeTop=bars.top;requestLayout();}setPadding(bars.left,0,bars.right,menu?Math.max(ime.bottom,bars.bottom):ime.bottom);panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panelPaddingBottom+(menu||ime.bottom>0?0:bars.bottom));return insets;});
   ViewCompat.setWindowInsetsAnimationCallback(this,new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE){
    @Override public void onPrepare(WindowInsetsAnimationCompat a){if((a.getTypeMask()&WindowInsetsCompat.Type.ime())==0)return;imeAnimating=true;imeTop=panel.getTop();}

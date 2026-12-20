@@ -15,6 +15,20 @@ import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class) @Config(sdk=34) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PopupGeometryTest {
+ @Test public void glassMenuSeparatesContentWithoutDimmingItsText(){
+  Appearance.pageStyle(RuntimeEnvironment.getApplication(),Appearance.PageStyle.LIQUID_GLASS);
+  try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
+   MainActivity a=controller.get();
+   MainActivity.NavigationOverlay menu=a.new NavigationOverlay(true,"更多操作");
+   layout(a.findViewById(android.R.id.content));menu.motion.set(1);
+   assertTrue(menu.panel.getElevation()>0);
+   assertTrue(Color.alpha(((android.graphics.drawable.ColorDrawable)menu.shade.getBackground()).getColor())>0);
+   assertEquals(1f,menu.panel.getAlpha(),0.01f);
+   android.graphics.drawable.GradientDrawable fill=(android.graphics.drawable.GradientDrawable)menu.panel.getBackground();
+   assertTrue(fill.getColors().length>=2);
+   menu.close(false);
+  }
+ }
  @Test public void backClosesTheNewPopupWhileTheOldOneIsExiting(){
   try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
    MainActivity activity=controller.get();View content=activity.findViewById(android.R.id.content);
