@@ -100,12 +100,24 @@ final class SecondaryUi {
   return shape;
  }
  GradientDrawable popupSurface(){
-  GradientDrawable shape=bg(glass?(dark?0xf22f323b:0xf5fdfdff):CARD,glass?26:paper?18:24);
-  shape.setStroke(dp(1),glass?(dark?0xff555862:Color.WHITE):DIVIDER);
+  if(glass)return glassPanel(false);
+  GradientDrawable shape=bg(CARD,paper?18:24);
+  shape.setStroke(dp(1),DIVIDER);
+  return shape;
+ }
+ private GradientDrawable glassPanel(boolean sheet){
+  // Keep text legible over busy content and seal the system bar edge of sheets.
+  int highlight=dark?0xfa484c57:0xfcffffff;
+  int body=dark?0xed2c303b:0xeef1f5fc;
+  int base=sheet?CARD:dark?0xf4373b46:0xf8fafbff;
+  GradientDrawable shape=new GradientDrawable(sheet?GradientDrawable.Orientation.TOP_BOTTOM:
+    GradientDrawable.Orientation.TL_BR,new int[]{highlight,body,base});
+  shape.setCornerRadius(dp(26));
+  shape.setStroke(Math.max(1,dp(1)),dark?0x55ffffff:0xfaffffff);
   return shape;
  }
  Drawable sheetSurface(){
-  GradientDrawable shape=glass?bg(CARD,26):popupSurface();
+  GradientDrawable shape=glass?glassPanel(true):popupSurface();
   float radius=dp(glass?26:paper?18:24);
   shape.setCornerRadii(new float[]{radius,radius,radius,radius,0,0,0,0});
   LayerDrawable edge=new LayerDrawable(new Drawable[]{shape});edge.setLayerInset(0,0,0,0,-dp(1));return edge;
@@ -232,7 +244,8 @@ final class SecondaryUi {
   };shell.setOrientation(LinearLayout.VERTICAL);shell.addView(row,new LinearLayout.LayoutParams(-1,-2));parent.addView(shell,index,original);
  }
  void styleDialog(AlertDialog dialog,boolean destructive){
-  Window window=dialog.getWindow();window.setLayout(Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(40),dp(440)),-2);window.setDimAmount(dim);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(motion.dialog());window.setBackgroundDrawable(glass?bg(CARD,26):popupSurface());
+  Window window=dialog.getWindow();window.setLayout(Math.min(activity.getResources().getDisplayMetrics().widthPixels-dp(40),dp(440)),-2);window.setDimAmount(dim);window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setWindowAnimations(motion.dialog());window.setBackgroundDrawable(popupSurface());
+  if(glass)window.setElevation(dp(16));
   // Match system icons to the page underneath the floating dialog.
   Appearance.barIcons(window,dark);
   TextView message=dialog.findViewById(android.R.id.message);if(message==null||!message.isShown())message=window.getDecorView().findViewWithTag("remote-message");

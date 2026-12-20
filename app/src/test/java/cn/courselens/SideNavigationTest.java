@@ -25,6 +25,7 @@ public class SideNavigationTest {
    Activity activity=controller.get();FrameLayout page=new FrameLayout(activity);page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);int[] selected={-1},settings={0};SideNavigation drawer=drawer(activity,page,selected,settings);
    assertFalse(drawer.isOpen());drawer.open(1);shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(440));
    assertTrue(drawer.isOpen());assertTrue(drawer.findViewWithTag("drawer-tasks").isSelected());assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,page.getImportantForAccessibility());
+   assertNull(drawer.findViewWithTag("drawer-tasks").getBackground());
    assertTrue(((View)page.getParent()).getTranslationX()>0);drawer.findViewWithTag("drawer-shade").performClick();shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(440));
    assertFalse(drawer.isOpen());assertEquals(0f,((View)page.getParent()).getTranslationX(),0f);assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES,page.getImportantForAccessibility());assertEquals(-1,selected[0]);assertEquals(0,settings[0]);
   }

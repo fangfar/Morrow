@@ -18,7 +18,7 @@ final class SideNavigation extends FrameLayout {
  private final LinearLayout panel,items,footer;
  private final Runnable settings;
  private final TextView[] destinations=new TextView[PrimaryPage.COUNT];
- private final int surface,ink;
+ private final int ink;
  private Object back;
  private View previousFocus;
  private androidx.core.view.OneShotPreDrawListener panelFocus;
@@ -29,7 +29,7 @@ final class SideNavigation extends FrameLayout {
  private float backStart,dragStart,dragY,dragProgress,releaseVelocity;private boolean dragging,verticalDrag;private VelocityTracker velocity;
 
  SideNavigation(Activity activity,View content,int surface,int card,int ink,IntConsumer navigate,Runnable settings){
-  super(activity);this.activity=activity;this.settings=settings;this.content=content;this.surface=surface;this.ink=ink;ui=new SecondaryUi(activity);motion.themed(ui.motion);setTag("side-navigation");setBackgroundColor(card);
+  super(activity);this.activity=activity;this.settings=settings;this.content=content;this.ink=ink;ui=new SecondaryUi(activity);motion.themed(ui.motion);setTag("side-navigation");setBackgroundColor(card);
   panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setFocusableInTouchMode(true);panel.setBackgroundColor(card);panel.setPadding(ui.dp(16),ui.dp(20),ui.dp(8),ui.dp(16));panel.setTag("side-navigation-panel");panel.setVisibility(GONE);if(Build.VERSION.SDK_INT>=28)panel.setAccessibilityPaneTitle("导航菜单");addView(panel,new LayoutParams(0,-1,Gravity.LEFT));
   androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(panel,(view,insets)->{
    androidx.core.graphics.Insets safe=Appearance.safeBars(insets);
@@ -49,9 +49,13 @@ final class SideNavigation extends FrameLayout {
  void setExtra(View extra){while(items.getChildCount()>destinations.length)items.removeViewAt(destinations.length);if(extra!=null)items.addView(extra);}
  void setChatTools(Runnable newChat){
   footer.removeAllViews();footer.setGravity(Gravity.CENTER_VERTICAL);
-  Button fresh=ui.action(footer,"聊天",()->choose(newChat));fresh.setTag("ai-history-new-chat");fresh.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_new_chat,0,0,0);fresh.getCompoundDrawables()[0].setTint(fresh.getCurrentTextColor());fresh.setCompoundDrawablePadding(ui.dp(8));fresh.setLayoutParams(new LinearLayout.LayoutParams(-2,ui.dp(48)));
+  TextView fresh=item("聊天",R.drawable.ic_new_chat,"ai-history-new-chat",()->choose(newChat));
+  fresh.setTextSize(15);
+  fresh.setMinHeight(ui.dp(48));
+  fresh.setCompoundDrawablePadding(ui.dp(8));
+  footer.addView(fresh,new LinearLayout.LayoutParams(-2,-2));
   footer.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
-  Button avatar=ui.iconAction(footer,R.drawable.ic_person,"设置",()->choose(settings));avatar.setTag("drawer-settings");
+  Button preferences=ui.iconAction(footer,R.drawable.ic_settings,"设置",()->choose(settings));preferences.setTag("drawer-settings");
 
  }
  void route(Runnable action){choose(action);}
@@ -60,7 +64,7 @@ final class SideNavigation extends FrameLayout {
   android.graphics.drawable.Drawable icon=activity.getDrawable(drawable).mutate();icon.setTint(ink);icon.setBounds(0,0,ui.dp(24),ui.dp(24));item.setCompoundDrawables(icon,null,null,null);item.setCompoundDrawablePadding(ui.dp(16));item.setOnClickListener(v->action.run());ui.focusOutline(item);return item;
  }
  void select(int selected){
-  for(int i=0;i<destinations.length;i++){boolean active=i==selected;destinations[i].setSelected(active);destinations[i].setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);destinations[i].setBackground(active?ui.bg(surface,16):null);android.graphics.drawable.Drawable icon=activity.getDrawable(PrimaryPage.at(i).icon(active)).mutate();icon.setTint(active?ink:ui.MUTED);icon.setBounds(0,0,ui.dp(24),ui.dp(24));destinations[i].setCompoundDrawables(icon,null,null,null);}
+  for(int i=0;i<destinations.length;i++){boolean active=i==selected;destinations[i].setSelected(active);destinations[i].setTypeface(null,active?Typeface.BOLD:Typeface.NORMAL);android.graphics.drawable.Drawable icon=activity.getDrawable(PrimaryPage.at(i).icon(active)).mutate();icon.setTint(active?ink:ui.MUTED);icon.setBounds(0,0,ui.dp(24),ui.dp(24));destinations[i].setCompoundDrawables(icon,null,null,null);}
  }
  boolean isOpen(){return panel.getVisibility()==VISIBLE;}
  boolean isRouting(){return routing;}
