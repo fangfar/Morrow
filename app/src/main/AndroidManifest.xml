@@ -38,9 +38,5 @@
   <meta-data android:name="android.appwidget.provider" android:resource="@xml/course_widget_large_info"/>
  </receiver>
  <receiver android:name=".WidgetPinReceiver" android:exported="false"/>
- <receiver android:name=".ParcelWidget" android:exported="false" android:label="@string/parcel_widget_label">
-  <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
-  <meta-data android:name="android.appwidget.provider" android:resource="@xml/parcel_widget_info"/>
- </receiver>
  </application>
 </manifest>

@@ -24,9 +24,9 @@
     <color name="app_switch_off">#68696D</color>
     <color name="app_switch_thumb">#FFFFFF</color>
     <color name="app_field">#FFFFFF</color>
+    <color name="widget_divider">#D9DFE4</color>
     <color name="widget_ink">#172132</color>
     <color name="widget_header">#52627B</color>
-    <color name="widget_muted">#6D7B8F</color>
-    <color name="widget_status_next">#188466</color>
-    <color name="widget_status_waiting">#2375CF</color>
+    <color name="widget_muted">#596578</color>
+    <color name="widget_status_next">#08735F</color>
 </resources>
