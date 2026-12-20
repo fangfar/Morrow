@@ -19,12 +19,7 @@ class SingleAppChecksTest(unittest.TestCase):
 
     def test_no_parcel_image_sharing_or_plugin_installer(self):
         manifest = ET.parse(ROOT / 'app/src/main/AndroidManifest.xml')
-        # Morrow now opens the system installer for verified self-updates only.
-        sources = ROOT / 'app/src/main/java'
-        installers = [f.name for f in sources.rglob('*.java')
-                      if 'application/vnd.android.package-archive' in f.read_text(encoding='utf-8')]
-        self.assertEqual(['UpdateDownload.java'], installers)
-        self.assertNotIn('android.permission.INSTALL_PACKAGES', [p.get(NAME) for p in manifest.findall('./uses-permission')])
+        self.assertNotIn('android.permission.REQUEST_INSTALL_PACKAGES', [p.get(NAME) for p in manifest.findall('./uses-permission')])
         activities = manifest.findall('./application/activity')
         self.assertFalse(any('OcrPlugin' in a.get(NAME, '') for a in activities))
         parcel = next(a for a in activities if a.get(NAME) == '.ParcelActivity')

@@ -15,7 +15,4 @@ assert f'href="/downloads/{name}"' in page and f'href="{origin}"' in page
 for key in ('apkUrl', 'liteApkUrl', 'fullApkUrl'):
     if android.get(key) == origin:
         android[key] = f'https://morrow.xvyan.cn/downloads/{name}'
-import hashlib
-apk = (site / 'downloads' / name).read_bytes()
-android.update(githubApkUrl=origin, apkBytes=len(apk), apkSha256=hashlib.sha256(apk).hexdigest())
 assert source == published, 'Only matching APK links may change in the published feed'
