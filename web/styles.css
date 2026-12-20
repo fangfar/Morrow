@@ -460,3 +460,12 @@ footer { justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: 2
   html { scroll-behavior: auto }
   *, *::before, *::after, #viewer::backdrop { animation: none !important; transition: none !important }
 }
+
+@media (any-pointer: coarse) {
+  :where(a[href], button, summary, [role="button"]) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :where(a[href], button:enabled, summary, [role="button"]):active {
+    opacity: .78;
+  }
+}
