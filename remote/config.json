@@ -10,15 +10,15 @@
     }
   ],
   "android": {
-    "versionCode": 25,
-    "versionName": "3.2.1",
+    "versionCode": 26,
+    "versionName": "3.2.2",
     "forcePrompt": false,
     "promptTitle": "",
     "promptMessage": "",
-    "changelog": "安装包从 25.05 MB 缩小到 4.93 MB。暖纸风格的固定标题保留宋体，日期、任务名称和 AI 回复等动态内容改用系统字体，启动图标保持原有清晰度。\n优化长任务列表和聊天历史的加载与翻页，减少切换页面时的重复计算和内存占用。\n改进课表和任务同步，避免较早发起的刷新覆盖刚保存的修改。切换对话后，AI 回复仍回到原来的对话。\n改进数据写入失败和备份恢复中断时的处理，降低原有数据丢失的风险。",
-    "apkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.1/Morrow-3.2.1.apk",
-    "liteApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.1/Morrow-3.2.1.apk",
-    "fullApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.1/Morrow-3.2.1.apk",
+    "changelog": "优化三种尺寸的课表小组件，移除快递小组件。\n简化导航、日期和抽屉的选中样式，改善液态玻璃弹窗的层次。\n优化应用更新的下载线路选择。",
+    "apkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.2/Morrow-3.2.2.apk",
+    "liteApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.2/Morrow-3.2.2.apk",
+    "fullApkUrl": "https://github.com/fangfar/Morrow/releases/download/v3.2.2/Morrow-3.2.2.apk",
     "diskUrl": "https://pan.baidu.com/s/5Q7q-93RIXFczWfL1i3cvQg"
   },
   "repositoryUrl": "https://github.com/fangfar/Morrow"
