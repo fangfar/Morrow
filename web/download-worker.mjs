@@ -25,7 +25,13 @@ export default {
       // Never block a download on storage availability.
       ctx.waitUntil(increment(env.DOWNLOADS, match[1]));
     }
-    return response;
+    if (!match) return response;
+    // Keep Pages asset caching behind the worker. A shared cache in front
+    // would serve subsequent APK requests without running the counter.
+    const download = new Response(response.body, response);
+    download.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+    download.headers.set('Cache-Control', 'private, no-cache');
+    return download;
   }
 };
 

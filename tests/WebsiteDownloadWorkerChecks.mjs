@@ -15,7 +15,9 @@ async function test(headers = {}, method = 'GET', status = 200, source = host, s
   const asset = new Response(null, { status });
   const res = await worker.fetch(new Request(source + path, { headers, method }),
     { DOWNLOADS: store, ASSETS: { fetch: () => asset } }, ctx);
-  assert.equal(res, asset);
+  assert.equal(res.status, asset.status);
+  assert.equal(res.headers.get('Cloudflare-CDN-Cache-Control'), 'no-store');
+  assert.equal(res.headers.get('Cache-Control'), 'private, no-cache');
   await Promise.all(tasks);
 }
 await test();
