@@ -7,7 +7,7 @@ struct Lesson: Identifiable, Codable, Equatable {
     var weekday: Int
     var slot: Int
 
-    // Pairs from Android NextClass.DEFAULT, skipping the standalone fifth period.
+    // Pairs from Android NextClass.START_TIMES and END_TIMES, skipping the standalone fifth period.
     static let times = ["08:00–09:30", "09:50–11:20", "14:00–15:30", "15:50–17:20", "18:40–20:10"]
     static let sample = [
         Lesson(title: "线性代数", room: "明理楼 201", weekday: 0, slot: 0),
