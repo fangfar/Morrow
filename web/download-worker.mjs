@@ -1,0 +1,39 @@
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/downloads') {
+      const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+      if (request.method !== 'GET') return new Response(null, { status: 405, headers });
+      try {
+        const { results } = await env.DOWNLOADS.prepare(
+          'SELECT version, requests FROM downloads ORDER BY version'
+        ).all();
+        const total = results.reduce((n, row) => n + row.requests, 0);
+        return Response.json({ total, versions: results }, { headers });
+      } catch {
+        return new Response(null, { status: 503, headers });
+      }
+    }
+
+    const response = await env.ASSETS.fetch(request);
+    const match = /^\/downloads\/Morrow-(\d+(?:\.\d+)+)\.apk$/.exec(url.pathname);
+    const range = request.headers.get('Range');
+    if (match && url.hostname === 'morrow.xvyan.cn' && request.method === 'GET'
+        && (!range || range === 'bytes=0-') && [200, 206].includes(response.status)
+        && !/prefetch/i.test(request.headers.get('Sec-Purpose') || request.headers.get('Purpose') || '')
+        && !/text\/html/i.test(response.headers.get('Content-Type') || '')) {
+      // Never block a download on storage availability.
+      ctx.waitUntil(increment(env.DOWNLOADS, match[1]));
+    }
+    return response;
+  }
+};
+
+async function increment(db, version) {
+  try {
+    await db.prepare('INSERT INTO downloads(version, requests) VALUES (?, 1) ON CONFLICT(version) DO UPDATE SET requests = requests + 1')
+      .bind(version).run();
+  } catch {
+    console.error('Download counter unavailable');
+  }
+}

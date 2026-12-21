@@ -31,6 +31,7 @@ jobs:
           python3 tests/WebsiteChecks.py
           node tests/WebsiteDownloadChecks.cjs
           node tests/WebsiteDownloadCountChecks.cjs
+          node tests/WebsiteDownloadWorkerChecks.mjs
       - name: Prepare site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
@@ -64,6 +65,9 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: github-pages
@@ -77,6 +81,8 @@ jobs:
         run: |
           test -s public/index.html
           test ! -e public/_worker.js
+          cp web/download-worker.mjs public/_worker.js
+          cp web/download-routes.json public/_routes.json
           printf 'https://:project.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\nhttps://:version.:project.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\n' > public/_headers
           test -s public/remote/config.json
           printf '/downloads/*\n  Content-Disposition: attachment\n  Content-Type: application/vnd.android.package-archive\n' >> public/_headers

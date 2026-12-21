@@ -23,5 +23,15 @@
     display.hidden = false;
   }
 
+  const site = document.querySelector('[data-site-count]');
+  if (site && location.hostname === 'morrow.xvyan.cn') {
+    fetch('/api/downloads', { credentials: 'omit', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!Number.isSafeInteger(data?.total) || data.total < 0) return;
+        site.textContent = `官网与应用更新下载请求 ${data.total.toLocaleString('zh-CN')} 次`;
+        site.hidden = false;
+      }).catch(() => {});
+  }
   showDownloadCount().catch(() => {});
 })();
