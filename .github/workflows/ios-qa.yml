@@ -1,0 +1,55 @@
+name: iOS timetable QA
+on:
+  push:
+    branches: [codex/ios-timetable]
+    paths: ['ios/**', '.github/workflows/ios-qa.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test weekly schedule
+        run: |
+          swift package dump-package >/dev/null
+          swiftc -swift-version 6 Sources/Morrow/Schedule.swift Checks/main.swift -o /tmp/checks
+          /tmp/checks
+      - name: Build unsigned iPhone app
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+          xcodebuild -scheme Morrow -configuration Release -destination 'generic/platform=iOS' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -R out/Build/Products/Release-iphoneos/Morrow.app Payload/
+          plutil -lint Payload/Morrow.app/Info.plist
+          lipo -verify_arch arm64 Payload/Morrow.app/Morrow
+          zip -qry Morrow-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Morrow-iPhone-unsigned
+          path: ios/Morrow-unsigned.ipa
+          if-no-files-found: error
+      - name: Launch on iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$device" -b &
+          boot=$!
+          xcodebuild -scheme Morrow -destination "id=$device" -derivedDataPath out -configuration Debug build
+          wait "$boot"
+          xcrun simctl install "$device" out/Build/Products/Debug-iphonesimulator/Morrow.app
+          xcrun simctl launch "$device" cn.courselens.morrow.iosqa -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
+          sleep 5
+          xcrun simctl io "$device" screenshot preview.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-preview
+          path: ios/preview.png
+          if-no-files-found: error
