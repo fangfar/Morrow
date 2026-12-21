@@ -35,6 +35,45 @@ struct Timetable: View {
         editing = Lesson(title: "", room: "", weekday: day, slot: free ?? 0)
     }
 
+    private func dayButton(_ index: Int) -> some View {
+        let active = index == Lesson.day(selected)
+        let hasLesson = lessons.contains { $0.weekday == index }
+        let number = Calendar.current.component(.day, from: date(for: index))
+        return Button {
+            selected = date(for: index)
+        } label: {
+            VStack(spacing: 7) {
+                Text(days[index]).font(.caption)
+                Text(String(number)).bold()
+                Circle().frame(width: 5, height: 5)
+                    .opacity(hasLesson ? 1.0 : 0.0)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            .foregroundStyle(active ? Color.white : Color.primary)
+            .background(active ? clay : .clear, in: Capsule())
+        }
+        .accessibilityLabel("星期\(days[index])")
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func card(_ lesson: Lesson) -> some View {
+        Button { editing = lesson } label: {
+            HStack(spacing: 14) {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(inks[lesson.slot]).frame(width: 5)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(Lesson.times[lesson.slot]).font(.subheadline.monospacedDigit())
+                    Text(lesson.title).font(.title3.bold())
+                    Label(lesson.room.isEmpty ? "地点待定" : lesson.room, systemImage: "mappin")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .padding().background(inks[lesson.slot].opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
+        }.buttonStyle(.plain)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -47,22 +86,7 @@ struct Timetable: View {
                     }
                     HStack(spacing: 3) {
                         ForEach(days.indices, id: \.self) { index in
-                            let active = index == Lesson.day(selected)
-                            Button {
-                                selected = date(for: index)
-                            } label: {
-                                VStack(spacing: 7) {
-                                    Text(days[index]).font(.caption)
-                                    Text(date(for: index), format: .dateTime.day()).bold()
-                                    Circle().frame(width: 5, height: 5)
-                                        .opacity(lessons.contains { $0.weekday == index } ? 1 : 0)
-                                }
-                                .frame(maxWidth: .infinity).padding(.vertical, 12)
-                                .foregroundStyle(active ? Color.white : Color.primary)
-                                .background(active ? clay : .clear, in: Capsule())
-                            }
-                            .accessibilityLabel("星期\(days[index])")
-                            .accessibilityAddTraits(active ? .isSelected : [])
+                            dayButton(index)
                         }
                     }
                     let daily = lessons.filter { $0.weekday == Lesson.day(selected) }.sorted { $0.slot < $1.slot }
@@ -73,21 +97,7 @@ struct Timetable: View {
                                                description: Text("点右上角的加号添加课程"))
                     }
                     ForEach(daily) { lesson in
-                        Button { editing = lesson } label: {
-                            HStack(spacing: 14) {
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(inks[lesson.slot]).frame(width: 5)
-                                VStack(alignment: .leading, spacing: 9) {
-                                    Text(Lesson.times[lesson.slot]).font(.subheadline.monospacedDigit())
-                                    Text(lesson.title).font(.title3.bold())
-                                    Label(lesson.room.isEmpty ? "地点待定" : lesson.room, systemImage: "mappin")
-                                        .font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                            }
-                            .padding().background(inks[lesson.slot].opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
-                        }.buttonStyle(.plain)
+                        card(lesson)
                     }
                     Text("每周重复 · 初始课程为示例 · 仅保存在本机")
                         .font(.footnote).foregroundStyle(.secondary)
