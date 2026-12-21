@@ -30,7 +30,7 @@ jobs:
           mkdir Payload
           cp -R out/Build/Products/Release-iphoneos/Morrow.app Payload/
           plutil -lint Payload/Morrow.app/Info.plist
-          lipo -verify_arch arm64 Payload/Morrow.app/Morrow
+          lipo Payload/Morrow.app/Morrow -verify_arch arm64
           zip -qry Morrow-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
