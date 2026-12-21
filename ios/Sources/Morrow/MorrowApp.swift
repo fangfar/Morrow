@@ -74,6 +74,29 @@ struct Timetable: View {
         }.buttonStyle(.plain)
     }
 
+    private func save(_ replacement: Lesson?, replacing original: Lesson) {
+        var updated = lessons.filter { $0.id != original.id }
+        if let replacement { updated.append(replacement) }
+        do {
+            saved = try JSONEncoder().encode(updated)
+            if let replacement { selected = date(for: replacement.weekday) }
+        } catch { self.error = true }
+        editing = nil
+    }
+
+    @ViewBuilder private var agenda: some View {
+        let daily = lessons.filter { $0.weekday == Lesson.day(selected) }.sorted { $0.slot < $1.slot }
+        Text("周\(days[Lesson.day(selected)])  ·  \(daily.count) 门课")
+            .font(.title2.bold())
+        if daily.isEmpty {
+            ContentUnavailableView("今天没有课", systemImage: "cup.and.saucer",
+                                   description: Text("点右上角的加号添加课程"))
+        }
+        ForEach(daily) { lesson in
+            card(lesson)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -89,16 +112,7 @@ struct Timetable: View {
                             dayButton(index)
                         }
                     }
-                    let daily = lessons.filter { $0.weekday == Lesson.day(selected) }.sorted { $0.slot < $1.slot }
-                    Text("周\(days[Lesson.day(selected)])  ·  \(daily.count) 门课")
-                        .font(.title2.bold())
-                    if daily.isEmpty {
-                        ContentUnavailableView("今天没有课", systemImage: "cup.and.saucer",
-                                               description: Text("点右上角的加号添加课程"))
-                    }
-                    ForEach(daily) { lesson in
-                        card(lesson)
-                    }
+                    agenda
                     Text("每周重复 · 初始课程为示例 · 仅保存在本机")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.padding(20)
@@ -111,13 +125,7 @@ struct Timetable: View {
             }
             .sheet(item: $editing) { original in
                 Editor(draft: original, lessons: lessons) { replacement in
-                    var updated = lessons.filter { $0.id != original.id }
-                    if let replacement { updated.append(replacement) }
-                    do {
-                        saved = try JSONEncoder().encode(updated)
-                        if let replacement { selected = date(for: replacement.weekday) }
-                    } catch { error = true }
-                    editing = nil
+                    save(replacement, replacing: original)
                 }
             }
             .alert("课程保存失败", isPresented: $error) { Button("好") {} }
