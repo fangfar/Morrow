@@ -11,7 +11,7 @@ origin = android['liteApkUrl']
 name = origin.rsplit('/', 1)[1]
 assert (site / 'downloads' / name).stat().st_size > 0
 page = (site / 'index.html').read_text(encoding='utf-8')
-assert f'href="/downloads/{name}"' in page and f'href="{origin}"' in page
+assert f'data-mirror-download download href="/downloads/{name}"' in page and f'href="{origin}"' in page
 for key in ('apkUrl', 'liteApkUrl', 'fullApkUrl'):
     if android.get(key) == origin:
         android[key] = f'https://morrow.xvyan.cn/downloads/{name}'

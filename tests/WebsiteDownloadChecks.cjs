@@ -32,6 +32,39 @@ const invalid = click();
 button.click(invalid);
 assert.equal(invalid.prevented, true);
 assert.equal(frame.src, apk);
+let warm;
+const mirror = { href: 'https://morrow.xvyan.cn/downloads/Morrow-3.2.2.apk', addEventListener: (_, fn) => { mirror.click = fn; } };
+let finish;
+vm.runInNewContext(source, {
+  document: {
+    querySelectorAll: () => [],
+    querySelector: selector => ({ '.download-feedback': feedback, '[data-download-status]': status,
+      '[data-mirror-download]': mirror })[selector],
+  },
+  URL, navigator: {}, location: {hostname: 'morrow.xvyan.cn'},
+  IntersectionObserver: class {
+    constructor(callback) { this.callback = callback; }
+    observe() { this.callback([{isIntersecting: true}]); }
+    disconnect() {}
+  },
+  fetch: async (path, options) => { warm = [path, options.method]; },
+  setTimeout: (fn, delay) => { assert.equal(delay, 3000); finish = fn; },
+});
+feedback.hidden = true;
+assert.deepEqual(warm, ['/packages/Morrow-3.2.2.apk', 'HEAD']);
+const first = click();
+mirror.click(first);
+assert.equal(first.prevented, undefined);
+assert.equal(feedback.hidden, false);
+assert.match(status.textContent, /正在请求/);
+const second = click();
+mirror.click(second);
+assert.equal(second.prevented, true);
+finish();
+assert.match(status.textContent, /备用下载/);
+const retry = click();
+mirror.click(retry);
+assert.equal(retry.prevented, undefined);
 console.log('Website download checks passed');
 require('./WebsiteThemeChecks.cjs');
 require('./WebsiteDisclosureChecks.cjs');
