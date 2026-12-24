@@ -15,17 +15,25 @@ export default {
       }
     }
 
-    const response = await env.ASSETS.fetch(request);
     const match = /^\/downloads\/Morrow-(\d+(?:\.\d+)+)\.apk$/.exec(url.pathname);
     const range = request.headers.get('Range');
-    if (match && url.hostname === 'morrow.xvyan.cn' && request.method === 'GET'
-        && (!range || range === 'bytes=0-') && [200, 206].includes(response.status)
-        && !/prefetch/i.test(request.headers.get('Sec-Purpose') || request.headers.get('Purpose') || '')
-        && !/text\/html/i.test(response.headers.get('Content-Type') || '')) {
-      // Never block a download on storage availability.
-      ctx.waitUntil(increment(env.DOWNLOADS, match[1]));
+    if (!match || url.hostname !== 'morrow.xvyan.cn') return env.ASSETS.fetch(request);
+    const start = request.method === 'GET'
+        && (!range || range === 'bytes=0-')
+        && !/prefetch/i.test(request.headers.get('Sec-Purpose') || request.headers.get('Purpose') || '');
+    // Leave probes and resumed transfers on the original URL. Only new
+    // downloads need a counted redirect to the cacheable static package.
+    if (start) {
+      const target = new URL('/packages/' + match[0].split('/').pop(), url);
+      const asset = await env.ASSETS.fetch(new Request(target, { method: 'HEAD' }));
+      if (asset.status === 200 && !/text\/html/i.test(asset.headers.get('Content-Type') || '')) {
+        ctx.waitUntil(increment(env.DOWNLOADS, match[1]));
+        return new Response(null, { status: 307, headers: {
+          Location: target.href, 'Cache-Control': 'no-store'
+        } });
+      }
     }
-    if (!match) return response;
+    const response = await env.ASSETS.fetch(request);
     // Keep Pages asset caching behind the worker. A shared cache in front
     // would serve subsequent APK requests without running the counter.
     const download = new Response(response.body, response);
