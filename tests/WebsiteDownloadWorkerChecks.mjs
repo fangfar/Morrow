@@ -21,11 +21,11 @@ async function test(headers = {}, method = 'GET', status = 200, source = host, s
       }
       return asset;
     } } }, ctx);
-  const redirect = source === host && method === 'GET' && status !== 404
+  const redirect = source !== 'https://preview.pages.dev' && method === 'GET' && status !== 404
     && (!headers.Range || headers.Range === 'bytes=0-') && !headers['Sec-Purpose'];
   assert.equal(res.status, redirect ? 307 : status);
   if (redirect) {
-    assert.equal(res.headers.get('Location'), host + '/packages/Morrow-3.2.2.apk');
+    assert.equal(res.headers.get('Location'), source + '/packages/Morrow-3.2.2.apk');
     assert.equal(res.headers.get('Cache-Control'), 'no-store');
   } else {
     if (source !== host) assert.equal(res, asset);
@@ -61,3 +61,6 @@ assert.equal(count, 2);
 const routes = JSON.parse((await import('node:fs')).readFileSync('web/download-routes.json'));
 assert.deepEqual(routes.include, ['/downloads/*', '/api/downloads']);
 console.log('Download worker checks passed');
+
+await test({}, 'GET', 200, 'https://xv-morrow-trial-9c6d.pages.dev');
+assert.equal(count, 3);

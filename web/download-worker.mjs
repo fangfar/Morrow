@@ -17,7 +17,7 @@ export default {
 
     const match = /^\/downloads\/Morrow-(\d+(?:\.\d+)+)\.apk$/.exec(url.pathname);
     const range = request.headers.get('Range');
-    if (!match || url.hostname !== 'morrow.xvyan.cn') return env.ASSETS.fetch(request);
+    if (!match || !['morrow.xvyan.cn', 'xv-morrow-trial-9c6d.pages.dev'].includes(url.hostname)) return env.ASSETS.fetch(request);
     const start = request.method === 'GET'
         && (!range || range === 'bytes=0-')
         && !/prefetch/i.test(request.headers.get('Sec-Purpose') || request.headers.get('Purpose') || '');

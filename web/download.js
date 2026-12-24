@@ -7,37 +7,72 @@
     feedback.hidden = true;
   });
 
+  async function probe(origin, path, digest, signal) {
+    const response = await fetch(origin + path.replace('/downloads/', '/packages/'), {
+      headers: { Range: 'bytes=0-65535' }, signal, credentials: 'omit',
+      cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+    });
+    if (![200, 206].includes(response.status)) throw new Error('Unavailable package');
+    // Some edges ignore Range. Stop reading after the first 64 KiB.
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(65536);
+    try {
+      let offset = 0;
+      while (offset < bytes.length) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error('Short package');
+        const part = value.subarray(0, bytes.length - offset);
+        bytes.set(part, offset);
+        offset += part.length;
+      }
+    } finally {
+      reader.cancel().catch(() => {});
+    }
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    if (Array.from(hash, b => b.toString(16).padStart(2, '0')).join('') !== digest) {
+      throw new Error('Unexpected package');
+    }
+    return origin + path;
+  }
+
+  async function choose(path, digest) {
+    const controller = new AbortController();
+    let timer;
+    try {
+      const routes = ['https://morrow.xvyan.cn', 'https://xv-morrow-trial-9c6d.pages.dev'];
+      return await Promise.race([
+        Promise.any(routes.map(origin => probe(origin, path, digest, controller.signal))),
+        new Promise(resolve => { timer = setTimeout(() => resolve(path), 3000); }),
+      ]);
+    } catch {
+      return path;
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+  }
+
   const mirror = document.querySelector('[data-mirror-download]');
   if (mirror) {
-    // Warm the static package only near the download section. HEAD never
-    // transfers the APK body or visits the counted entry point.
-    if (typeof IntersectionObserver !== 'undefined'
-        && location.hostname === 'morrow.xvyan.cn' && !navigator.connection?.saveData) {
-      const observer = new IntersectionObserver(entries => {
-        if (!entries.some(entry => entry.isIntersecting)) return;
-        observer.disconnect();
-        const path = new URL(mirror.href).pathname;
-        if (/^\/downloads\/Morrow-[0-9.]+\.apk$/.test(path)) {
-          fetch(path.replace('/downloads/', '/packages/'), { method: 'HEAD' }).catch(() => {});
-        }
-      }, { rootMargin: '320px' });
-      observer.observe(mirror);
-    }
     let pending = false;
-    mirror.addEventListener('click', event => {
+    mirror.addEventListener('click', async event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
-      feedback.hidden = false;
       if (pending) {
         event.preventDefault();
         return;
       }
-      // Keep the native download and its user gesture intact.
+      const path = new URL(mirror.href).pathname;
+      if (location.hostname !== 'morrow.xvyan.cn' || !/^\/downloads\/Morrow-[0-9.]+\.apk$/.test(path)
+          || !mirror.dataset.prefix || !Promise.any || !window.AbortController || !window.crypto?.subtle
+          || navigator.connection?.saveData) return;
+      event.preventDefault();
       pending = true;
+      feedback.hidden = false;
       status.textContent = '正在请求下载，请稍候…';
-      setTimeout(() => {
-        pending = false;
-        status.textContent = '若浏览器没有下载提示，请重试或使用备用下载。';
-      }, 3000);
+      const target = await choose(path, mirror.dataset.prefix);
+      frame.src = target;
+      status.textContent = '已请求下载，若浏览器没有提示，请使用备用下载。';
+      setTimeout(() => { pending = false; }, 3000);
     });
   }
 

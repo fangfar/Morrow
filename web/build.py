@@ -68,7 +68,9 @@ if __name__ == '__main__':
             config_bytes = (json.dumps(config, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
             if len(config_bytes) > 65536:
                 raise ValueError('Published configuration exceeds 64 KiB')
-            page = page.replace(old, f'data-mirror-download download href="{local}"')
+            prefix = (output / local.lstrip('/')).read_bytes()[:65536]
+            digest = hashlib.sha256(prefix).hexdigest()
+            page = page.replace(old, f'data-prefix="{digest}" data-mirror-download download href="{local}"')
             page = page.replace('<a href="https://github.com/fangfar/Morrow/releases/latest">手动下载</a>',
                                 f'<a href="{html.escape(url, quote=True)}">GitHub 备用下载</a>')
             page = page.replace('<p class="facts" data-download-count',

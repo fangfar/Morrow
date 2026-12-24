@@ -32,39 +32,63 @@ const invalid = click();
 button.click(invalid);
 assert.equal(invalid.prevented, true);
 assert.equal(frame.src, apk);
-let warm;
-const mirror = { href: 'https://morrow.xvyan.cn/downloads/Morrow-3.2.2.apk', addEventListener: (_, fn) => { mirror.click = fn; } };
-let finish;
-vm.runInNewContext(source, {
-  document: {
-    querySelectorAll: () => [],
-    querySelector: selector => ({ '.download-feedback': feedback, '[data-download-status]': status,
-      '[data-mirror-download]': mirror })[selector],
-  },
-  URL, navigator: {}, location: {hostname: 'morrow.xvyan.cn'},
-  IntersectionObserver: class {
-    constructor(callback) { this.callback = callback; }
-    observe() { this.callback([{isIntersecting: true}]); }
-    disconnect() {}
-  },
-  fetch: async (path, options) => { warm = [path, options.method]; },
-  setTimeout: (fn, delay) => { assert.equal(delay, 3000); finish = fn; },
-});
-feedback.hidden = true;
-assert.deepEqual(warm, ['/packages/Morrow-3.2.2.apk', 'HEAD']);
-const first = click();
-mirror.click(first);
-assert.equal(first.prevented, undefined);
-assert.equal(feedback.hidden, false);
-assert.match(status.textContent, /正在请求/);
-const second = click();
-mirror.click(second);
-assert.equal(second.prevented, true);
-finish();
-assert.match(status.textContent, /备用下载/);
-const retry = click();
-mirror.click(retry);
-assert.equal(retry.prevented, undefined);
-console.log('Website download checks passed');
+const { webcrypto, createHash } = require('node:crypto');
+const bytes = new Uint8Array(65536).fill(42);
+const path = '/downloads/Morrow-3.2.2.apk';
+const site = 'https://morrow.xvyan.cn';
+const backup = 'https://xv-morrow-trial-9c6d.pages.dev';
+async function race(primary, alternate, expected, saveData = false) {
+  const mirror = { href: site + path, dataset: { prefix: createHash('sha256').update(bytes).digest('hex') },
+    addEventListener: (_, fn) => { mirror.click = fn; } };
+  const downloads = [];
+  const signals = [];
+  const context = {
+    document: {
+      querySelectorAll: () => [],
+      querySelector: selector => ({ '.download-feedback': feedback, '[data-download-status]': status,
+        '[data-download-frame]': {set src(value) { downloads.push(value); }},
+        '[data-mirror-download]': mirror })[selector],
+    },
+    URL, navigator: {connection: {saveData}}, location: {hostname: 'morrow.xvyan.cn'},
+    window: {AbortController, crypto: webcrypto}, crypto: webcrypto, AbortController,
+    fetch: async (url, options) => {
+      signals.push(options.signal);
+      assert.equal(options.headers.Range, 'bytes=0-65535');
+      assert.equal(new URL(url).pathname, '/packages/Morrow-3.2.2.apk');
+      const mode = url.startsWith(site) ? primary : alternate;
+      if (mode === 'hang') return new Promise(() => {});
+      if (mode === 'fail') throw new Error('offline');
+      if (mode === 'slow') await new Promise(resolve => setTimeout(resolve, 30));
+      return new Response(mode === 'bad' ? new Uint8Array(65536) :
+        mode === 'short' ? bytes.slice(0, 42) : bytes, {status: 206});
+    },
+    clearTimeout, setTimeout: fn => setTimeout(fn, 100),
+  };
+  vm.runInNewContext(source, context);
+  const first = click();
+  const pending = mirror.click(first);
+  if (saveData) {
+    assert.equal(first.prevented, undefined);
+    assert.equal(signals.length, 0);
+    return;
+  }
+  assert.equal(first.prevented, true);
+  const again = click();
+  await mirror.click(again);
+  assert.equal(again.prevented, true);
+  await pending;
+  assert.deepEqual(downloads, [expected + path]);
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every(signal => signal.aborted));
+}
+(async () => {
+  await race('slow', 'good', backup);
+  await race('good', 'slow', site);
+  await race('bad', 'slow', backup);
+  await race('short', 'fail', '');
+  await race('hang', 'hang', '');
+  await race('good', 'good', '', true);
+  console.log('Website download checks passed');
+})().catch(error => { console.error(error); process.exitCode = 1; });
 require('./WebsiteThemeChecks.cjs');
 require('./WebsiteDisclosureChecks.cjs');
